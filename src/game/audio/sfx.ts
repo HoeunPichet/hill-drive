@@ -1,20 +1,37 @@
 export interface AudioEngine {
   unlock: () => Promise<void>;
-  setVolume: (volume: number, mute: boolean) => void;
-  engine: (speed: number, throttle: number, playing: boolean) => void;
+  setVolume: (master: number, mute: boolean, music?: number, effects?: number) => void;
+  engine: (speed: number, throttle: number, playing: boolean, slip?: number) => void;
   pickup: (kind: 'coin' | 'fuel') => void;
   land: (impact: number) => void;
   ui: () => void;
+  setPlaying: (playing: boolean) => void;
   dispose: () => void;
 }
 
 export function createAudioEngine(): AudioEngine {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
+  let musicBus: GainNode | null = null;
+  let effectsBus: GainNode | null = null;
   let engineOsc: OscillatorNode | null = null;
   let engineGain: GainNode | null = null;
+  let slipOsc: OscillatorNode | null = null;
+  let slipGain: GainNode | null = null;
+  let musicOsc: OscillatorNode | null = null;
+  let musicGain: GainNode | null = null;
   let volume = 0.7;
+  let musicVolume = 0.45;
+  let effectsVolume = 0.8;
   let mute = false;
+  let playing = false;
+
+  const applyGains = () => {
+    if (!master || !musicBus || !effectsBus) return;
+    master.gain.value = mute ? 0 : volume;
+    musicBus.gain.value = musicVolume;
+    effectsBus.gain.value = effectsVolume;
+  };
 
   const ensure = () => {
     if (ctx) return ctx;
@@ -22,29 +39,53 @@ export function createAudioEngine(): AudioEngine {
     if (!AudioCtx) return null;
     ctx = new AudioCtx();
     master = ctx.createGain();
-    master.gain.value = mute ? 0 : volume;
+    musicBus = ctx.createGain();
+    effectsBus = ctx.createGain();
     master.connect(ctx.destination);
+    musicBus.connect(master);
+    effectsBus.connect(master);
+
     engineOsc = ctx.createOscillator();
     engineGain = ctx.createGain();
     engineOsc.type = 'sawtooth';
     engineOsc.frequency.value = 70;
     engineGain.gain.value = 0;
     engineOsc.connect(engineGain);
-    engineGain.connect(master);
+    engineGain.connect(effectsBus);
     engineOsc.start();
+
+    slipOsc = ctx.createOscillator();
+    slipGain = ctx.createGain();
+    slipOsc.type = 'triangle';
+    slipOsc.frequency.value = 180;
+    slipGain.gain.value = 0;
+    slipOsc.connect(slipGain);
+    slipGain.connect(effectsBus);
+    slipOsc.start();
+
+    musicOsc = ctx.createOscillator();
+    musicGain = ctx.createGain();
+    musicOsc.type = 'sine';
+    musicOsc.frequency.value = 110;
+    musicGain.gain.value = 0;
+    musicOsc.connect(musicGain);
+    musicGain.connect(musicBus);
+    musicOsc.start();
+
+    applyGains();
     return ctx;
   };
 
   const beep = (freq: number, duration: number, type: OscillatorType, gainValue: number) => {
     const audio = ensure();
-    if (!audio || !master) return;
+    if (!audio || !effectsBus) return;
     const osc = audio.createOscillator();
     const gain = audio.createGain();
     osc.type = type;
     osc.frequency.value = freq;
     gain.gain.value = gainValue;
     osc.connect(gain);
-    gain.connect(master);
+    gain.connect(effectsBus);
     const now = audio.currentTime;
     gain.gain.setValueAtTime(gainValue, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
@@ -57,18 +98,23 @@ export function createAudioEngine(): AudioEngine {
       const audio = ensure();
       if (audio && audio.state === 'suspended') await audio.resume();
     },
-    setVolume(nextVolume, nextMute) {
+    setVolume(nextVolume, nextMute, nextMusic = musicVolume, nextEffects = effectsVolume) {
       volume = nextVolume;
       mute = nextMute;
-      if (master) master.gain.value = mute ? 0 : volume;
+      musicVolume = nextMusic;
+      effectsVolume = nextEffects;
+      applyGains();
     },
-    engine(speed, throttle, playing) {
+    engine(speed, throttle, isPlaying, slip = 0) {
       const audio = ensure();
-      if (!audio || !engineOsc || !engineGain) return;
-      const rpm = 68 + Math.min(90, Math.abs(speed) * 4.2) + throttle * 28;
+      if (!audio || !engineOsc || !engineGain || !slipGain || !musicGain) return;
+      playing = isPlaying;
+      const rpm = 64 + Math.min(96, Math.abs(speed) * 4.4) + throttle * 30;
       engineOsc.frequency.setTargetAtTime(rpm, audio.currentTime, 0.05);
-      const target = playing ? 0.018 + throttle * 0.03 + Math.min(0.02, Math.abs(speed) * 0.001) : 0;
+      const target = isPlaying ? 0.016 + throttle * 0.028 + Math.min(0.02, Math.abs(speed) * 0.001) : 0;
       engineGain.gain.setTargetAtTime(target, audio.currentTime, 0.08);
+      slipGain.gain.setTargetAtTime(isPlaying ? Math.min(0.03, slip * 0.004) : 0, audio.currentTime, 0.1);
+      musicGain.gain.setTargetAtTime(isPlaying ? 0.02 : 0.012, audio.currentTime, 0.2);
     },
     pickup(kind) {
       if (kind === 'coin') beep(880, 0.09, 'triangle', 0.05);
@@ -80,14 +126,28 @@ export function createAudioEngine(): AudioEngine {
     ui() {
       beep(520, 0.06, 'triangle', 0.035);
     },
+    setPlaying(next) {
+      playing = next;
+      if (!playing) {
+        this.engine(0, 0, false, 0);
+      }
+    },
     dispose() {
       try {
         engineOsc?.stop();
+        slipOsc?.stop();
+        musicOsc?.stop();
       } catch {
         /* already stopped */
       }
       engineOsc?.disconnect();
       engineGain?.disconnect();
+      slipOsc?.disconnect();
+      slipGain?.disconnect();
+      musicOsc?.disconnect();
+      musicGain?.disconnect();
+      musicBus?.disconnect();
+      effectsBus?.disconnect();
       master?.disconnect();
       void ctx?.close();
       ctx = null;

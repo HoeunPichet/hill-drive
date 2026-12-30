@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { VehicleTuning } from '../../shared/types';
+import { WHEEL_STYLES, paintColor } from '../../shared/config';
+import type { PaintId, VehicleTuning, WheelStyleId } from '../../shared/types';
 import type { VehicleHandles, VehiclePose } from '../physics/vehicle';
 import { wheelVisual } from '../physics/vehicle';
 
@@ -9,38 +10,67 @@ export class VehicleView {
   private readonly body: THREE.Group;
   private readonly disposables: Array<THREE.BufferGeometry | THREE.Material> = [];
 
-  constructor(tuning: VehicleTuning) {
+  constructor(tuning: VehicleTuning, paint: PaintId = 'stock', wheels: WheelStyleId = 'stock') {
     this.body = new THREE.Group();
-    const paint = new THREE.MeshLambertMaterial({ color: tuning.color });
+    const paintMat = new THREE.MeshLambertMaterial({ color: paintColor(tuning, paint) });
     const dark = new THREE.MeshLambertMaterial({ color: tuning.accent });
     const glass = new THREE.MeshLambertMaterial({ color: 0x9fd4ea });
     const rubber = new THREE.MeshLambertMaterial({ color: 0x1b1b1b });
     const hub = new THREE.MeshLambertMaterial({ color: 0xd9d3c5 });
-    this.disposables.push(paint, dark, glass, rubber, hub);
+    this.disposables.push(paintMat, dark, glass, rubber, hub);
 
-    const chassisGeo = new THREE.BoxGeometry(
-      tuning.halfExtents.x * 2,
-      tuning.halfExtents.y * 1.7,
-      tuning.halfExtents.z * 2,
-    );
-    const cabinGeo = new THREE.BoxGeometry(0.92, 0.46, tuning.halfExtents.z * 1.55);
-    const hoodGeo = new THREE.BoxGeometry(0.7, 0.16, tuning.halfExtents.z * 1.7);
-    const bumperGeo = new THREE.BoxGeometry(0.16, 0.18, tuning.halfExtents.z * 2.05);
-    this.disposables.push(chassisGeo, cabinGeo, hoodGeo, bumperGeo);
+    const hx = tuning.halfExtents.x;
+    const hy = tuning.halfExtents.y;
+    const hz = tuning.halfExtents.z;
+    const chassisGeo = new THREE.BoxGeometry(hx * 2, hy * 1.55, hz * 2);
+    this.disposables.push(chassisGeo);
+    const chassis = new THREE.Mesh(chassisGeo, paintMat);
+    chassis.position.y = 0.04;
+    this.body.add(chassis);
 
-    const chassis = new THREE.Mesh(chassisGeo, paint);
-    chassis.position.y = 0.06;
-    const cabin = new THREE.Mesh(cabinGeo, glass);
-    cabin.position.set(-0.12, 0.42, 0);
-    const hood = new THREE.Mesh(hoodGeo, paint);
-    hood.position.set(0.62, 0.28, 0);
-    const bumper = new THREE.Mesh(bumperGeo, dark);
-    bumper.position.set(tuning.halfExtents.x + 0.02, -0.02, 0);
-    this.body.add(chassis, cabin, hood, bumper);
+    if (tuning.archetype === 'jeep') {
+      const cabinGeo = new THREE.BoxGeometry(0.95, 0.5, hz * 1.6);
+      const hoodGeo = new THREE.BoxGeometry(0.72, 0.18, hz * 1.75);
+      const barGeo = new THREE.BoxGeometry(0.08, 0.42, hz * 1.7);
+      this.disposables.push(cabinGeo, hoodGeo, barGeo);
+      const cabin = new THREE.Mesh(cabinGeo, glass);
+      cabin.position.set(-0.18, 0.46, 0);
+      const hood = new THREE.Mesh(hoodGeo, paintMat);
+      hood.position.set(0.62, 0.28, 0);
+      const bar = new THREE.Mesh(barGeo, dark);
+      bar.position.set(-0.62, 0.48, 0);
+      this.body.add(cabin, hood, bar);
+    } else if (tuning.archetype === 'buggy') {
+      const cageGeo = new THREE.BoxGeometry(0.7, 0.08, hz * 1.7);
+      const seatGeo = new THREE.BoxGeometry(0.42, 0.28, hz * 1.2);
+      const noseGeo = new THREE.BoxGeometry(0.55, 0.12, hz * 1.5);
+      this.disposables.push(cageGeo, seatGeo, noseGeo);
+      const cage = new THREE.Mesh(cageGeo, dark);
+      cage.position.set(-0.08, 0.52, 0);
+      const seat = new THREE.Mesh(seatGeo, dark);
+      seat.position.set(-0.12, 0.28, 0);
+      const nose = new THREE.Mesh(noseGeo, paintMat);
+      nose.position.set(0.7, 0.2, 0);
+      this.body.add(cage, seat, nose);
+    } else {
+      const cabinGeo = new THREE.BoxGeometry(1.15, 0.58, hz * 1.7);
+      const rackGeo = new THREE.BoxGeometry(1.3, 0.08, hz * 1.85);
+      const bumperGeo = new THREE.BoxGeometry(0.2, 0.22, hz * 2.1);
+      this.disposables.push(cabinGeo, rackGeo, bumperGeo);
+      const cabin = new THREE.Mesh(cabinGeo, glass);
+      cabin.position.set(-0.05, 0.5, 0);
+      const rack = new THREE.Mesh(rackGeo, dark);
+      rack.position.set(-0.02, 0.82, 0);
+      const bumper = new THREE.Mesh(bumperGeo, dark);
+      bumper.position.set(hx + 0.04, -0.02, 0);
+      this.body.add(cabin, rack, bumper);
+    }
+
     this.group.add(this.body);
 
-    const wheelGeo = new THREE.CylinderGeometry(tuning.wheelRadius, tuning.wheelRadius, 0.28, 10);
-    const hubGeo = new THREE.CylinderGeometry(tuning.wheelRadius * 0.42, tuning.wheelRadius * 0.42, 0.3, 8);
+    const style = WHEEL_STYLES[wheels];
+    const wheelGeo = new THREE.CylinderGeometry(tuning.wheelRadius, tuning.wheelRadius, style.width, 10);
+    const hubGeo = new THREE.CylinderGeometry(tuning.wheelRadius * style.hub, tuning.wheelRadius * style.hub, style.width + 0.02, 8);
     this.disposables.push(wheelGeo, hubGeo);
     for (let i = 0; i < 4; i += 1) {
       const wheel = new THREE.Group();
@@ -49,6 +79,9 @@ export class VehicleView {
       const cap = new THREE.Mesh(hubGeo, hub);
       cap.rotation.x = Math.PI / 2;
       wheel.add(tire, cap);
+      const side = i % 2 === 0 ? 1 : -1;
+      const axle = i < 2 ? 0.78 : -0.78;
+      wheel.position.set(axle, -tuning.halfExtents.y - 0.12, side * 0.4);
       this.group.add(wheel);
       this.wheels.push(tire);
     }

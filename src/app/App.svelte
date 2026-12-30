@@ -1,9 +1,22 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Game } from '../game/core/Game';
-  import { GAME_TITLE, UPGRADE_MAX_LEVEL, VEHICLES, upgradeCost } from '../shared/config';
+  import type { GaragePreview } from '../game/rendering/garagePreview';
+  import {
+    CONTROL_LAYOUTS,
+    GAME_TITLE,
+    PAINTS,
+    UPGRADE_MAX_LEVEL,
+    VEHICLES,
+    WHEEL_STYLES,
+    upgradeCost,
+  } from '../shared/config';
   import type {
+    BiomeId,
+    ControlLayout,
     HudSnapshot,
+    ModeId,
+    PaintId,
     PerfSnapshot,
     QualityPreset,
     RunResult,
@@ -11,8 +24,25 @@
     ScreenId,
     UpgradeId,
     VehicleId,
+    WheelStyleId,
   } from '../shared/types';
-  import { buyUpgrade, canBuyUpgrade, canUnlockVehicle, selectVehicle, settleRun, unlockVehicle } from '../game/gameplay/economy';
+  import {
+    buyPaint,
+    buyUpgrade,
+    buyWheels,
+    canBuyPaint,
+    canBuyUpgrade,
+    canBuyWheels,
+    canUnlockVehicle,
+    selectBiome,
+    selectMode,
+    selectVehicle,
+    settleRun,
+    unlockVehicle,
+  } from '../game/gameplay/economy';
+  import { ACHIEVEMENTS } from '../game/progression/achievements';
+  import { MODES } from '../game/modes/modes';
+  import { BIOMES, recordKey } from '../game/terrain/biomes';
   import { createSaveStore, type SaveStore } from '../storage/save';
   import { defaultSave } from '../storage/schema';
 
@@ -31,15 +61,24 @@
     airtime: 0,
     flips: 0,
     fps: 0,
+    bestDistance: 0,
+    elapsed: 0,
+    stuntLabel: '',
+    mode: 'adventure',
+    biome: 'countryside',
   });
   let perf = $state<PerfSnapshot | null>(null);
   let result = $state<RunResult | null>(null);
   let canvas: HTMLCanvasElement | undefined = $state();
+  let garageCanvas: HTMLCanvasElement | undefined = $state();
   let game: Game | null = null;
+  let preview: GaragePreview | null = null;
   let throttleHeld = $state(false);
   let brakeHeld = $state(false);
   let confirmReset = $state(false);
   let portrait = $state(false);
+  let previewVehicle = $state<VehicleId>('ridge-runner');
+  let persistQueue: Promise<void> = Promise.resolve();
   const showPerf = import.meta.env.DEV;
 
   const upgrades: { id: UpgradeId; label: string; blurb: string }[] = [
@@ -56,17 +95,22 @@
   async function persist(next: SaveData) {
     save = next;
     if (!store) return;
-    try {
-      await store.save(next);
-    } catch {
-      persistWarning = 'Could not write the local save. Progress may not survive a reload.';
-    }
+    const current = store;
+    persistQueue = persistQueue.then(async () => {
+      try {
+        await current.save(next);
+      } catch {
+        persistWarning = 'Could not write the local save. Progress may not survive a reload.';
+      }
+    });
+    await persistQueue;
   }
 
   async function boot() {
     store = await createSaveStore();
     persistWarning = store.warning;
     save = await store.load();
+    previewVehicle = save.selectedVehicle;
     screen = 'menu';
   }
 
@@ -107,6 +151,7 @@
   }
 
   async function startRun() {
+    stopPreview();
     await ensureGame();
     if (!game) return;
     game.applySave(save);
@@ -135,7 +180,15 @@
 
   async function handleRunEnd(runResult: RunResult) {
     result = runResult;
-    const next = settleRun(save, runResult.runId, runResult.totalAward, runResult.distance);
+    const next = settleRun(save, runResult.runId, runResult.totalAward, runResult.distance, {
+      biome: runResult.biome,
+      mode: runResult.mode,
+      elapsed: runResult.elapsed,
+      medal: runResult.medal,
+      cleanLandings: runResult.cleanLandings,
+      flips: runResult.flips,
+      finished: runResult.reason === 'finish',
+    });
     await persist(next);
     screen = 'results';
   }
@@ -147,12 +200,35 @@
 
   async function unlock(id: VehicleId) {
     const next = unlockVehicle(save, id);
-    if (next !== save) await persist(next);
+    if (next !== save) {
+      previewVehicle = id;
+      await persist(next);
+    }
   }
 
   async function chooseVehicle(id: VehicleId) {
     const next = selectVehicle(save, id);
+    previewVehicle = id;
     if (next !== save) await persist(next);
+    preview?.show(id, save.cosmetics.paint, save.cosmetics.wheels);
+  }
+
+  async function choosePaint(id: PaintId) {
+    const next = buyPaint(save, id);
+    if (next !== save) await persist(next);
+    preview?.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels);
+  }
+
+  async function chooseWheels(id: WheelStyleId) {
+    const next = buyWheels(save, id);
+    if (next !== save) await persist(next);
+    preview?.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels);
+  }
+
+  async function chooseMap(biome: BiomeId, mode: ModeId) {
+    let next = selectBiome(save, biome);
+    next = selectMode(next, mode);
+    await persist(next);
   }
 
   async function updateSettings(partial: Partial<SaveData['settings']>) {
@@ -166,6 +242,7 @@
     fresh.settings = save.settings;
     await persist(fresh);
     confirmReset = false;
+    previewVehicle = fresh.selectedVehicle;
     game?.applySave(fresh);
   }
 
@@ -175,12 +252,36 @@
     game?.setTouch(throttleHeld, brakeHeld);
   }
 
+  async function startPreview() {
+    if (!garageCanvas) return;
+    const module = await import('../game/rendering/garagePreview');
+    if (screen !== 'garage' || !garageCanvas) return;
+    preview = new module.GaragePreview();
+    preview.mount(garageCanvas);
+    preview.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels);
+    preview.start();
+  }
+
+  function stopPreview() {
+    preview?.dispose();
+    preview = null;
+  }
+
+  $effect(() => {
+    if (screen === 'garage' && garageCanvas) {
+      void startPreview();
+      return () => stopPreview();
+    }
+    return undefined;
+  });
+
   onMount(() => {
     updatePortrait();
     window.addEventListener('resize', updatePortrait);
     void boot();
     return () => {
       window.removeEventListener('resize', updatePortrait);
+      stopPreview();
       game?.dispose();
       game = null;
     };
@@ -192,7 +293,7 @@
     bind:this={canvas}
     class={[
       'absolute inset-0 h-full w-full',
-      screen === 'menu' || screen === 'boot' || screen === 'garage' || screen === 'settings' ? 'opacity-0' : '',
+      screen === 'menu' || screen === 'boot' || screen === 'garage' || screen === 'settings' || screen === 'maps' ? 'opacity-0' : '',
     ]}
     data-testid="game-canvas"
   ></canvas>
@@ -211,11 +312,12 @@
 
   {#if screen === 'menu'}
     <main class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 bg-[radial-gradient(circle_at_top,#3d6b48,transparent_42%),linear-gradient(#1b2a1c,#243326)] px-5" data-testid="main-menu">
-      <p class="text-sm uppercase tracking-[0.28em] text-leaf">Countryside hill climb</p>
+      <p class="text-sm uppercase tracking-[0.28em] text-leaf">{BIOMES[save.selectedBiome].name} · {MODES[save.selectedMode].name}</p>
       <h1 class="font-display text-5xl font-bold tracking-tight text-amber sm:text-6xl">{GAME_TITLE}</h1>
       <p class="max-w-md text-center text-muted">Climb, jump, and stretch every litre of fuel. Best distance: {save.bestDistance.toFixed(0)} m</p>
       <div class="flex w-full max-w-sm flex-col gap-3">
         <button class="min-h-12 rounded-xl bg-amber px-5 py-3 text-lg font-semibold text-ridge" data-testid="start-run" onclick={() => void startRun()}>Start run</button>
+        <button class="min-h-12 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="open-maps" onclick={() => (screen = 'maps')}>Maps & modes</button>
         <button class="min-h-12 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="open-garage" onclick={() => (screen = 'garage')}>Garage</button>
         <button class="min-h-12 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="open-settings" onclick={() => (screen = 'settings')}>Settings</button>
       </div>
@@ -223,12 +325,67 @@
     </main>
   {/if}
 
+  {#if screen === 'maps'}
+    <main class="absolute inset-0 z-10 overflow-auto bg-ridge px-4 py-6" data-testid="maps-screen">
+      <div class="mx-auto flex max-w-3xl flex-col gap-5">
+        <h2 class="text-3xl font-semibold">Maps & modes</h2>
+        <section class="grid gap-3">
+          {#each Object.values(BIOMES) as biome}
+            <article class="rounded-2xl bg-panel p-4">
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 class="text-xl">{biome.name}</h3>
+                  <p class="text-sm text-muted">{biome.blurb}</p>
+                  <p class="mt-2 text-sm">Best: {(save.records[recordKey(biome.id, save.selectedMode)]?.bestDistance ?? 0).toFixed(0)} m · Grip {Math.round(biome.grip * 100)}%</p>
+                  {#if !save.unlockedBiomes.includes(biome.id)}
+                    <p class="text-sm text-amber">Unlocks at {biome.unlockDistance} m best distance</p>
+                  {/if}
+                </div>
+                <button
+                  class="min-h-12 rounded-xl bg-moss px-4 py-2 disabled:opacity-50"
+                  data-testid={`map-${biome.id}`}
+                  disabled={!save.unlockedBiomes.includes(biome.id)}
+                  onclick={() => void chooseMap(biome.id, save.selectedMode)}
+                >
+                  {save.selectedBiome === biome.id ? 'Selected' : save.unlockedBiomes.includes(biome.id) ? 'Select' : 'Locked'}
+                </button>
+              </div>
+            </article>
+          {/each}
+        </section>
+        <section class="grid gap-3">
+          <h3 class="text-xl">Mode</h3>
+          {#each Object.values(MODES) as mode}
+            <article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-panel p-4">
+              <div>
+                <p class="text-lg">{mode.name}</p>
+                <p class="text-sm text-muted">{mode.blurb}</p>
+              </div>
+              <button class="min-h-12 rounded-xl bg-moss px-4 py-2" data-testid={`mode-${mode.id}`} onclick={() => void chooseMap(save.selectedBiome, mode.id)}>
+                {save.selectedMode === mode.id ? 'Selected' : 'Select'}
+              </button>
+            </article>
+          {/each}
+        </section>
+        <button class="min-h-12 rounded-xl bg-amber px-4 py-3 font-semibold text-ridge" data-testid="maps-start" onclick={() => void startRun()}>Drive selected map</button>
+        <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => (screen = 'menu')}>Back</button>
+      </div>
+    </main>
+  {/if}
+
   {#if screen === 'playing' || screen === 'paused'}
     <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]" data-testid="hud">
       <div class="rounded-xl bg-ridge/75 px-3 py-2 text-sm shadow-lg">
         <p>Distance <strong data-testid="hud-distance">{hud.distance.toFixed(0)} m</strong></p>
+        <p>Best {hud.bestDistance.toFixed(0)} m</p>
         <p>Speed {hud.speedKph.toFixed(0)} km/h</p>
         <p>Coins {hud.coins}</p>
+        {#if hud.mode !== 'adventure'}
+          <p>Time {hud.elapsed.toFixed(1)} s</p>
+        {/if}
+        {#if hud.stuntLabel}
+          <p class="text-amber">{hud.stuntLabel}</p>
+        {/if}
       </div>
       <div class="min-w-36 rounded-xl bg-ridge/75 px-3 py-2 text-sm shadow-lg">
         <p class="mb-1">Fuel</p>
@@ -250,8 +407,9 @@
         onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setPedal('brake', true); }}
         onpointerup={() => setPedal('brake', false)}
         onpointercancel={() => setPedal('brake', false)}
+        onpointerleave={() => setPedal('brake', false)}
       >Brake</button>
-      <p class="hidden pb-3 text-sm text-sand/80 sm:block">A / Left brake · D / Right gas · Esc pause</p>
+      <p class="hidden pb-3 text-sm text-sand/80 sm:block">{CONTROL_LAYOUTS[save.settings.controlLayout].label} · Esc pause</p>
       <button
         class={['min-h-20 min-w-24 rounded-2xl px-5 py-4 text-lg font-semibold', throttleHeld ? 'bg-leaf' : 'bg-moss/90']}
         data-testid="gas-pedal"
@@ -259,6 +417,7 @@
         onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setPedal('gas', true); }}
         onpointerup={() => setPedal('gas', false)}
         onpointercancel={() => setPedal('gas', false)}
+        onpointerleave={() => setPedal('gas', false)}
       >Gas</button>
     </div>
   {/if}
@@ -279,18 +438,27 @@
   {#if screen === 'results' && result}
     <div class="absolute inset-0 z-20 flex items-center justify-center bg-black/60 p-4" data-testid="results-screen">
       <div class="w-full max-w-md rounded-2xl bg-panel p-5 shadow-xl">
-        <h2 class="text-2xl font-semibold">Run over</h2>
+        <h2 class="text-2xl font-semibold">{result.reason === 'finish' ? 'Course complete' : 'Run over'}</h2>
         <p class="mt-1 text-muted">
-          {result.reason === 'fuel' ? 'The tank ran dry.' : result.reason === 'rollover' ? 'The vehicle rolled and could not recover.' : 'The vehicle crashed.'}
+          {result.reason === 'fuel' ? 'The tank ran dry.' : result.reason === 'rollover' ? 'The vehicle rolled and could not recover.' : result.reason === 'finish' ? 'You reached the finish gate.' : 'The vehicle crashed.'}
         </p>
         <ul class="mt-4 space-y-1 text-sm">
           <li>Distance: {result.distance.toFixed(0)} m {result.newBest ? '· New best' : ''}</li>
+          <li>Best: {result.bestDistance.toFixed(0)} m</li>
+          {#if result.mode !== 'adventure'}
+            <li>Time: {result.elapsed.toFixed(1)} s · Medal: {result.medal}</li>
+          {/if}
           <li>Coins collected: {result.coinsCollected}</li>
           <li>Distance bonus: {result.distanceBonus}</li>
           <li>Airtime bonus: {result.airtimeBonus}</li>
           <li>Flip bonus: {result.flipBonus}</li>
+          <li>Clean landing bonus: {result.landingBonus}</li>
+          <li>Stunt chain bonus: {result.stuntBonus}</li>
           <li class="pt-2 text-lg">Awarded: <strong data-testid="results-award">{result.totalAward}</strong></li>
           <li>Currency: <span data-testid="results-currency">{save.currency}</span></li>
+          {#if result.newAchievements.length}
+            <li>Achievements: {result.newAchievements.join(', ')}</li>
+          {/if}
         </ul>
         <div class="mt-5 flex flex-col gap-3">
           <button class="min-h-12 rounded-xl bg-amber px-4 py-3 font-semibold text-ridge" data-testid="results-retry" onclick={() => void startRun()}>Drive again</button>
@@ -308,6 +476,7 @@
           <h2 class="text-3xl font-semibold">Garage</h2>
           <p>Currency: <strong data-testid="garage-currency">{save.currency}</strong></p>
         </div>
+        <canvas bind:this={garageCanvas} class="h-44 w-full rounded-2xl bg-panel" data-testid="garage-preview"></canvas>
         <section class="grid gap-3 sm:grid-cols-2">
           {#each upgrades as item}
             <article class="rounded-2xl bg-panel p-4">
@@ -331,6 +500,8 @@
             <article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-panel p-4">
               <div>
                 <p class="text-lg">{vehicle.name}</p>
+                <p class="text-sm text-muted">{vehicle.blurb}</p>
+                <p class="text-sm text-muted">Speed {vehicle.maxSpeed.toFixed(1)} · Torque {vehicle.engineForce.toFixed(0)} · Grip {vehicle.frictionSlip.toFixed(1)}</p>
                 <p class="text-sm text-muted">{save.unlockedVehicles.includes(vehicle.id) ? 'Unlocked' : `Unlock · ${vehicle.unlockCost}`}</p>
               </div>
               {#if save.unlockedVehicles.includes(vehicle.id)}
@@ -345,6 +516,44 @@
             </article>
           {/each}
         </section>
+        <section class="grid gap-3 sm:grid-cols-2">
+          <div class="rounded-2xl bg-panel p-4">
+            <h3 class="text-xl">Paint</h3>
+            <div class="mt-3 flex flex-wrap gap-2">
+              {#each Object.values(PAINTS) as paint}
+                <button
+                  class="min-h-12 rounded-xl bg-panel-2 px-3 py-2 disabled:opacity-50"
+                  disabled={!save.cosmetics.unlockedPaints.includes(paint.id) && !canBuyPaint(save, paint.id)}
+                  onclick={() => void choosePaint(paint.id)}
+                >
+                  {save.cosmetics.paint === paint.id ? `${paint.name} · on` : save.cosmetics.unlockedPaints.includes(paint.id) ? paint.name : `${paint.name} · ${paint.cost}`}
+                </button>
+              {/each}
+            </div>
+          </div>
+          <div class="rounded-2xl bg-panel p-4">
+            <h3 class="text-xl">Wheels</h3>
+            <div class="mt-3 flex flex-wrap gap-2">
+              {#each Object.values(WHEEL_STYLES) as wheels}
+                <button
+                  class="min-h-12 rounded-xl bg-panel-2 px-3 py-2 disabled:opacity-50"
+                  disabled={!save.cosmetics.unlockedWheels.includes(wheels.id) && !canBuyWheels(save, wheels.id)}
+                  onclick={() => void chooseWheels(wheels.id)}
+                >
+                  {save.cosmetics.wheels === wheels.id ? `${wheels.name} · on` : save.cosmetics.unlockedWheels.includes(wheels.id) ? wheels.name : `${wheels.name} · ${wheels.cost}`}
+                </button>
+              {/each}
+            </div>
+          </div>
+        </section>
+        <section class="rounded-2xl bg-panel p-4">
+          <h3 class="text-xl">Achievements</h3>
+          <ul class="mt-2 space-y-1 text-sm">
+            {#each ACHIEVEMENTS as item}
+              <li class={save.achievements.includes(item.id) ? 'text-leaf' : 'text-muted'}>{item.name}: {item.blurb}</li>
+            {/each}
+          </ul>
+        </section>
         <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" data-testid="garage-back" onclick={() => (screen = result ? 'results' : 'menu')}>Back</button>
       </div>
     </main>
@@ -358,9 +567,32 @@
           Master volume
           <input type="range" min="0" max="1" step="0.05" value={save.settings.masterVolume} oninput={(e) => void updateSettings({ masterVolume: Number(e.currentTarget.value) })} />
         </label>
+        <label class="flex flex-col gap-2">
+          Music volume
+          <input type="range" min="0" max="1" step="0.05" value={save.settings.musicVolume} oninput={(e) => void updateSettings({ musicVolume: Number(e.currentTarget.value) })} />
+        </label>
+        <label class="flex flex-col gap-2">
+          Effects volume
+          <input type="range" min="0" max="1" step="0.05" value={save.settings.effectsVolume} oninput={(e) => void updateSettings({ effectsVolume: Number(e.currentTarget.value) })} />
+        </label>
         <label class="flex min-h-12 items-center gap-3">
           <input type="checkbox" checked={save.settings.mute} onchange={(e) => void updateSettings({ mute: e.currentTarget.checked })} />
           Mute
+        </label>
+        <label class="flex min-h-12 items-center gap-3">
+          <input type="checkbox" checked={save.settings.cameraShake} onchange={(e) => void updateSettings({ cameraShake: e.currentTarget.checked })} />
+          Camera shake
+        </label>
+        <label class="flex min-h-12 items-center gap-3">
+          <input type="checkbox" checked={save.settings.reducedMotion} onchange={(e) => void updateSettings({ reducedMotion: e.currentTarget.checked })} />
+          Reduced motion
+        </label>
+        <label class="flex flex-col gap-2">
+          Control layout
+          <select class="min-h-12 rounded-xl bg-panel px-3" value={save.settings.controlLayout} onchange={(e) => void updateSettings({ controlLayout: e.currentTarget.value as ControlLayout })}>
+            <option value="standard">WASD / arrows</option>
+            <option value="arrows">Arrows only</option>
+          </select>
         </label>
         <label class="flex flex-col gap-2">
           Graphics quality
@@ -374,7 +606,7 @@
           <button class="min-h-12 rounded-xl bg-danger px-4 py-3" data-testid="reset-progress" onclick={() => (confirmReset = true)}>Reset progress</button>
         {:else}
           <div class="rounded-xl bg-panel p-4">
-            <p>Reset currency, upgrades, unlocks, and records?</p>
+            <p>Reset currency, upgrades, unlocks, cosmetics, and records?</p>
             <div class="mt-3 flex gap-3">
               <button class="min-h-12 flex-1 rounded-xl bg-danger px-4" data-testid="confirm-reset" onclick={() => void resetProgress()}>Confirm reset</button>
               <button class="min-h-12 flex-1 rounded-xl bg-panel-2 px-4" onclick={() => (confirmReset = false)}>Cancel</button>

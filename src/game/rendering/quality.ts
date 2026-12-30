@@ -1,0 +1,17 @@
+import { QUALITY } from '../../shared/config';
+import type { QualityPreset } from '../../shared/types';
+
+export function resolvePixelRatio(quality: QualityPreset): number {
+  const cap = QUALITY[quality].pixelRatioCap;
+  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  return Math.min(cap, dpr);
+}
+
+export function webglAvailable(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}

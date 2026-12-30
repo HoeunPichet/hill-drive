@@ -69,10 +69,38 @@ test('garage purchase and settings persist across reload', async ({ page }) => {
   await page.getByTestId('garage-back').click();
   await page.getByTestId('open-settings').click();
   await page.getByLabel('Mute').check();
+  await expect.poll(async () => {
+    return page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('summit-rush', 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const raw = await new Promise<{ settings?: { mute?: boolean } } | undefined>((resolve, reject) => {
+        const tx = db.transaction('saves', 'readonly');
+        const request = tx.objectStore('saves').get('slot-1');
+        request.onsuccess = () => resolve(request.result as { settings?: { mute?: boolean } } | undefined);
+        request.onerror = () => reject(request.error);
+      });
+      return Boolean(raw?.settings?.mute);
+    });
+  }).toBe(true);
   await page.reload();
   await page.getByTestId('open-garage').click();
   await expect(page.getByTestId('garage-screen')).toContainText('Level 1');
   await page.getByTestId('garage-back').click();
   await page.getByTestId('open-settings').click();
   await expect(page.getByLabel('Mute')).toBeChecked();
+});
+
+test('map select and settings extras are reachable', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('open-maps').click();
+  await expect(page.getByTestId('maps-screen')).toBeVisible();
+  await expect(page.getByTestId('map-countryside')).toBeVisible();
+  await page.getByTestId('mode-challenge').click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByTestId('open-settings').click();
+  await expect(page.getByLabel('Camera shake')).toBeVisible();
+  await expect(page.getByLabel('Reduced motion')).toBeVisible();
 });

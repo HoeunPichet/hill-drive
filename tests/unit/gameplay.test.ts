@@ -13,6 +13,8 @@ describe('scoring and economy', () => {
     expect(score.distanceBonus).toBe(35);
     expect(score.airtimeBonus).toBe(12);
     expect(score.flipBonus).toBe(40);
+    expect(score.landingBonus).toBe(0);
+    expect(score.stuntBonus).toBe(0);
     expect(score.totalAward).toBe(111);
   });
 

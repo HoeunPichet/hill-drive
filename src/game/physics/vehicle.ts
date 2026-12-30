@@ -1,5 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { VehicleTuning } from '../../shared/types';
+import { clamp } from '../../shared/math';
 import type { RapierModule } from './rapier';
 
 export interface VehicleHandles {
@@ -19,13 +20,6 @@ export interface VehiclePose {
   qw: number;
 }
 
-const WHEEL_LAYOUT = [
-  { x: 0.78, z: 0.4 },
-  { x: 0.78, z: -0.4 },
-  { x: -0.78, z: 0.4 },
-  { x: -0.78, z: -0.4 },
-];
-
 export function spawnVehicle(
   rapier: RapierModule,
   world: RAPIER.World,
@@ -38,8 +32,8 @@ export function spawnVehicle(
       .setTranslation(x, y, 0)
       .enabledTranslations(true, true, false)
       .enabledRotations(false, false, true)
-      .setLinearDamping(0.18)
-      .setAngularDamping(1.15)
+      .setLinearDamping(0.16)
+      .setAngularDamping(1.22)
       .setCanSleep(false)
       .setCcdEnabled(true),
   );
@@ -49,15 +43,16 @@ export function spawnVehicle(
     rapier.ColliderDesc.cuboid(hx, hy, hz)
       .setDensity(0)
       .setFriction(0.7)
-      .setRestitution(0.04)
+      .setRestitution(0.03)
       .setTranslation(0, 0.04, 0),
     body,
   );
 
+  const inertiaZ = tuning.archetype === 'crawler' ? 20 : tuning.archetype === 'buggy' ? 13 : 16;
   body.setAdditionalMassProperties(
     tuning.mass,
     { x: 0, y: tuning.comOffsetY, z: 0 },
-    { x: 18, y: 22, z: 16 },
+    { x: 18, y: 22, z: inertiaZ },
     { x: 0, y: 0, z: 0, w: 1 },
     true,
   );
@@ -66,7 +61,16 @@ export function spawnVehicle(
   controller.indexUpAxis = 1;
   controller.setIndexForwardAxis = 0;
 
-  for (const wheel of WHEEL_LAYOUT) {
+  const wheelX = Math.min(0.86, hx * 0.74);
+  const wheelZ = Math.min(0.46, hz * 0.95);
+  const layout = [
+    { x: wheelX, z: wheelZ },
+    { x: wheelX, z: -wheelZ },
+    { x: -wheelX, z: wheelZ },
+    { x: -wheelX, z: -wheelZ },
+  ];
+
+  for (const wheel of layout) {
     controller.addWheel(
       { x: wheel.x, y: -hy + 0.02, z: wheel.z },
       { x: 0, y: -1, z: 0 },
@@ -76,17 +80,25 @@ export function spawnVehicle(
     );
   }
 
+  applyWheelTuning(controller, tuning, 1);
+
+  return { body, collider, controller, tuning };
+}
+
+export function applyWheelTuning(
+  controller: RAPIER.DynamicRayCastVehicleController,
+  tuning: VehicleTuning,
+  surfaceGrip: number,
+): void {
   for (let i = 0; i < controller.numWheels(); i += 1) {
     controller.setWheelSuspensionStiffness(i, tuning.suspensionStiffness);
     controller.setWheelSuspensionCompression(i, tuning.suspensionCompression);
     controller.setWheelSuspensionRelaxation(i, tuning.suspensionRelaxation);
     controller.setWheelMaxSuspensionTravel(i, tuning.maxSuspensionTravel);
     controller.setWheelMaxSuspensionForce(i, tuning.maxSuspensionForce);
-    controller.setWheelFrictionSlip(i, tuning.frictionSlip);
-    controller.setWheelSideFrictionStiffness(i, 1.1);
+    controller.setWheelFrictionSlip(i, tuning.frictionSlip * surfaceGrip);
+    controller.setWheelSideFrictionStiffness(i, 1.15);
   }
-
-  return { body, collider, controller, tuning };
 }
 
 export function destroyVehicle(world: RAPIER.World, vehicle: VehicleHandles): void {
@@ -94,43 +106,64 @@ export function destroyVehicle(world: RAPIER.World, vehicle: VehicleHandles): vo
   world.removeRigidBody(vehicle.body);
 }
 
+function torqueCurve(speed: number, maxSpeed: number, archetype: VehicleTuning['archetype']): number {
+  const n = clamp(Math.abs(speed) / Math.max(1, maxSpeed), 0, 1.25);
+  if (archetype === 'crawler') {
+    if (n < 0.35) return 1.18 - n * 0.2;
+    return Math.max(0.22, 1.05 - (n - 0.35) * 1.15);
+  }
+  if (archetype === 'buggy') {
+    if (n < 0.28) return 0.7 + n * 1.15;
+    return Math.max(0.18, 1.08 - (n - 0.28) * 0.82);
+  }
+  if (n < 0.3) return 0.82 + n * 0.7;
+  return Math.max(0.16, 1.02 - (n - 0.3) * 0.95);
+}
+
 export function applyDrive(
   vehicle: VehicleHandles,
   throttle: number,
   brake: number,
   dt: number,
+  surfaceGrip = 1,
 ): void {
   const speed = vehicle.controller.currentVehicleSpeed();
   const grounded = isGrounded(vehicle);
   const { tuning, controller, body } = vehicle;
+  const maxSpeed = tuning.maxSpeed;
+  const curve = torqueCurve(speed, maxSpeed, tuning.archetype);
 
   let engine = 0;
-  let brakeForce = 0.8;
-  const maxSpeed = 18.5;
-  const falloff = Math.max(0.12, 1 - Math.abs(speed) / maxSpeed);
-
+  let brakeForce = 0.7;
   if (throttle > 0.05) {
-    engine = tuning.engineForce * throttle * falloff;
+    engine = tuning.engineForce * throttle * curve;
     brakeForce = 0;
   } else if (brake > 0.05) {
-    if (speed > 1.1) {
-      brakeForce = tuning.brakeForce * brake;
+    if (speed > 1.05) {
+      brakeForce = tuning.brakeForce * brake * (0.75 + Math.min(1, speed / 8) * 0.35);
     } else {
-      engine = -tuning.reverseForce * brake;
+      engine = -tuning.reverseForce * brake * 0.92;
       brakeForce = 0;
     }
   }
+
+  const speedRatio = clamp(Math.abs(speed) / maxSpeed, 0, 1);
+  const slipDemand = (Math.abs(throttle) * 0.5 + Math.abs(brake) * 0.28) * speedRatio;
+  const grip = tuning.frictionSlip * surfaceGrip * (1 - slipDemand * 0.26);
 
   for (let i = 0; i < controller.numWheels(); i += 1) {
     controller.setWheelEngineForce(i, engine);
     controller.setWheelBrake(i, brakeForce);
     controller.setWheelSteering(i, 0);
+    controller.setWheelFrictionSlip(i, grip);
   }
 
   if (!grounded) {
     const pitchInput = throttle - brake;
     if (Math.abs(pitchInput) > 0.05) {
-      body.applyTorqueImpulse({ x: 0, y: 0, z: pitchInput * tuning.airTorque * dt * 18 }, true);
+      const ang = body.angvel().z;
+      const resist = clamp(1 - Math.abs(ang) / 7.5, 0.25, 1);
+      body.applyTorqueImpulse({ x: 0, y: 0, z: pitchInput * tuning.airTorque * dt * 18 * resist }, true);
     }
   }
 }
@@ -164,7 +197,7 @@ export function resetVehicle(vehicle: VehicleHandles, x: number, y: number): voi
   vehicle.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
 }
 
-export function clampVehicleSpeed(vehicle: VehicleHandles, maxSpeed = 22): void {
+export function clampVehicleSpeed(vehicle: VehicleHandles, maxSpeed = vehicle.tuning.maxSpeed + 3.2): void {
   const v = vehicle.body.linvel();
   const speed = Math.hypot(v.x, v.y);
   if (speed > maxSpeed) {
@@ -194,4 +227,15 @@ export function groundedCount(vehicle: VehicleHandles): number {
     if (vehicle.controller.wheelIsInContact(i)) n += 1;
   }
   return n;
+}
+
+export function averageSlip(vehicle: VehicleHandles): number {
+  let slip = 0;
+  let n = 0;
+  for (let i = 0; i < vehicle.controller.numWheels(); i += 1) {
+    if (!vehicle.controller.wheelIsInContact(i)) continue;
+    slip += Math.abs(vehicle.controller.wheelForwardImpulse(i) ?? 0);
+    n += 1;
+  }
+  return n === 0 ? 0 : slip / n;
 }

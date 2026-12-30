@@ -1,8 +1,12 @@
 # Summit Rush
 
-Lightweight single-player 3D hill-climbing game that runs entirely in the browser. Drive a low-poly vehicle across a seeded countryside ridge, collect fuel and coins, upgrade the garage, and chase a longer run.
+Lightweight single-player 3D hill-climbing game that runs entirely in the browser. Drive original low-poly vehicles across seeded countryside, desert, and snow ridges, collect fuel and coins, upgrade the garage, and chase longer runs or timed finishes.
 
-This repository implements the specification in `CURSOR_GAME_PROMPT.md`.
+The game is fully client-side. It has no backend and no database server. Progress stays in the browser’s IndexedDB save slot.
+
+Documentation index: [`docs/README.md`](docs/README.md)
+
+Current next development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V1.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V1.md)
 
 ## Setup
 
@@ -15,7 +19,7 @@ pnpm dev
 
 Then open the local URL printed by Vite.
 
-Other commands:
+## Commands
 
 ```bash
 pnpm build
@@ -23,146 +27,49 @@ pnpm preview
 pnpm check
 pnpm test
 pnpm test:e2e
+pnpm test:all
 ```
 
-`pnpm test:e2e` builds are expected to be served from `pnpm preview`. The Playwright config starts preview automatically on port 4173. Install browsers once with `pnpm exec playwright install chromium` if needed.
+`pnpm test:e2e` serves the production build through `pnpm preview` on port 4173. Install browsers once with `pnpm exec playwright install chromium` if needed.
 
-## Controls
+## Play
 
-- Gas: `D`, `Right Arrow`, `W`, or `Up Arrow`. Touch: **Gas** pedal.
-- Brake / reverse: `A`, `Left Arrow`, `S`, or `Down Arrow`. Touch: **Brake** pedal.
-- Air control: gas pitches the nose up, brake pitches the nose down.
-- Pause: `Esc`, `P`, or the Pause button.
-- Restart: `R`, or Restart from the pause menu.
-- Touch pedals support simultaneous presses. Held inputs clear on blur, pause, and pointer cancellation.
+- Start from the menu, or choose a map and mode first.
+- Gas: `D`, `Right Arrow`, `W`, or `Up Arrow` on the standard layout. Touch: **Gas**.
+- Brake / reverse: `A`, `Left Arrow`, `S`, or `Down Arrow`. Touch: **Brake**.
+- Pause: `Esc`, `P`, or Pause. Restart: `R`.
+- Settings include volume buses, mute, quality, camera shake, reduced motion, and control layout.
 
 Landscape is the intended mobile layout. Portrait remains playable and shows a rotate hint.
 
-## Architecture
+## Current feature status
 
-The simulation is independent from Svelte. Svelte owns menus, HUD snapshots, garage, and settings. The game loop, physics, terrain, and rendering live in `src/game`.
+Implemented:
 
-```text
-src/
-  app/          Svelte screens and navigation
-  game/
-    core/       lifecycle, fixed timestep, Game orchestrator
-    rendering/  Three.js scene, camera, quality
-    physics/    Rapier world and raycast vehicle
-    terrain/    seeded heightfield and chunk meshes
-    gameplay/   fuel, pickups, scoring, run rules
-    input/      keyboard and touch
-    audio/      procedural Web Audio
-  storage/      versioned IndexedDB save slot
-  shared/       tuning, types, math
-```
+- Countryside, Desert, and Snow Highlands
+- Endless Adventure, Hill Challenge, and Time Trial
+- Trail Jeep, Dune Buggy, and Rock Crawler, plus upgrades and cosmetics
+- Local save schema v2 with version 1 migration
 
-Important decisions:
+Unverified or incomplete:
 
-- Direct Three.js, no rendering framework.
-- Rapier 3D compatibility build (`@dimforge/rapier3d-compat` 0.21) with the built-in `DynamicRayCastVehicleController`.
-- 2.5D constraints: drive on X, Y is vertical, Z translation plus roll/yaw are locked. Pitch, suspension, and flips stay free.
-- Terrain visuals and Rapier trimesh colliders are generated from the same height samples, so collision matches the rendered ridge.
-- Chunks are created ahead of the vehicle and released behind it. Active chunk count stays bounded.
-- Physics uses a fixed 60 Hz step, at most 4 catch-up steps, clamped frame time, and interpolated rendering.
-- HUD values publish at 8 Hz. Per-frame transforms stay outside Svelte state.
-- The engine and WASM load only after the player starts a run.
-- Saves use one IndexedDB slot with schema version 1, validation, and migration from version 0. If IndexedDB is unavailable, the game continues with an in-memory fallback and a warning.
-- TypeScript 6.0.3 is the newest compiler that type-checks Svelte without the experimental TypeScript 7 content mapper.
+- 60 FPS desktop target is unconfirmed on the current ~32 Hz host
+- Mid-range mobile performance and real-device touch testing were not run
+- Tire marks and Momentum Mastery are not implemented
+- Ghosts, PWA, weather, photo mode, and save export remain deferred
 
-## Gameplay
+Details: [`docs/GAME_EVOLUTION_PROGRESS.md`](docs/GAME_EVOLUTION_PROGRESS.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
 
-- One endless seeded countryside track with a safe opening, hills, dips, and jumps.
-- Starter vehicle: Ridge Runner. Summit Buggy and Peak Hauler unlock in the garage.
-- Fuel drains while driving. Fuel cans refill the tank. A dry tank ends the run after the vehicle stops.
-- A run also ends after a sustained rollover or if the vehicle falls well below the track.
-- Coins, distance, airtime, and completed landed flips award currency once per run.
-- Garage upgrades: engine, grip, suspension, and fuel tank. Five levels each, rising costs.
+## Documentation
 
-## Save format
-
-IndexedDB database `summit-rush`, object store `saves`, key `slot-1`:
-
-```json
-{
-  "version": 1,
-  "currency": 0,
-  "upgrades": { "engine": 0, "grip": 0, "suspension": 0, "fuel": 0 },
-  "unlockedVehicles": ["ridge-runner"],
-  "selectedVehicle": "ridge-runner",
-  "bestDistance": 0,
-  "settings": { "masterVolume": 0.7, "mute": false, "quality": "medium" },
-  "lastSettledRunId": null
-}
-```
-
-Currency settlement is keyed by `lastSettledRunId`, so reloading the results path cannot award the same run twice. Browser data clearing removes the save. This is local-only storage, not a permanent account.
-
-## Tuning
-
-Vehicle and difficulty values live in `src/shared/config.ts`. Terrain shape, slope limits, and jump bumps live in `src/game/terrain/height.ts`. Change those files first when adjusting feel.
-
-## Performance notes
-
-Targets from the spec: 60 FPS at 1080p on a representative desktop, and at least 30 FPS on a mid-range phone. These are targets, not assumed results.
-
-Measured production output after `pnpm build`:
-
-- Menu shell: about 26 KB gzip JS + 4 KB gzip CSS, under the 300 KB menu budget.
-- First-play game chunk, including Rapier WASM inlined by the compatibility package: about 1.81 MB gzip, under the 5 MB first-play budget.
-- The compatibility package is larger than a separate `.wasm` file because the binary is base64-inlined. That trade-off keeps Vite loading simple.
-
-Runtime observations during development:
-
-- Draw calls stayed well below 100 after tree instancing. Typical play sat around 30–65 draws and under 5k triangles on the default desktop quality.
-- Active terrain chunks stayed at or below 12.
-- A development overlay shows FPS, frame time, draw calls, triangles, chunks, and bodies.
-
-Measured browser samples on this Windows machine:
-
-| Session | Renderer | Viewport | Quality | Method | Result |
-| --- | --- | --- | --- | --- | --- |
-| Blank page baseline | Headed Chromium, Intel Graphics D3D11 | 1920×1080 | n/a | rAF over 2 s | 32.0 FPS / 31.3 ms |
-| Production preview | Headed Chromium, Intel Graphics D3D11 | 1920×1080 | default | rAF over 4 s after warm-up, holding gas | 32.0 FPS / 31.3 ms, p95 31.6 ms, p99 31.7 ms |
-| Production preview | Playwright Chromium, SwiftShader | 1920×1080 | default | rAF over 4 s | 32.5 FPS / 30.8 ms, p95 33.4 ms |
-| Dev server | Cursor embedded Chromium | 1280×720 | medium | overlay + rAF | about 32 FPS / 31 ms |
-
-The blank page on this host also ran at 32 Hz, so the game matched the available refresh cadence rather than dropping frames. That means the 60 FPS desktop target is **not confirmed** here. A mid-range mobile device test was not run. A 10-minute soak and heap-trend measurement were not run. Eight pause/restart cycles completed with no console errors.
-
-Draw calls during play stayed around 30–65, triangles under 5k, and active chunks at or below 12.
-
-## Tests
-
-Automated:
-
-- Unit tests cover deterministic terrain, chunk seams, scoring, fuel, upgrade costs, save validation/migration, timestep, and lifecycle.
-- Browser tests cover startup, driving input, pause/restart, garage purchase, and persistence.
-
-Manual:
-
-- Driving feel, jump landings, and long climbs were checked in the browser.
-- Dedicated mobile-device testing was not run.
+- Architecture: [`docs/architecture/OVERVIEW.md`](docs/architecture/OVERVIEW.md)
+- Stack: [`docs/architecture/TECH_STACK.md`](docs/architecture/TECH_STACK.md)
+- Tests: [`docs/testing/TEST_STRATEGY.md`](docs/testing/TEST_STRATEGY.md)
+- Performance targets: [`docs/performance/PERFORMANCE_BUDGET.md`](docs/performance/PERFORMANCE_BUDGET.md)
+- Measured results: [`docs/performance/BENCHMARKS.md`](docs/performance/BENCHMARKS.md)
 
 ## Known limitations
 
-- No service worker or offline install flow.
-- Desert biome is intentionally omitted until the countryside loop is fully profiled on target hardware.
-- Procedural audio is intentionally simple.
 - Progress is local to this browser profile.
-- 60 FPS desktop and 30 FPS mobile targets still need dedicated hardware confirmation.
-
-## Portfolio stack note
-
-Read-only inspection of public GitHub projects for this account found Svelte, Three.js, Vite, Tailwind, Vitest, and Playwright already in use (`cosmos`). This project adds Rapier 3D vehicle physics, a fixed-timestep game loop, and procedural Web Audio. Direct Three.js is used here instead of Threlte.
-
-## Progress checklist
-
-- [x] Spec read and repository inspected
-- [x] Svelte 5 + Vite + Tailwind + Three.js + Rapier scaffold
-- [x] Playable slice: terrain, vehicle, camera, controls, restart
-- [x] Run loop: fuel, pickups, scoring, HUD, pause, results
-- [x] IndexedDB persistence, garage, upgrades, settings
-- [x] Original low-poly visuals, procedural audio, touch pedals
-- [x] Unit tests, typecheck, production build
-- [ ] Dedicated 1080p / mobile performance confirmation
-- [ ] Optional desert biome
+- Procedural audio is lightweight rather than a full mix.
+- No service worker or offline install flow.

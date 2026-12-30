@@ -1,0 +1,53 @@
+# Test strategy
+
+Automated tests check deterministic systems and critical browser flows. They do not replace driving-feel, visual, audio, or device testing.
+
+## Commands
+
+```bash
+pnpm check
+pnpm test
+pnpm test:e2e
+pnpm test:all
+```
+
+`pnpm check` runs `svelte-check` and `tsc --noEmit`.
+`pnpm test` runs Vitest unit tests in `tests/unit`.
+`pnpm test:e2e` runs Playwright against `pnpm preview` on port 4173.
+
+## Unit coverage
+
+| File | Focus |
+| --- | --- |
+| `tests/unit/terrain.test.ts` | Deterministic countryside height, seams, slope bound, chunk budget |
+| `tests/unit/physics-smoke.test.ts` | Vehicle stays on generated trimesh collision |
+| `tests/unit/gameplay.test.ts` | Scoring, settlement once, fuel, pickups, landed flips |
+| `tests/unit/save.test.ts` | Corruption fallback, v0/v1 migration, clamping, memory store |
+| `tests/unit/lifecycle.test.ts` | Fixed timestep, catch-up bound, pause/hidden lifecycle |
+| `tests/unit/evolution.test.ts` | Vehicle identity, biome seams, medals, achievements, input mapping, cosmetics |
+
+## Browser coverage
+
+`tests/e2e/game.spec.ts` currently checks:
+
+- menu start and keyboard driving
+- pause, resume, restart
+- garage purchase and settings persistence, including a version 1 save fixture
+- map select and expanded settings controls
+
+## Manual and device checks
+
+These remain necessary:
+
+- driving feel, landings, and climb recovery
+- touch play on a real phone
+- gamepad hardware
+- 60 FPS desktop confirmation on a 60 Hz display
+- mid-range mobile frame rate
+
+## Out of scope for current automation
+
+- full 10-minute soak inside the default Playwright suite
+- visual screenshot comparison
+- audio output verification
+- ghost or replay compatibility, because those features are not implemented

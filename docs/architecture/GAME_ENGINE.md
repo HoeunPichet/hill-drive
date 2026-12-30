@@ -1,0 +1,67 @@
+# Game engine
+
+`src/game/core/Game.ts` is the runtime orchestrator. Svelte creates it after the player starts a run and talks to it through typed events.
+
+## Loop
+
+- One `requestAnimationFrame` loop.
+- Fixed physics at 60 Hz (`PHYSICS_DT = 1/60`).
+- Catch-up is capped at 4 steps per frame.
+- Frame delta is clamped to 0.1 s.
+- Rendering interpolates between the previous and current physics poses.
+- Pause, hidden tabs, and WebGL context loss stop simulation and clear held input.
+- Resume restores keyboard keys that are still physically held.
+
+## Lifecycle
+
+`src/game/core/lifecycle.ts` tracks `idle`, `running`, `paused`, and `disposed`. Hidden tabs pause simulation. Restart rebuilds the vehicle, chunks, pickups, and run state without creating a second loop.
+
+## Input
+
+`src/game/input/controls.ts` supports:
+
+- Standard layout: WASD and arrows
+- Arrows-only layout
+- Simultaneous touch pedals
+- Optional gamepad: right trigger or A for gas, left trigger or B for brake, Start for pause
+- Input clear on pause, blur, and hidden tabs
+
+## Run rules
+
+A run tracks distance, fuel, coins, airtime, flips, clean landings, stunt chains, and elapsed simulation time. Pause does not advance elapsed time because physics steps stop.
+
+End conditions:
+
+- fuel depleted after the vehicle stops
+- sustained rollover
+- falling well below the terrain
+- reaching the finish distance in Hill Challenge or Time Trial
+
+Rewards settle once per `runId` through `lastSettledRunId`.
+
+## Modes
+
+Defined in `src/game/modes/modes.ts`:
+
+| Mode | End rule | Records |
+| --- | --- | --- |
+| Endless Adventure | fuel, rollover, or crash | best distance |
+| Hill Challenge | finish at 320 m, or fail earlier | best time and medal |
+| Time Trial | finish at 480 m, or fail earlier | best time and medal |
+
+Course identity uses `DEFAULT_SEED` plus biome and mode salts.
+
+## Skill rewards
+
+Implemented:
+
+- Clean landing bonus from grounded contact, pitch, and impact
+- Stunt chains within a bounded window, with a reward cap
+
+Not implemented:
+
+- Momentum Mastery
+
+## Audio and HUD
+
+Audio uses persistent Web Audio nodes and separate music/effects buses. HUD values publish at 8 Hz. The development overlay can show FPS, frame time, draw calls, triangles, chunks, and bodies.

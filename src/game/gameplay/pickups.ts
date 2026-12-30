@@ -1,5 +1,6 @@
-import { CHUNK_LENGTH, FUEL_PICKUP_AMOUNT, PICKUP_RADIUS } from '../../shared/config';
-import { heightAt } from '../terrain/height';
+import { CHUNK_LENGTH, FUEL_PICKUP_AMOUNT, PICKUP_MAX_SLOPE, PICKUP_RADIUS } from '../../shared/config';
+import type { BiomeId } from '../../shared/types';
+import { heightAt, slopeAt } from '../terrain/height';
 import { hash2 } from '../terrain/rng';
 
 export type PickupKind = 'coin' | 'fuel';
@@ -13,14 +14,22 @@ export interface Pickup {
   collected: boolean;
 }
 
-export function pickupsForChunk(chunkIndex: number, seed: number): Pickup[] {
+function fairX(start: number, seed: number, salt: number, biome: BiomeId): number {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const x = start + 3 + hash2(salt + attempt * 13, seed + 11) * (CHUNK_LENGTH - 6);
+    if (Math.abs(slopeAt(x, seed, 0.4, biome)) <= PICKUP_MAX_SLOPE) return x;
+  }
+  return start + CHUNK_LENGTH * 0.5;
+}
+
+export function pickupsForChunk(chunkIndex: number, seed: number, biome: BiomeId = 'countryside'): Pickup[] {
   if (chunkIndex < 1) return [];
   const start = chunkIndex * CHUNK_LENGTH;
   const items: Pickup[] = [];
   const coinCount = 2 + Math.floor(hash2(chunkIndex, seed + 3) * 3);
   for (let i = 0; i < coinCount; i += 1) {
-    const x = start + 3 + hash2(chunkIndex * 17 + i, seed + 11) * (CHUNK_LENGTH - 6);
-    const y = heightAt(x, seed) + 1.15 + hash2(chunkIndex * 31 + i, seed + 21) * 0.55;
+    const x = fairX(start, seed, chunkIndex * 17 + i, biome);
+    const y = heightAt(x, seed, biome) + 1.15 + hash2(chunkIndex * 31 + i, seed + 21) * 0.45;
     items.push({
       id: `c-${chunkIndex}-${i}`,
       kind: 'coin',
@@ -31,12 +40,12 @@ export function pickupsForChunk(chunkIndex: number, seed: number): Pickup[] {
     });
   }
   if (hash2(chunkIndex, seed + 404) > 0.38) {
-    const x = start + 6 + hash2(chunkIndex, seed + 505) * (CHUNK_LENGTH - 12);
+    const x = fairX(start, seed, chunkIndex + 505, biome);
     items.push({
       id: `f-${chunkIndex}`,
       kind: 'fuel',
       x,
-      y: heightAt(x, seed) + 1.2,
+      y: heightAt(x, seed, biome) + 1.2,
       z: 0,
       collected: false,
     });

@@ -1,45 +1,78 @@
-import { CRASH_BELOW_TERRAIN, FLIP_BONUS, ROLLOVER_DOT, ROLLOVER_SECONDS } from '../../shared/config';
-import type { RunEndReason } from '../../shared/types';
+import {
+  CRASH_BELOW_TERRAIN,
+  FLIP_BONUS,
+  ROLLOVER_DOT,
+  ROLLOVER_SECONDS,
+  STUNT_CHAIN_WINDOW,
+} from '../../shared/config';
+import type { BiomeId, ModeId, RunEndReason } from '../../shared/types';
 import { wrapAngle } from '../../shared/math';
 import { heightAt } from '../terrain/height';
+import { MODES } from '../modes/modes';
 import { createFuel, consumeFuel, addFuel, updateFuelDepletion, type FuelState } from './fuel';
 import { scoreRun, type ScoreBreakdown } from './economy';
 
 export interface RunState {
   runId: string;
   seed: number;
+  biome: BiomeId;
+  mode: ModeId;
   distance: number;
   coins: number;
   airtime: number;
   flips: number;
+  cleanLandings: number;
+  stuntChains: number;
+  stuntTimer: number;
+  pendingStunts: number;
+  lastLandingX: number;
   fuel: FuelState;
   airborne: boolean;
   airTimer: number;
   pitchAccum: number;
   lastPitch: number;
+  lastAirVy: number;
   rolloverTimer: number;
+  elapsed: number;
   ended: boolean;
   reason: RunEndReason | null;
   collectedIds: Set<string>;
+  stuntLabel: string;
 }
 
-export function createRun(runId: string, seed: number, fuelCapacity: number): RunState {
+export function createRun(
+  runId: string,
+  seed: number,
+  fuelCapacity: number,
+  biome: BiomeId = 'countryside',
+  mode: ModeId = 'adventure',
+): RunState {
   return {
     runId,
     seed,
+    biome,
+    mode,
     distance: 0,
     coins: 0,
     airtime: 0,
     flips: 0,
+    cleanLandings: 0,
+    stuntChains: 0,
+    stuntTimer: 0,
+    pendingStunts: 0,
+    lastLandingX: 0,
     fuel: createFuel(fuelCapacity),
     airborne: false,
     airTimer: 0,
     pitchAccum: 0,
     lastPitch: 0,
+    lastAirVy: 0,
     rolloverTimer: 0,
+    elapsed: 0,
     ended: false,
     reason: null,
     collectedIds: new Set(),
+    stuntLabel: '',
   };
 }
 
@@ -54,10 +87,18 @@ export function updateRunProgress(
   throttle: number,
   dt: number,
   burnRate: number,
+  groundedWheels = grounded ? 2 : 0,
+  vy = 0,
 ): void {
   if (run.ended) return;
+  run.elapsed += dt;
   run.distance = Math.max(run.distance, Math.max(0, x - 6));
   consumeFuel(run.fuel, throttle, dt, burnRate);
+
+  if (run.stuntTimer > 0) {
+    run.stuntTimer = Math.max(0, run.stuntTimer - dt);
+    if (run.stuntTimer === 0) run.pendingStunts = 0;
+  }
 
   if (!grounded) {
     if (!run.airborne) {
@@ -69,12 +110,34 @@ export function updateRunProgress(
     run.airTimer += dt;
     run.pitchAccum += wrapAngle(pitch - run.lastPitch);
     run.lastPitch = pitch;
+    run.lastAirVy = vy;
   } else if (run.airborne) {
     run.airtime += run.airTimer;
     const completed = Math.floor(Math.abs(run.pitchAccum) / (Math.PI * 2) + 0.12);
-    if (completed > 0 && run.airTimer > 0.45) {
-      run.flips += completed;
+    const landedFlips = completed > 0 && run.airTimer > 0.45 ? completed : 0;
+    if (landedFlips > 0) run.flips += landedFlips;
+
+    const impact = Math.abs(run.lastAirVy);
+    const clean =
+      run.airTimer > 0.28 &&
+      groundedWheels >= 2 &&
+      Math.abs(pitch) < 0.55 &&
+      upY > 0.72 &&
+      impact < 9.5;
+    if (clean) {
+      run.cleanLandings += 1;
+      run.stuntLabel = 'Clean landing';
     }
+
+    const gained = landedFlips + (clean ? 1 : 0);
+    if (gained > 0 && Math.abs(x - run.lastLandingX) > 3.5) {
+      if (run.stuntTimer > 0) run.stuntChains += 1;
+      run.pendingStunts += gained;
+      run.stuntTimer = STUNT_CHAIN_WINDOW;
+      run.lastLandingX = x;
+      if (landedFlips > 0) run.stuntLabel = landedFlips > 1 ? `${landedFlips} flips` : 'Flip landed';
+    }
+
     run.airborne = false;
     run.airTimer = 0;
     run.pitchAccum = 0;
@@ -83,7 +146,7 @@ export function updateRunProgress(
   if (upY < ROLLOVER_DOT) run.rolloverTimer += dt;
   else run.rolloverTimer = Math.max(0, run.rolloverTimer - dt * 1.4);
 
-  const terrainY = heightAt(x, run.seed);
+  const terrainY = heightAt(x, run.seed, run.biome);
   if (y < terrainY - CRASH_BELOW_TERRAIN) {
     endRun(run, 'crash');
     return;
@@ -92,9 +155,18 @@ export function updateRunProgress(
     endRun(run, 'rollover');
     return;
   }
+  const finish = MODES[run.mode].finishDistance;
+  if (finish != null && run.distance >= finish) {
+    endRun(run, 'finish');
+    return;
+  }
   if (updateFuelDepletion(run.fuel, speed, dt)) {
     endRun(run, 'fuel');
   }
+}
+
+export function noteAirVelocity(run: RunState, vy: number): void {
+  if (run.airborne) run.lastAirVy = vy;
 }
 
 export function applyPickupRewards(run: RunState, coins: number, fuel: number): void {
@@ -114,6 +186,8 @@ export function finalizeRun(run: RunState): ScoreBreakdown {
     coinsCollected: run.coins,
     airtime: run.airtime,
     flips: run.flips,
+    cleanLandings: run.cleanLandings,
+    stuntChains: run.stuntChains,
   });
 }
 

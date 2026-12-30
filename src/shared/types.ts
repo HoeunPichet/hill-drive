@@ -1,6 +1,7 @@
 export type ScreenId =
   | 'boot'
   | 'menu'
+  | 'maps'
   | 'loading'
   | 'playing'
   | 'paused'
@@ -15,7 +16,21 @@ export type VehicleId = 'ridge-runner' | 'summit-buggy' | 'peak-hauler';
 
 export type UpgradeId = 'engine' | 'grip' | 'suspension' | 'fuel';
 
-export type RunEndReason = 'fuel' | 'rollover' | 'crash';
+export type BiomeId = 'countryside' | 'desert' | 'snow';
+
+export type ModeId = 'adventure' | 'challenge' | 'time-trial';
+
+export type PaintId = 'stock' | 'ember' | 'tide' | 'moss';
+
+export type WheelStyleId = 'stock' | 'rally' | 'heavy';
+
+export type ControlLayout = 'standard' | 'arrows';
+
+export type Medal = 'none' | 'bronze' | 'silver' | 'gold';
+
+export type RunEndReason = 'fuel' | 'rollover' | 'crash' | 'finish';
+
+export type VehicleArchetype = 'jeep' | 'buggy' | 'crawler';
 
 export interface UpgradeLevels {
   engine: number;
@@ -26,8 +41,26 @@ export interface UpgradeLevels {
 
 export interface GameSettings {
   masterVolume: number;
+  musicVolume: number;
+  effectsVolume: number;
   mute: boolean;
   quality: QualityPreset;
+  cameraShake: boolean;
+  reducedMotion: boolean;
+  controlLayout: ControlLayout;
+}
+
+export interface CosmeticState {
+  paint: PaintId;
+  wheels: WheelStyleId;
+  unlockedPaints: PaintId[];
+  unlockedWheels: WheelStyleId[];
+}
+
+export interface ModeRecord {
+  bestDistance: number;
+  bestTime: number | null;
+  medal: Medal;
 }
 
 export interface SaveData {
@@ -39,6 +72,12 @@ export interface SaveData {
   bestDistance: number;
   settings: GameSettings;
   lastSettledRunId: string | null;
+  selectedBiome: BiomeId;
+  selectedMode: ModeId;
+  unlockedBiomes: BiomeId[];
+  cosmetics: CosmeticState;
+  records: Record<string, ModeRecord>;
+  achievements: string[];
 }
 
 export interface HudSnapshot {
@@ -51,6 +90,11 @@ export interface HudSnapshot {
   airtime: number;
   flips: number;
   fps: number;
+  bestDistance: number;
+  elapsed: number;
+  stuntLabel: string;
+  mode: ModeId;
+  biome: BiomeId;
 }
 
 export interface RunResult {
@@ -61,9 +105,18 @@ export interface RunResult {
   airtimeBonus: number;
   flipBonus: number;
   distanceBonus: number;
+  landingBonus: number;
+  stuntBonus: number;
   totalAward: number;
   bestDistance: number;
   newBest: boolean;
+  elapsed: number;
+  medal: Medal;
+  mode: ModeId;
+  biome: BiomeId;
+  cleanLandings: number;
+  flips: number;
+  newAchievements: string[];
 }
 
 export interface InputState {
@@ -90,6 +143,8 @@ export interface GameEvents {
 export interface VehicleTuning {
   id: VehicleId;
   name: string;
+  archetype: VehicleArchetype;
+  blurb: string;
   mass: number;
   engineForce: number;
   brakeForce: number;
@@ -108,6 +163,36 @@ export interface VehicleTuning {
   fuelCapacity: number;
   fuelBurnRate: number;
   unlockCost: number;
+  maxSpeed: number;
   color: number;
   accent: number;
+}
+
+export interface BiomeDefinition {
+  id: BiomeId;
+  name: string;
+  blurb: string;
+  seedSalt: number;
+  maxSlope: number;
+  hillAmp: number;
+  roughness: number;
+  grip: number;
+  unlockDistance: number;
+  skyTop: number;
+  skyBottom: number;
+  fog: number;
+  grass: [number, number, number];
+  dirt: number;
+  decorTrunk: number;
+  decorLeaf: number;
+}
+
+export interface ModeDefinition {
+  id: ModeId;
+  name: string;
+  blurb: string;
+  finishDistance: number | null;
+  goldTime: number | null;
+  silverTime: number | null;
+  bronzeTime: number | null;
 }

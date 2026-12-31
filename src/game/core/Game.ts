@@ -46,11 +46,14 @@ import {
   groundedCount,
   isGrounded,
   pitchFromPose,
+  interpolateWheels,
   readPose,
+  readWheelVisuals,
   spawnVehicle,
   upYFromPose,
   type VehicleHandles,
   type VehiclePose,
+  type WheelVisual,
 } from '../physics/vehicle';
 import { FollowCamera } from '../rendering/camera';
 import { createAdaptive, stepAdaptive, type AdaptiveState } from '../rendering/adaptive';
@@ -79,6 +82,7 @@ export interface GameOptions {
   seed?: number;
   events: GameEvents;
   showPerf?: boolean;
+  showDebug?: boolean;
 }
 
 export function courseSeed(base: number, biome: BiomeId, mode: ModeId, challengeSeed?: number): number {
@@ -113,6 +117,9 @@ export class Game {
   private readonly lifecycle = createLifecycle();
   private prevPose: VehiclePose | null = null;
   private currPose: VehiclePose | null = null;
+  private prevWheels: WheelVisual[] | null = null;
+  private currWheels: WheelVisual[] | null = null;
+  private readonly showDebug: boolean;
   private hudTimer = 0;
   private fps = 60;
   private frameMs = 16;
@@ -139,6 +146,7 @@ export class Game {
     this.challenge = challengeById(options.save.selectedChallenge);
     this.seed = options.seed ?? courseSeed(DEFAULT_SEED, this.biome, this.mode, this.challenge?.seed);
     this.showPerf = Boolean(options.showPerf);
+    this.showDebug = Boolean(options.showDebug);
     this.tuning = applyUpgrades(VEHICLES[this.save.selectedVehicle], this.save.upgrades, this.save.tuningPreset);
     this.liveQuality = this.save.settings.quality;
     this.adaptive = createAdaptive(this.liveQuality);
@@ -156,7 +164,8 @@ export class Game {
       shake: this.save.settings.cameraShake,
       reducedMotion: this.save.settings.reducedMotion,
     });
-    this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels);
+    this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels, this.liveQuality);
+    this.vehicleView.setDebug(this.showDebug);
     this.view.scene.add(this.vehicleView.group);
     this.controls = createControls(
       () => this.events.onPauseRequest(),
@@ -261,7 +270,8 @@ export class Game {
       this.view.scene.remove(this.vehicleView.group);
       this.vehicleView.dispose();
     }
-    this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels);
+    this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels, this.liveQuality);
+    this.vehicleView.setDebug(this.showDebug);
     this.view.scene.add(this.vehicleView.group);
     this.view.setBiome(this.biome);
     this.view.setMode(this.mode);
@@ -279,6 +289,8 @@ export class Game {
     this.view.setFinish(finish, this.seed, this.biome, this.mode);
     this.prevPose = readPose(this.vehicle);
     this.currPose = this.prevPose;
+    this.prevWheels = readWheelVisuals(this.vehicle);
+    this.currWheels = this.prevWheels;
     this.follow.snap(startX, startY);
     this.controls?.clear();
     resetTimestep(this.timestep);
@@ -318,7 +330,9 @@ export class Game {
     }
 
     const pose = this.currPose && this.prevPose ? interpolatePose(this.prevPose, this.currPose, alpha) : this.currPose;
-    if (pose && this.vehicleView) this.vehicleView.sync(pose, this.vehicle, pose);
+    const wheels =
+      this.currWheels && this.prevWheels ? interpolateWheels(this.prevWheels, this.currWheels, alpha) : this.currWheels ?? undefined;
+    if (pose && this.vehicleView) this.vehicleView.sync(pose, this.vehicle, wheels);
     const camPose = pose ?? readPose(this.vehicle);
     const vx = this.vehicle.body.linvel().x;
     this.follow.update(camPose.x, camPose.y, vx, Math.max(frameDt, PHYSICS_DT));
@@ -363,6 +377,8 @@ export class Game {
 
     this.prevPose = this.currPose;
     this.currPose = readPose(this.vehicle);
+    this.prevWheels = this.currWheels;
+    this.currWheels = readWheelVisuals(this.vehicle);
     const pose = this.currPose;
     this.syncChunks(pose.x);
 
@@ -411,6 +427,7 @@ export class Game {
       input.throttle,
       true,
       averageSlip(this.vehicle),
+      input.brake,
     );
 
     if (import.meta.env.DEV) {

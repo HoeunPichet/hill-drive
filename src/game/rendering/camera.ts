@@ -16,8 +16,8 @@ export class FollowCamera {
   private feel: CameraFeel = { shake: true, reducedMotion: false };
 
   constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(52, aspect, 0.1, 220);
-    this.camera.position.set(-6, 8, 11.2);
+    this.camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 220);
+    this.camera.position.set(-6, 8, 10.4);
   }
 
   setFeel(feel: CameraFeel): void {
@@ -35,7 +35,7 @@ export class FollowCamera {
     this.camX = x - 5.8;
     this.camY = y + 2.9;
     this.shake = 0;
-    this.camera.position.set(this.camX, this.camY, 11.2);
+    this.camera.position.set(this.camX, this.camY, 10.4);
     this.camera.lookAt(this.lookX, this.lookY, 0);
   }
 
@@ -55,7 +55,7 @@ export class FollowCamera {
     this.shake = Math.max(0, this.shake - dt * 1.8);
     const ox = this.shake * Math.sin(performance.now() * 0.04) * 0.35;
     const oy = this.shake * Math.cos(performance.now() * 0.05) * 0.28;
-    this.camera.position.set(this.camX + ox, this.camY + oy, 11.2);
+    this.camera.position.set(this.camX + ox, this.camY + oy, 10.4);
     this.camera.lookAt(this.lookX, this.lookY, 0);
   }
 }

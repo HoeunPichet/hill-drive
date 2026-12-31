@@ -1,7 +1,7 @@
 export interface AudioEngine {
   unlock: () => Promise<void>;
   setVolume: (master: number, mute: boolean, music?: number, effects?: number) => void;
-  engine: (speed: number, throttle: number, playing: boolean, slip?: number) => void;
+  engine: (speed: number, throttle: number, playing: boolean, slip?: number, brake?: number) => void;
   pickup: (kind: 'coin' | 'fuel') => void;
   land: (impact: number) => void;
   ui: () => void;
@@ -18,6 +18,8 @@ export function createAudioEngine(): AudioEngine {
   let engineGain: GainNode | null = null;
   let slipOsc: OscillatorNode | null = null;
   let slipGain: GainNode | null = null;
+  let brakeOsc: OscillatorNode | null = null;
+  let brakeGain: GainNode | null = null;
   let musicOsc: OscillatorNode | null = null;
   let musicGain: GainNode | null = null;
   let volume = 0.7;
@@ -63,6 +65,15 @@ export function createAudioEngine(): AudioEngine {
     slipGain.connect(effectsBus);
     slipOsc.start();
 
+    brakeOsc = ctx.createOscillator();
+    brakeGain = ctx.createGain();
+    brakeOsc.type = 'sawtooth';
+    brakeOsc.frequency.value = 240;
+    brakeGain.gain.value = 0;
+    brakeOsc.connect(brakeGain);
+    brakeGain.connect(effectsBus);
+    brakeOsc.start();
+
     musicOsc = ctx.createOscillator();
     musicGain = ctx.createGain();
     musicOsc.type = 'sine';
@@ -105,15 +116,18 @@ export function createAudioEngine(): AudioEngine {
       effectsVolume = nextEffects;
       applyGains();
     },
-    engine(speed, throttle, isPlaying, slip = 0) {
+    engine(speed, throttle, isPlaying, slip = 0, brake = 0) {
       const audio = ensure();
-      if (!audio || !engineOsc || !engineGain || !slipGain || !musicGain) return;
+      if (!audio || !engineOsc || !engineGain || !slipGain || !musicGain || !brakeGain || !brakeOsc) return;
       playing = isPlaying;
       const rpm = 64 + Math.min(96, Math.abs(speed) * 4.4) + throttle * 30;
       engineOsc.frequency.setTargetAtTime(rpm, audio.currentTime, 0.05);
       const target = isPlaying ? 0.016 + throttle * 0.028 + Math.min(0.02, Math.abs(speed) * 0.001) : 0;
       engineGain.gain.setTargetAtTime(target, audio.currentTime, 0.08);
       slipGain.gain.setTargetAtTime(isPlaying ? Math.min(0.03, slip * 0.004) : 0, audio.currentTime, 0.1);
+      const braking = isPlaying && brake > 0.2 && Math.abs(speed) > 2.4;
+      brakeOsc.frequency.setTargetAtTime(180 + Math.min(90, Math.abs(speed) * 6), audio.currentTime, 0.08);
+      brakeGain.gain.setTargetAtTime(braking ? Math.min(0.028, 0.01 + brake * 0.016) : 0, audio.currentTime, 0.06);
       musicGain.gain.setTargetAtTime(isPlaying ? 0.02 : 0.012, audio.currentTime, 0.2);
     },
     pickup(kind) {
@@ -136,6 +150,7 @@ export function createAudioEngine(): AudioEngine {
       try {
         engineOsc?.stop();
         slipOsc?.stop();
+        brakeOsc?.stop();
         musicOsc?.stop();
       } catch {
         /* already stopped */
@@ -144,6 +159,8 @@ export function createAudioEngine(): AudioEngine {
       engineGain?.disconnect();
       slipOsc?.disconnect();
       slipGain?.disconnect();
+      brakeOsc?.disconnect();
+      brakeGain?.disconnect();
       musicOsc?.disconnect();
       musicGain?.disconnect();
       musicBus?.disconnect();

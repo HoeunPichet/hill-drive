@@ -13,6 +13,7 @@
     upgradeCost,
     ROTATION_REWARD,
     wantsPerfOverlay,
+    wantsDebugOverlay,
   } from '../shared/config';
   import type {
     BiomeId,
@@ -97,6 +98,7 @@
   let recordBiome = $state<BiomeId | 'all'>('all');
   let recordMode = $state<ModeId | 'all'>('all');
   const showPerf = wantsPerfOverlay();
+  const showDebug = wantsDebugOverlay();
 
   const upgrades: { id: UpgradeId; label: string; blurb: string }[] = [
     { id: 'engine', label: 'Engine', blurb: 'Stronger pull on climbs' },
@@ -142,6 +144,7 @@
         canvas,
         save,
         showPerf,
+        showDebug,
         events: {
           onHud: (next) => {
             hud = next;
@@ -695,7 +698,7 @@
           <h2 class="flex items-center gap-2 text-3xl font-semibold"><Icon name="garage" size={28} /> Garage</h2>
           <p class="flex items-center gap-2"><Icon name="coin" /> <strong data-testid="garage-currency">{save.currency}</strong></p>
         </div>
-        <canvas bind:this={garageCanvas} class="h-44 w-full rounded-2xl bg-panel" data-testid="garage-preview"></canvas>
+        <canvas bind:this={garageCanvas} class="h-64 w-full rounded-2xl bg-panel sm:h-72" data-testid="garage-preview"></canvas>
         <section class="grid gap-3 sm:grid-cols-2">
           {#each upgrades as item}
             <article class="rounded-2xl bg-panel p-4">

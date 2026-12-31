@@ -101,14 +101,14 @@ export class WorldView {
     this.renderer.setPixelRatio(resolvePixelRatio(quality));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = QUALITY[quality].shadows;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene.background = new THREE.Color(def.fog);
     this.scene.fog = new THREE.Fog(def.fog, 28, QUALITY[quality].fogFar);
 
-    this.hemi = new THREE.HemisphereLight(def.skyBottom, def.dirt, 1.05);
+    this.hemi = new THREE.HemisphereLight(def.skyBottom, def.dirt, 1.18);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff1c9, 1.35);
+    this.sun = new THREE.DirectionalLight(0xfff1c9, 1.42);
     this.sun.position.set(-18, 28, 16);
     this.sun.castShadow = QUALITY[quality].shadows;
     if (this.sun.castShadow) {

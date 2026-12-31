@@ -3,6 +3,7 @@ import {
   FLIP_BONUS,
   ROLLOVER_DOT,
   ROLLOVER_SECONDS,
+  STUNT_CHAIN_DISTANCE,
   STUNT_CHAIN_WINDOW,
 } from '../../shared/config';
 import type { BiomeId, ModeId, RunEndReason } from '../../shared/types';
@@ -138,12 +139,17 @@ export function updateRunProgress(
     }
 
     const gained = landedFlips + (clean ? 1 : 0);
-    if (gained > 0 && Math.abs(x - run.lastLandingX) > 3.5) {
-      if (run.stuntTimer > 0) run.stuntChains += 1;
+    if (gained > 0 && Math.abs(x - run.lastLandingX) > STUNT_CHAIN_DISTANCE) {
+      if (run.stuntTimer > 0) {
+        run.stuntChains += 1;
+        run.stuntLabel = `Combo x${run.stuntChains + 1}`;
+      }
       run.pendingStunts += gained;
       run.stuntTimer = STUNT_CHAIN_WINDOW;
       run.lastLandingX = x;
-      if (landedFlips > 0) run.stuntLabel = landedFlips > 1 ? `${landedFlips} flips` : 'Flip landed';
+      if (landedFlips > 0 && run.stuntChains === 0) {
+        run.stuntLabel = landedFlips > 1 ? `${landedFlips} flips` : 'Flip landed';
+      }
     }
 
     run.airborne = false;

@@ -52,7 +52,8 @@ export const AIRTIME_BONUS_PER_SEC = 6;
 export const FLIP_BONUS = 40;
 export const CLEAN_LANDING_BONUS = 18;
 export const STUNT_CHAIN_BONUS = 12;
-export const STUNT_CHAIN_WINDOW = 2.4;
+export const STUNT_CHAIN_WINDOW = 3.2;
+export const STUNT_CHAIN_DISTANCE = 2.4;
 export const STUNT_CHAIN_CAP = 8;
 export const FUEL_PICKUP_AMOUNT = 32;
 export const PICKUP_RADIUS = 1.55;
@@ -78,7 +79,7 @@ export const QUALITY: Record<
   QualityPreset,
   { pixelRatioCap: number; shadows: boolean; decorations: number; fogFar: number; particles: number; tireMarks: boolean }
 > = {
-  low: { pixelRatioCap: 1.15, shadows: false, decorations: 0.45, fogFar: 78, particles: 0, tireMarks: false },
+  low: { pixelRatioCap: 1.15, shadows: false, decorations: 0.45, fogFar: 78, particles: 10, tireMarks: false },
   medium: { pixelRatioCap: 1.5, shadows: true, decorations: 0.75, fogFar: 96, particles: 28, tireMarks: false },
   high: { pixelRatioCap: 2, shadows: true, decorations: 1, fogFar: 120, particles: 48, tireMarks: true },
 };
@@ -99,8 +100,8 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     reverseForce: 250,
     frictionSlip: 13.6,
     suspensionStiffness: 36,
-    suspensionCompression: 2.7,
-    suspensionRelaxation: 3.7,
+    suspensionCompression: 2.92,
+    suspensionRelaxation: 4.08,
     suspensionRest: 0.34,
     maxSuspensionTravel: 0.22,
     maxSuspensionForce: 6400,
@@ -126,8 +127,8 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     reverseForce: 270,
     frictionSlip: 10.2,
     suspensionStiffness: 28,
-    suspensionCompression: 2.15,
-    suspensionRelaxation: 3.15,
+    suspensionCompression: 2.28,
+    suspensionRelaxation: 3.42,
     suspensionRest: 0.4,
     maxSuspensionTravel: 0.26,
     maxSuspensionForce: 5400,
@@ -153,8 +154,8 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     reverseForce: 310,
     frictionSlip: 15.1,
     suspensionStiffness: 42,
-    suspensionCompression: 3.2,
-    suspensionRelaxation: 3.9,
+    suspensionCompression: 3.28,
+    suspensionRelaxation: 4.12,
     suspensionRest: 0.38,
     maxSuspensionTravel: 0.28,
     maxSuspensionForce: 7800,
@@ -180,8 +181,8 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     reverseForce: 260,
     frictionSlip: 12.4,
     suspensionStiffness: 40,
-    suspensionCompression: 2.9,
-    suspensionRelaxation: 3.6,
+    suspensionCompression: 3.02,
+    suspensionRelaxation: 3.82,
     suspensionRest: 0.26,
     maxSuspensionTravel: 0.16,
     maxSuspensionForce: 6000,
@@ -207,8 +208,8 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     reverseForce: 300,
     frictionSlip: 14.2,
     suspensionStiffness: 30,
-    suspensionCompression: 2.4,
-    suspensionRelaxation: 3.2,
+    suspensionCompression: 2.52,
+    suspensionRelaxation: 3.48,
     suspensionRest: 0.5,
     maxSuspensionTravel: 0.38,
     maxSuspensionForce: 8200,

@@ -167,17 +167,17 @@ export function applyDrive(
     engine = (tuning.engineForce * throttle * curve) / Math.max(0.85, rolling);
     brakeForce = 0;
   } else if (brake > 0.05) {
-    if (speed > 1.05) {
-      brakeForce = tuning.brakeForce * brake * (0.75 + Math.min(1, speed / 8) * 0.35);
+    if (speed > 0.42) {
+      brakeForce = tuning.brakeForce * brake * (0.82 + Math.min(1, speed / 9) * 0.28);
     } else {
-      engine = -tuning.reverseForce * brake * 0.92;
+      engine = -tuning.reverseForce * brake * 0.88;
       brakeForce = 0;
     }
   }
 
   const speedRatio = clamp(Math.abs(speed) / maxSpeed, 0, 1);
-  const slipDemand = (Math.abs(throttle) * 0.5 + Math.abs(brake) * 0.28) * speedRatio;
-  const grip = tuning.frictionSlip * surfaceGrip * (1 - slipDemand * 0.26);
+  const slipDemand = (Math.abs(throttle) * 0.42 + Math.abs(brake) * 0.24) * speedRatio;
+  const grip = tuning.frictionSlip * surfaceGrip * (1 - slipDemand * 0.18);
 
   for (let i = 0; i < controller.numWheels(); i += 1) {
     controller.setWheelEngineForce(i, engine);
@@ -188,10 +188,14 @@ export function applyDrive(
 
   if (!grounded) {
     const pitchInput = throttle - brake;
+    const ang = body.angvel().z;
+    const resist = clamp(1 - Math.abs(ang) / 7.5, 0.25, 1);
     if (Math.abs(pitchInput) > 0.05) {
-      const ang = body.angvel().z;
-      const resist = clamp(1 - Math.abs(ang) / 7.5, 0.25, 1);
-      body.applyTorqueImpulse({ x: 0, y: 0, z: pitchInput * tuning.airTorque * dt * 18 * resist }, true);
+      body.applyTorqueImpulse({ x: 0, y: 0, z: pitchInput * tuning.airTorque * dt * 18.6 * resist }, true);
+    } else {
+      const pitch = pitchFromPose(readPose(vehicle));
+      const level = clamp(-pitch * 4.6 - ang * 1.15, -6.5, 6.5);
+      body.applyTorqueImpulse({ x: 0, y: 0, z: level * tuning.airTorque * dt * 0.38 }, true);
     }
   }
 }

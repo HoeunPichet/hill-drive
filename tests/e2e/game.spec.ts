@@ -273,6 +273,25 @@ test('repeated menu starts keep WebGL available', async ({ page }) => {
   }
 });
 
+test('bot race setup validates distance and starts a countdown', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+  await page.getByTestId('open-race').click();
+  await expect(page.getByTestId('race-setup')).toBeVisible();
+  await page.getByTestId('race-distance').fill('800');
+  await expect(page.getByTestId('race-distance-error')).toContainText('1000');
+  await page.getByTestId('race-preset-1000').click();
+  await page.getByTestId('race-difficulty-hard').click();
+  await page.getByTestId('start-race').click();
+  await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('hud-place')).toBeVisible();
+  await expect(page.getByTestId('race-countdown')).toBeVisible();
+  await page.getByTestId('pause-button').click();
+  await page.getByRole('button', { name: 'Race settings' }).click();
+  await expect(page.getByTestId('race-setup')).toBeVisible();
+  await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'false');
+});
+
 test('mobile viewport keeps pedals and menu usable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');

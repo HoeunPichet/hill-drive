@@ -20,6 +20,25 @@ export interface VehiclePose {
   qw: number;
 }
 
+export interface WheelVisual {
+  x: number;
+  y: number;
+  z: number;
+  spin: number;
+  contact: boolean;
+}
+
+export function wheelLayout(tuning: VehicleTuning): { wheelX: number; wheelZ: number; connectionY: number } {
+  const hx = tuning.halfExtents.x;
+  const hy = tuning.halfExtents.y;
+  const hz = tuning.halfExtents.z;
+  return {
+    wheelX: Math.min(0.86, hx * 0.74),
+    wheelZ: Math.min(0.46, hz * 0.95),
+    connectionY: -hy + 0.02,
+  };
+}
+
 export function spawnVehicle(
   rapier: RapierModule,
   world: RAPIER.World,
@@ -66,18 +85,17 @@ export function spawnVehicle(
   controller.indexUpAxis = 1;
   controller.setIndexForwardAxis = 0;
 
-  const wheelX = Math.min(0.86, hx * 0.74);
-  const wheelZ = Math.min(0.46, hz * 0.95);
-  const layout = [
-    { x: wheelX, z: wheelZ },
-    { x: wheelX, z: -wheelZ },
-    { x: -wheelX, z: wheelZ },
-    { x: -wheelX, z: -wheelZ },
+  const layout = wheelLayout(tuning);
+  const wheels = [
+    { x: layout.wheelX, z: layout.wheelZ },
+    { x: layout.wheelX, z: -layout.wheelZ },
+    { x: -layout.wheelX, z: layout.wheelZ },
+    { x: -layout.wheelX, z: -layout.wheelZ },
   ];
 
-  for (const wheel of layout) {
+  for (const wheel of wheels) {
     controller.addWheel(
-      { x: wheel.x, y: -hy + 0.02, z: wheel.z },
+      { x: wheel.x, y: layout.connectionY, z: wheel.z },
       { x: 0, y: -1, z: 0 },
       { x: 0, y: 0, z: 1 },
       tuning.suspensionRest,
@@ -216,10 +234,7 @@ export function clampVehicleSpeed(vehicle: VehicleHandles, maxSpeed = vehicle.tu
   }
 }
 
-export function wheelVisual(
-  vehicle: VehicleHandles,
-  index: number,
-): { x: number; y: number; z: number; spin: number } {
+export function wheelVisual(vehicle: VehicleHandles, index: number): WheelVisual {
   const connection = vehicle.controller.wheelChassisConnectionPointCs(index) ?? { x: 0, y: 0, z: 0 };
   const length = vehicle.controller.wheelSuspensionLength(index) ?? vehicle.tuning.suspensionRest;
   const spin = vehicle.controller.wheelRotation(index) ?? 0;
@@ -228,7 +243,50 @@ export function wheelVisual(
     y: connection.y - length,
     z: connection.z,
     spin,
+    contact: vehicle.controller.wheelIsInContact(index),
   };
+}
+
+export function readWheelVisuals(vehicle: VehicleHandles): WheelVisual[] {
+  const wheels: WheelVisual[] = [];
+  for (let i = 0; i < vehicle.controller.numWheels(); i += 1) {
+    wheels.push(wheelVisual(vehicle, i));
+  }
+  return wheels;
+}
+
+export function restWheelVisuals(tuning: VehicleTuning): WheelVisual[] {
+  const layout = wheelLayout(tuning);
+  return [0, 1, 2, 3].map((index) => {
+    const side = index % 2 === 0 ? 1 : -1;
+    return {
+      x: index < 2 ? layout.wheelX : -layout.wheelX,
+      y: layout.connectionY - tuning.suspensionRest,
+      z: side * layout.wheelZ,
+      spin: 0,
+      contact: true,
+    };
+  });
+}
+
+export function wrapAngle(delta: number): number {
+  let value = delta;
+  while (value > Math.PI) value -= Math.PI * 2;
+  while (value < -Math.PI) value += Math.PI * 2;
+  return value;
+}
+
+export function interpolateWheels(prev: WheelVisual[], next: WheelVisual[], alpha: number): WheelVisual[] {
+  return next.map((wheel, index) => {
+    const from = prev[index] ?? wheel;
+    return {
+      x: from.x + (wheel.x - from.x) * alpha,
+      y: from.y + (wheel.y - from.y) * alpha,
+      z: from.z + (wheel.z - from.z) * alpha,
+      spin: from.spin + wrapAngle(wheel.spin - from.spin) * alpha,
+      contact: wheel.contact,
+    };
+  });
 }
 
 export function groundedCount(vehicle: VehicleHandles): number {

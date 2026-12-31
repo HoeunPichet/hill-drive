@@ -92,12 +92,12 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     blurb: 'Balanced starter with moderate speed and grip.',
     mass: 165,
     engineForce: 455,
-    brakeForce: 36,
+    brakeForce: 38,
     reverseForce: 250,
     frictionSlip: 13.6,
     suspensionStiffness: 36,
     suspensionCompression: 2.7,
-    suspensionRelaxation: 3.5,
+    suspensionRelaxation: 3.7,
     suspensionRest: 0.34,
     maxSuspensionTravel: 0.22,
     maxSuspensionForce: 6400,
@@ -124,7 +124,7 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     frictionSlip: 10.2,
     suspensionStiffness: 28,
     suspensionCompression: 2.15,
-    suspensionRelaxation: 3.0,
+    suspensionRelaxation: 3.15,
     suspensionRest: 0.4,
     maxSuspensionTravel: 0.26,
     maxSuspensionForce: 5400,
@@ -355,4 +355,9 @@ export function prefersReducedMotion(): boolean {
 export function wantsPerfOverlay(): boolean {
   if (typeof window === 'undefined') return false;
   return import.meta.env.DEV || new URLSearchParams(window.location.search).has('perf');
+}
+
+export function wantsDebugOverlay(): boolean {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).has('debug');
 }

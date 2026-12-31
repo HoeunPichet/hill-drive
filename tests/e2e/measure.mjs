@@ -44,7 +44,7 @@ page.on('console', (msg) => {
   if (msg.type() === 'error') errors.push(msg.text());
 });
 
-await page.goto(BASE);
+await page.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}perf=1`);
 await page.evaluate(() => indexedDB.deleteDatabase('summit-rush'));
 await page.reload();
 await page.getByTestId('main-menu').waitFor();

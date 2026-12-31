@@ -104,3 +104,35 @@ test('map select and settings extras are reachable', async ({ page }) => {
   await expect(page.getByLabel('Camera shake')).toBeVisible();
   await expect(page.getByLabel('Reduced motion')).toBeVisible();
 });
+
+test('career, practice, records, and coin HUD icon are reachable', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('open-career').click();
+  await expect(page.getByTestId('career-screen')).toBeVisible();
+  await expect(page.getByTestId('career-intro-ridge')).toBeEnabled();
+  await expect(page.getByTestId('rotation-today')).toBeVisible();
+  await page.getByTestId('career-intro-ridge').click();
+  await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('hud')).toContainText('First Gate');
+  await page.getByTestId('pause-button').click();
+  await page.getByRole('button', { name: 'Career' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByTestId('open-records').click();
+  await expect(page.getByTestId('records-screen')).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByTestId('start-practice').click();
+  await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('hud')).toContainText('Practice');
+  await expect(page.getByTestId('hud').locator('svg').first()).toBeVisible();
+});
+
+test('mobile viewport keeps pedals and menu usable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+  await page.getByTestId('start-run').click();
+  await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('gas-pedal')).toBeVisible();
+  await expect(page.getByTestId('brake-pedal')).toBeVisible();
+  await expect(page.getByTestId('rotate-hint')).toBeVisible();
+});

@@ -17,6 +17,8 @@ describe('vehicle catalog', () => {
     expect(VEHICLES['peak-hauler'].maxSpeed).toBeLessThan(VEHICLES['ridge-runner'].maxSpeed);
     expect(VEHICLES['peak-hauler'].engineForce).toBeGreaterThan(VEHICLES['ridge-runner'].engineForce);
     expect(VEHICLES['summit-buggy'].airTorque).toBeGreaterThan(VEHICLES['peak-hauler'].airTorque);
+    expect(VEHICLES['rally-car'].maxSpeed).toBeGreaterThan(VEHICLES['ridge-runner'].maxSpeed);
+    expect(VEHICLES['monster-truck'].maxSuspensionTravel).toBeGreaterThan(VEHICLES['ridge-runner'].maxSuspensionTravel);
   });
 });
 
@@ -25,10 +27,11 @@ describe('biomes', () => {
     expect(heightAt(180, 9, 'countryside')).toBe(heightAt(180, 9, 'countryside'));
     expect(heightAt(180, 9, 'desert')).not.toBe(heightAt(180, 9, 'countryside'));
     expect(heightAt(180, 9, 'snow')).not.toBe(heightAt(180, 9, 'desert'));
+    expect(heightAt(180, 9, 'jungle')).not.toBe(heightAt(180, 9, 'volcanic'));
   });
 
   it('matches seams and slope bounds in every biome', () => {
-    for (const biome of ['countryside', 'desert', 'snow'] as const) {
+    for (const biome of ['countryside', 'desert', 'snow', 'jungle', 'volcanic'] as const) {
       for (let i = 0; i < 6; i += 1) {
         const seam = chunkSeamHeights(i, 7, biome);
         const next = chunkSeamHeights(i + 1, 7, biome);

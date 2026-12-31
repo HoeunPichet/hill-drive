@@ -124,7 +124,7 @@ describe('obstacles, ghosts, adaptive quality, migration', () => {
 
   it('migrates a version 2 fixture without losing progress', () => {
     const save = migrateSave(v2Fixture);
-    expect(save.version).toBe(4);
+    expect(save.version).toBe(5);
     expect(save.currency).toBe(120);
     expect(save.upgrades.engine).toBe(2);
     expect(save.upgrades.brakes).toBe(0);
@@ -132,7 +132,7 @@ describe('obstacles, ghosts, adaptive quality, migration', () => {
     expect(save.cosmetics.paint).toBe('ember');
     expect(save.selectedBiome).toBe('desert');
     expect(save.bestDistance).toBe(260);
-    expect(save.records['desert:challenge:g5']?.bestDistance).toBe(320);
+    expect(save.records['desert:challenge:g6']?.bestDistance).toBe(320);
   });
 });
 

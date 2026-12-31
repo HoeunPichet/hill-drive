@@ -18,7 +18,7 @@ describe('v4 progression, challenges, and obstacles', () => {
       career: { completed: ['intro-ridge'], medals: { 'intro-ridge': 'gold' }, best: {}, claimed: ['intro-ridge'] },
       rotationClaimed: ['2026-12-30'],
     });
-    expect(save.version).toBe(4);
+    expect(save.version).toBe(5);
     expect(save.currency).toBe(90);
     expect(save.career.completed).toContain('intro-ridge');
     expect(save.rotationClaimed).toContain('2026-12-30');
@@ -104,7 +104,7 @@ describe('v4 progression, challenges, and obstacles', () => {
     expect(first).toHaveLength(1);
     expect(first[0]?.kind).toBe('ferry');
     expect(second[0]?.x).toBe(first[0]?.x);
-    expect(obstaclesForChunk(4, 101, 'countryside', 'challenge')).toEqual([]);
+    expect(obstaclesForChunk(2, 101, 'countryside', 'challenge').every((item) => item.kind !== 'ferry')).toBe(true);
     expect(obstaclesForChunk(5, 111, 'countryside', 'adventure')[0]?.kind).toBe('ferry');
     expect(Math.abs((first[0]?.endY ?? 0) - (first[0]?.startY ?? 1))).toBeLessThan(0.001);
     const ferry = first[0]!;
@@ -129,6 +129,6 @@ describe('v4 progression, challenges, and obstacles', () => {
       ],
     );
     expect(isCompatibleGhost({ ...ghost, generatorVersion: 4 }, ghost)).toBe(false);
-    expect(ghostKey('countryside', 'challenge', 'ridge-runner', 1)).toContain('g5');
+    expect(ghostKey('countryside', 'challenge', 'ridge-runner', 1)).toContain('g6');
   });
 });

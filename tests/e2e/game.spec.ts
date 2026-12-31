@@ -112,6 +112,7 @@ test('career, practice, records, and coin HUD icon are reachable', async ({ page
   await expect(page.getByTestId('career-intro-ridge')).toBeEnabled();
   await expect(page.getByTestId('rotation-today')).toBeVisible();
   await expect(page.getByTestId('weekly-current')).toBeVisible();
+  await expect(page.getByTestId('custom-panel')).toBeVisible();
   await page.getByTestId('career-intro-ridge').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('hud')).toContainText('First Gate');

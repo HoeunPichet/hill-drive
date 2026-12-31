@@ -32,7 +32,7 @@ Wheel contract:
 - Rendering interpolates wheel pose and wrapped spin between 60 Hz snapshots.
 - Garage preview uses the same `VehicleView` at rest pose, with a larger canvas and drag-to-orbit. The menu reuses that preview at 30 Hz and stops it when the menu is left. Reduced motion disables auto-orbit.
 
-`?debug=1` shows contact markers at the tire contact point. `?perf=1` enables the runtime overlay on production builds.
+`?debug=1` shows contact markers, a terrain collider wireframe, and a diagnostics overlay with seed, contacts, suspension, geometry/texture counts, and course validation. `?perf=1` enables the runtime overlay on production builds. Camera-side decorations sit farther from the driving line. The personal-best ghost is a translucent vehicle silhouette offset toward the camera so it stays readable beside the player.
 
 Adaptive quality can change pixel ratio, shadows, and decorative cost with hysteresis. It does not change physics.
 

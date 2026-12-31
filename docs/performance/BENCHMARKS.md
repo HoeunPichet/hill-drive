@@ -197,6 +197,30 @@ Raw soak output: `docs/testing/v7-measure.json`.
 
 These heap values are `performance.memory.usedJSHeapSize` snapshots. They are not a proof of zero leaks. Overlay FPS 100 / 10.0 ms is the host cadence on this machine; it is not a separate 60 Hz panel certification.
 
+## V8 baseline, 2026-12-31, before V8 code changes
+
+| Check | Result |
+| --- | --- |
+| `pnpm check` | Passed, 0 errors, 0 warnings |
+| `pnpm test` | 82 unit tests passed |
+| Build | Menu JS 51.54 KB gzip, CSS 4.95 KB gzip, garage 1.17 KB, vehicle view 152.57 KB, game 1,684.46 KB |
+| Adventure overlay at start | FPS 100, Frame 10.0 ms, Draws 73, Tris 10032, Chunks 9, Bodies 14, Quality high |
+| Adventure overlay at 90 m | FPS 93, Frame 11.9 ms, Draws 101, Tris 16400, Chunks 12, Bodies 17, Quality high, `debug=1` markers on |
+
+## V8 after implementation, 2026-12-31
+
+Build: menu JS 52.43 KB gzip, CSS 4.98 KB gzip, garage 1.18 KB, vehicle view 152.58 KB, game 1,686.28 KB. Menu transfer remains under 300 KB compressed. First-play transfer remains under 5 MB compressed.
+
+| Check | Result |
+| --- | --- |
+| Low-quality sample, no debug markers | After 4 s gas: 49 m, overlay FPS 60, Frame 16.7 ms, Draws 98, Tris 15600, Chunks 11, Bodies 16, Quality low |
+| IDE overlay during climb, no debug | FPS 100, Frame 10.0 ms, Draws 99, Tris 16066, Chunks 11, Bodies 16, Quality high |
+| Debug collider overlay | Raises draw calls; high-quality debug samples reached Draws 111 |
+| 30 restart/menu cycles | Completed, errors `[]`. `docs/testing/v8-lifecycle.json` |
+| 30-minute soak | Completed, 1812 s, errors `[]`. Overlay FPS 43–55, Draws 96–115, Quality medium or low. Last sample FPS 53, Frame 20.5 ms, Draws 115, Tris 19972, Quality medium. `docs/testing/v8-soak.json` |
+
+These overlay samples follow this host’s cadence. They are not a separate 60 Hz panel certification.
+
 ## Not measured
 
 | Check | Status |

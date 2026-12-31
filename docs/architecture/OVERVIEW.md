@@ -51,6 +51,7 @@ src/
 - V7 keeps the V6 interface and adds throttle/brake ramping, landing stability, crest camera look-ahead, combo feedback, and a small low-quality particle pool. Engine force values were not raised to hide terrain problems.
 - Hidden tabs pause a running session and resume it when the tab is visible again, unless the player had already paused. WebGL context loss opens the pause menu. IndexedDB access failures fall back to memory storage.
 - Leaving gameplay disposes the engine. Career starts do not unlock a biome early. Free play never keeps a locked biome selected.
+- V8 keeps the V6/V7 interface and adds Terrain Director inspection, Apex Flow, deterministic weather, a readable personal-best ghost, and `?debug=1` diagnostics. Idle vehicles no longer burn fuel. WebGL probe contexts and disposed renderers release their contexts so repeated menu starts stay available.
 
 ## Related documents
 

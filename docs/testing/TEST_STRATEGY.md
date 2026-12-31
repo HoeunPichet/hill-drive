@@ -33,6 +33,7 @@ pnpm test:all
 | `tests/unit/v5.test.ts` | Envelopes, 100 seeds per biome, career validation, fuel spacing, cache bound, career and biome traversal, save v5, local challenges |
 | `tests/unit/driving-v5.test.ts` | Starter acceleration, braking, and vehicle distinction |
 | `tests/unit/driving-v7.test.ts` | Stock accel/brake distinction and stunt-chain credit |
+| `tests/unit/v8.test.ts` | Idle fuel, Apex Flow, weather, Terrain Director, 100-seed starter capability |
 
 ## Browser coverage
 
@@ -47,6 +48,7 @@ pnpm test:all
 - starting Dune Gate does not unlock Desert for free play
 - career start, daily rotation panel, weekly challenge button, local challenge panel, practice HUD, records
 - mobile viewport pedals and rotate hint
+- repeated menu starts keep WebGL available
 
 `tests/e2e/resilience-v7.mjs` checks tab visibility, resize, WebGL context loss/restore, corrupt saves, and unavailable IndexedDB.
 

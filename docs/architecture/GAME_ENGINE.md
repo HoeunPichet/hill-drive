@@ -88,6 +88,13 @@ Also implemented in V5:
 - Garage upgrade comparisons that show the next-level torque, grip, suspension, brakes, or fuel
 - Results next-stage guidance after a settled run
 
+Also implemented in V8:
+
+- Apex Flow rewards traveling climbs, air control, and clean landings. The bonus is capped and ignored in Practice.
+- Vehicle personality labels describe existing handling identities. Engine force values were not raised.
+- Deterministic weather can slightly change grip or rolling resistance after the opening stretch. The HUD names the weather and its effect.
+- Challenge and time-trial results show the course best time.
+
 Scoring version remains 1. A finish slower than bronze still completes the stage and awards `none`.
 
 Not implemented:
@@ -96,4 +103,4 @@ Not implemented:
 
 ## Audio and HUD
 
-Audio uses persistent Web Audio nodes and separate music/effects buses. HUD values publish at 8 Hz. The overlay can show FPS, frame time, draw calls, triangles, chunks, and bodies in development, or in production when the URL contains `?perf=1`. Pause offers resume, restart confirmation, settings, and exit. Low fuel adds the text `LOW` beside the fuel meter.
+Audio uses persistent Web Audio nodes and separate music/effects buses. HUD values publish at 8 Hz. The overlay can show FPS, frame time, draw calls, triangles, chunks, and bodies in development, or in production when the URL contains `?perf=1`. `?debug=1` adds seed, pose, slip, contacts, suspension, weather, flow, geometry/texture counts, and course validation. Pause offers resume, restart confirmation, settings, and exit. Low fuel adds the text `LOW` beside the fuel meter. Idle vehicles with no throttle do not burn fuel.

@@ -7,7 +7,7 @@ Status date: 2026-12-31.
 | Item | Status | Evidence |
 | --- | --- | --- |
 | `pnpm check` | VERIFIED | 0 errors, 0 warnings |
-| Unit tests | VERIFIED | 82 passed |
+| Unit tests | VERIFIED | 88 passed |
 | Production build | VERIFIED | `pnpm build` succeeded |
 | Browser startup and drive | VERIFIED | Playwright |
 | Pause, resume, restart confirmation | VERIFIED | Playwright |
@@ -24,6 +24,8 @@ Status date: 2026-12-31.
 | Leaving a run disposes the engine | VERIFIED | Playwright `data-engine-live` |
 | Results Garage returns to the same award | VERIFIED | Playwright First Gate finish, Garage, Back, Drive again |
 | Dune Gate start does not unlock Desert | VERIFIED | Playwright locked Desert and free-play Countryside adventure |
+| V8 idle fuel, flow, weather, director | VERIFIED | `tests/unit/v8.test.ts` |
+| Repeated menu starts keep WebGL available | VERIFIED | Playwright 10 cycles; 30-cycle script `docs/testing/v8-lifecycle.json` |
 
 ## Implemented features
 
@@ -47,11 +49,13 @@ Status date: 2026-12-31.
 | Local challenges | Implemented | Unit cap/validation tests; browser save-and-drive of seed 42 |
 | V6 racing UI | Implemented | Browser screenshots in `docs/testing/v6-after/` |
 | V7 driving, camera, combo, audio, maps, and lifecycle polish | Implemented | `docs/roadmap/GAME_EVOLUTION_PROGRESS_V7.md` |
+| V8 Terrain Director, Apex Flow, weather, ghost silhouette, diagnostics | Implemented | `docs/roadmap/GAME_EVOLUTION_PROGRESS_V8.md` |
 | Gamepad | Implemented | Hardware test NOT RUN |
 | Tire marks | Not implemented | Config flag only |
 | Momentum Mastery | Not implemented | Deferred optional metric |
 | Branching routes | Deferred | Terrain architecture kept a single track |
-| PWA, weather, photo mode, save export | Deferred | Not in current build |
+| Photo mode, save export, PWA | Deferred | Not in current build |
+| V8 weather | Implemented | Deterministic gust/haze with HUD effect text |
 | Second obstacle family | Deferred | Ferry family shipped first |
 
 ## Performance and device
@@ -61,7 +65,7 @@ Status date: 2026-12-31.
 | Low-quality draw calls under 100 | VERIFIED | V7 low sample: Draws 98 then 96, Tris 15600 then 15312, Quality low |
 | 30 garage/career/restart cycles | VERIFIED | 30 cycles completed, errors `[]` |
 | 30 restart cycles | VERIFIED | 30 restarts completed, errors `[]` |
-| 30-minute soak | VERIFIED | Final soak before later lifecycle fixes completed, errors `[]`; overlay samples FPS 25–100 |
+| 30-minute soak | VERIFIED | V8 soak completed 1812 s, errors `[]`; overlay FPS 43–55. `docs/testing/v8-soak.json` |
 | Tab visibility, resize, context loss/restore | VERIFIED | `docs/testing/v7-resilience.json` |
 | 60 FPS at 1080p | UNVERIFIED | Play sample mean FPS 100 / p95 10.1 ms on this host; this is not a separate 60 Hz panel certification |
 | Mid-range mobile 30 FPS | NOT RUN |

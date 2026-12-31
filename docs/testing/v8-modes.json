@@ -1,0 +1,72 @@
+[
+  {
+    "name": "biome-countryside",
+    "menu": "COUNTRYSIDE · ENDLESS ADVENTURE",
+    "hud": "DIST 77 m\n\n64 km/h\n\n8\n\nDrive farther · 0 clean · 0 combo\n\nmud · Clear\n\nFlow 66\n\nFuel\n\n92 / 100",
+    "perf": "FPS 44\nFrame 25.7 ms\nDraws 102\nTris 16436\nChunks 12\nBodies 17\nQuality low",
+    "errors": []
+  },
+  {
+    "name": "biome-desert",
+    "menu": "DESERT · ENDLESS ADVENTURE",
+    "hud": "DIST 79 m\n\n70 km/h\n\n10\n\nDrive farther · 0 clean · 0 combo\n\nsand · Clear\n\nFlow 62\n\nFuel\n\n94 / 100",
+    "perf": "FPS 38\nFrame 29.1 ms\nDraws 90\nTris 15160\nChunks 12\nBodies 18\nQuality low",
+    "errors": []
+  },
+  {
+    "name": "biome-snow",
+    "menu": "SNOW HIGHLANDS · ENDLESS ADVENTURE",
+    "hud": "DIST 81 m\n\n65 km/h\n\n10\n\nDrive farther · 0 clean · 0 combo\n\nrock · Clear\n\nFlow 57\n\nFuel\n\n99 / 100",
+    "perf": "FPS 42\nFrame 26.7 ms\nDraws 94\nTris 15310\nChunks 12\nBodies 15\nQuality low",
+    "errors": []
+  },
+  {
+    "name": "biome-jungle",
+    "menu": "JUNGLE TRAIL · ENDLESS ADVENTURE",
+    "hud": "DIST 74 m\n\n62 km/h\n\n5\n\nDrive farther · 0 clean · 0 combo\n\ngrass · Haze· slightly heavier rolling\n\nFlow 61\n\nFuel\n\n99 / 100",
+    "perf": "FPS 40\nFrame 27.8 ms\nDraws 102\nTris 15450\nChunks 12\nBodies 14\nQuality low",
+    "errors": []
+  },
+  {
+    "name": "biome-volcanic",
+    "menu": "VOLCANIC RIDGE · ENDLESS ADVENTURE",
+    "hud": "DIST 75 m\n\n66 km/h\n\n6\n\nDrive farther · 0 clean · 0 combo\n\nrock · Clear\n\nFlow 52\n\nFuel\n\n100 / 100",
+    "perf": "FPS 42\nFrame 26.7 ms\nDraws 89\nTris 15706\nChunks 12\nBodies 16\nQuality low",
+    "errors": []
+  },
+  {
+    "name": "vehicle-summit-buggy",
+    "menu": "COUNTRYSIDE · ENDLESS ADVENTURE",
+    "hud": "DIST 98 m\n\n87 km/h\n\n9\n\nDrive farther · 0 clean · 0 combo\n\nmud · Clear\n\nFuel\n\n90 / 90",
+    "perf": "FPS 45\nFrame 24.9 ms\nDraws 104\nTris 16800\nChunks 12\nBodies 17\nQuality low",
+    "errors": []
+  },
+  {
+    "name": "vehicle-peak-hauler",
+    "menu": "COUNTRYSIDE · ENDLESS ADVENTURE",
+    "hud": "DIST 74 m\n\n55 km/h\n\n8\n\nDrive farther · 0 clean · 0 combo\n\ngrass · Clear\n\nFlow 50\n\nFuel\n\n110 / 120",
+    "perf": "FPS 40\nFrame 28.1 ms\nDraws 104\nTris 16536\nChunks 12\nBodies 17\nQuality low",
+    "errors": []
+  },
+  {
+    "name": "vehicle-rally-car",
+    "menu": "COUNTRYSIDE · ENDLESS ADVENTURE",
+    "hud": "DIST 108 m\n\n86 km/h\n\n12\n\nDrive farther · 0 clean · 0 combo\n\nmud · Clear\n\nFuel\n\n91 / 92",
+    "perf": "FPS 38\nFrame 30.1 ms\nDraws 97\nTris 15402\nChunks 12\nBodies 17\nQuality low",
+    "errors": []
+  },
+  {
+    "name": "vehicle-monster-truck",
+    "menu": "COUNTRYSIDE · ENDLESS ADVENTURE",
+    "hud": "DIST 67 m\n\n57 km/h\n\n7\n\nDrive farther · 0 clean · 0 combo\n\ngrass · Clear\n\nFuel\n\n109 / 118",
+    "perf": "FPS 37\nFrame 29.4 ms\nDraws 107\nTris 17130\nChunks 12\nBodies 17\nQuality low",
+    "errors": []
+  },
+  {
+    "name": "mode-practice",
+    "menu": "COUNTRYSIDE · ENDLESS ADVENTURE",
+    "hud": "DIST 77 m\n\n65 km/h\n\n8\n\nDrive farther · 0 clean · 0 combo\n\nmud · Clear\n\nFlow 67\n\nFuel\n\n92 / 100",
+    "perf": "FPS 41\nFrame 27.3 ms\nDraws 102\nTris 16436\nChunks 12\nBodies 17\nQuality low",
+    "errors": []
+  }
+]

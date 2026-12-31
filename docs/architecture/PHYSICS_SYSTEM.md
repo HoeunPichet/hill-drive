@@ -39,7 +39,7 @@ Upgrades scale engine, tires/grip, suspension, brakes, and fuel. Tuning presets 
 
 ## Surfaces
 
-`src/game/terrain/surfaces.ts` defines grass, sand, ice, mud, and rock. Each profile has bounded grip and rolling resistance. Surface choice is deterministic from seed, biome, and distance. Biome grip still multiplies the result. Speed-dependent slip remains in the drive step.
+`src/game/terrain/surfaces.ts` defines grass, sand, ice, mud, and rock. Each profile has bounded grip and rolling resistance. Surface choice is deterministic from seed, biome, and distance. Biome grip still multiplies the result. Speed-dependent slip remains in the drive step. V8 weather can apply a small deterministic grip or rolling change after 48 m. Gusts use grip 0.96 and rolling 1.04. Haze uses grip 0.98 and rolling 1.02. The opening stretch stays Clear.
 
 ## Terrain fairness
 

@@ -27,6 +27,7 @@
     PerfSnapshot,
     DebugSnapshot,
     QualityPreset,
+    LastPlay,
     RaceConfig,
     RaceDifficulty,
     RunResult,
@@ -46,9 +47,7 @@
     canBuyWheels,
     canUnlockVehicle,
     sanitizeFreePlay,
-    selectBiome,
     selectChallenge,
-    selectMode,
     selectRotation,
     selectWeekly,
     selectTuning,
@@ -70,6 +69,18 @@
     RACE_MIN_DISTANCE,
     validateRaceDistance,
   } from '../game/race/config';
+  import { defaultRaceSeed, pickFreshRaceSeed } from '../game/race/seed';
+  import {
+    ACADEMY_LESSONS,
+    PLAY_MODE_COPY,
+    PLAY_MODES,
+    applyRacePreset,
+    canStartPlay,
+    deleteRacePreset,
+    playSummary,
+    resolveLastPlay,
+    saveRacePreset,
+  } from '../game/play/hub';
   import { formatRaceStanding, formatRaceTime } from '../game/race/progress';
   import { BIOMES, GENERATOR_VERSION, recordKey } from '../game/terrain/biomes';
   import { createSaveStore, type SaveStore } from '../storage/save';
@@ -162,6 +173,17 @@
   let settingsTab = $state<'audio' | 'graphics' | 'controls' | 'data'>('audio');
   let careerLocalOpen = $state(false);
   let careerHistoryOpen = $state(false);
+  let playStep = $state<'modes' | 'config'>('modes');
+  let playMode = $state<ModeId>('adventure');
+  let playBiome = $state<BiomeId>('countryside');
+  let playVehicle = $state<VehicleId>('ridge-runner');
+  let playError = $state<string | null>(null);
+  let presetName = $state('');
+  let presetError = $state<string | null>(null);
+  let editingPresetId = $state<string | null>(null);
+  let academyActive = $state(false);
+  let academyLesson = $state(0);
+  let photoOpen = $state(false);
 
   const upgrades: { id: UpgradeId; label: string; blurb: string }[] = [
     { id: 'engine', label: 'Engine', blurb: 'Stronger pull on climbs' },
@@ -203,6 +225,9 @@
     persistWarning = store.warning;
     save = sanitizeFreePlay(await store.load());
     previewVehicle = save.selectedVehicle;
+    playMode = save.lastPlay?.mode ?? (save.selectedMode === 'practice' ? 'adventure' : save.selectedMode);
+    playBiome = save.selectedBiome;
+    playVehicle = save.selectedVehicle;
     raceDifficulty = save.raceConfig.difficulty;
     raceDistanceInput = String(save.raceConfig.distance);
     raceOpponents = save.raceConfig.opponents;
@@ -270,8 +295,13 @@
     disposeGame();
     result = null;
     confirmRestart = false;
+    photoOpen = false;
+    academyActive = false;
     if (next === 'menu') void returnToMenu();
-    else screen = next;
+    else if (next === 'play' || next === 'race') {
+      if (hud.mode === 'race' || playMode === 'race' || next === 'race') openPlay('config', 'race');
+      else openPlay(playStep);
+    } else screen = next;
   }
 
   async function returnToMenu() {
@@ -308,47 +338,214 @@
     };
   }
 
-  async function startRace() {
-    const config = currentRaceConfig();
+  function syncRaceFields(config: RaceConfig) {
+    raceDifficulty = config.difficulty;
+    raceDistanceInput = String(config.distance);
+    raceOpponents = config.opponents;
+    raceBiome = save.unlockedBiomes.includes(config.biome) ? config.biome : save.selectedBiome;
+    raceVehicle = save.unlockedVehicles.includes(config.vehicleId) ? config.vehicleId : save.selectedVehicle;
+    raceDistanceError = null;
+  }
+
+  function openPlay(step: 'modes' | 'config' = 'modes', mode?: ModeId) {
+    playError = null;
+    presetError = null;
+    if (mode) playMode = mode;
+    if (step === 'modes' && !mode) {
+      playBiome = save.unlockedBiomes.includes(playBiome) ? playBiome : save.selectedBiome;
+      playVehicle = save.unlockedVehicles.includes(playVehicle) ? playVehicle : save.selectedVehicle;
+    }
+    if (playMode === 'race') syncRaceFields({
+      difficulty: raceDifficulty,
+      distance: Number(raceDistanceInput) || save.raceConfig.distance,
+      opponents: raceOpponents,
+      biome: playBiome,
+      vehicleId: playVehicle,
+    });
+    playStep = step;
+    screen = 'play';
+  }
+
+  function choosePlayMode(mode: ModeId) {
+    playMode = mode;
+    playError = null;
+    if (mode === 'race') {
+      raceBiome = playBiome;
+      raceVehicle = playVehicle;
+    }
+    playStep = 'config';
+  }
+
+  async function startRace(kind: 'setup' | 'rematch' | 'fresh' = 'setup') {
+    const config = kind === 'setup' ? currentRaceConfig() : save.raceConfig;
     if (!config) return;
+    const gate = canStartPlay(save, 'race', config.biome, config.vehicleId, config);
+    if (!gate.ok) {
+      playError = gate.error;
+      return;
+    }
     stopPreview();
     confirmRestart = false;
+    photoOpen = false;
     const nextVehicle = save.unlockedVehicles.includes(config.vehicleId) ? config.vehicleId : save.selectedVehicle;
     const nextBiome = save.unlockedBiomes.includes(config.biome) ? config.biome : save.selectedBiome;
+    const seed =
+      kind === 'fresh'
+        ? pickFreshRaceSeed(nextBiome, save.lastRaceSeed)
+        : kind === 'rematch'
+          ? (save.lastRaceSeed ?? defaultRaceSeed(nextBiome))
+          : defaultRaceSeed(nextBiome);
     await persist({
       ...sanitizeFreePlay(save),
       selectedVehicle: nextVehicle,
       selectedBiome: nextBiome,
       raceConfig: { ...config, vehicleId: nextVehicle, biome: nextBiome },
+      lastPlay: { mode: 'race', biome: nextBiome, vehicleId: nextVehicle },
+      lastRaceSeed: seed,
     });
     await tick();
     await ensureGame();
     if (!game) return;
     game.unsuspend();
     game.applySave(save);
-    game.beginRace(save.raceConfig);
+    game.beginRace(save.raceConfig, seed);
     screen = 'playing';
   }
 
-  function openRaceSetup() {
-    raceDifficulty = save.raceConfig.difficulty;
-    raceDistanceInput = String(save.raceConfig.distance);
-    raceOpponents = save.raceConfig.opponents;
-    raceBiome = save.unlockedBiomes.includes(save.raceConfig.biome) ? save.raceConfig.biome : save.selectedBiome;
-    raceVehicle = save.unlockedVehicles.includes(save.raceConfig.vehicleId) ? save.raceConfig.vehicleId : save.selectedVehicle;
-    raceDistanceError = null;
-    screen = 'race';
-  }
-
-  async function startFreeRun() {
-    const mode = save.selectedMode === 'practice' ? 'adventure' : save.selectedMode;
-    await persist(sanitizeFreePlay({ ...save, selectedMode: mode }));
+  async function startConfiguredPlay() {
+    playError = null;
+    const biome = playMode === 'race' ? raceBiome : playBiome;
+    const vehicleId = playMode === 'race' ? raceVehicle : playVehicle;
+    const race = playMode === 'race' ? currentRaceConfig() : null;
+    if (playMode === 'race' && !race) return;
+    const gate = canStartPlay(save, playMode, biome, vehicleId, race);
+    if (!gate.ok) {
+      playError = gate.error;
+      return;
+    }
+    if (playMode === 'race') {
+      await startRace('setup');
+      return;
+    }
+    academyActive = false;
+    await persist({
+      ...sanitizeFreePlay(save),
+      selectedBiome: biome,
+      selectedMode: playMode,
+      selectedVehicle: vehicleId,
+      lastPlay: { mode: playMode, biome, vehicleId },
+    });
     await startRun();
   }
 
-  async function startPractice() {
-    await persist({ ...sanitizeFreePlay(save), selectedMode: 'practice' });
+  async function startQuickPlay() {
+    const last = resolveLastPlay(save);
+    if (!last) {
+      openPlay('modes');
+      return;
+    }
+    playMode = last.mode;
+    playBiome = last.biome;
+    playVehicle = last.vehicleId;
+    if (last.mode === 'race') {
+      syncRaceFields(save.raceConfig);
+      await startRace('setup');
+      return;
+    }
+    await persist({
+      ...sanitizeFreePlay(save),
+      selectedBiome: last.biome,
+      selectedMode: last.mode,
+      selectedVehicle: last.vehicleId,
+      lastPlay: last,
+    });
     await startRun();
+  }
+
+  async function startAcademy() {
+    academyActive = true;
+    academyLesson = 0;
+    playMode = 'practice';
+    await persist({
+      ...sanitizeFreePlay(save),
+      selectedBiome: playBiome,
+      selectedMode: 'practice',
+      selectedVehicle: playVehicle,
+      lastPlay: { mode: 'practice', biome: playBiome, vehicleId: playVehicle },
+    });
+    await startRun();
+  }
+
+  async function persistPreset() {
+    const config = currentRaceConfig();
+    if (!config) return;
+    const resultPreset = saveRacePreset(save, presetName, { ...config, biome: raceBiome, vehicleId: raceVehicle }, editingPresetId);
+    if (!resultPreset.ok) {
+      presetError = resultPreset.error;
+      return;
+    }
+    presetError = null;
+    presetName = '';
+    editingPresetId = null;
+    await persist(resultPreset.save);
+  }
+
+  function restorePreset(id: string) {
+    const config = applyRacePreset(save, id);
+    if (!config) {
+      presetError = 'That preset could not be restored.';
+      return;
+    }
+    syncRaceFields(config);
+    playBiome = config.biome;
+    playVehicle = config.vehicleId;
+    raceBiome = config.biome;
+    raceVehicle = config.vehicleId;
+    presetError = null;
+  }
+
+  function lastPlayLabel(last: LastPlay): string {
+    return playSummary(last.mode, last.biome, VEHICLES[last.vehicleId].name, last.mode === 'race' ? save.raceConfig : null);
+  }
+
+  function vehicleDelta(id: VehicleId) {
+    const current = applyUpgrades(VEHICLES[save.selectedVehicle], save.upgrades, save.tuningPreset);
+    const next = applyUpgrades(VEHICLES[id], save.upgrades, save.tuningPreset);
+    return {
+      speed: next.maxSpeed - current.maxSpeed,
+      torque: next.engineForce - current.engineForce,
+      grip: next.frictionSlip - current.frictionSlip,
+    };
+  }
+
+  function formatDelta(value: number, digits = 1): string {
+    const rounded = Number(value.toFixed(digits));
+    if (rounded === 0) return 'same';
+    return `${rounded > 0 ? '+' : ''}${rounded.toFixed(digits)}`;
+  }
+
+  function careerMedalCount(): number {
+    return Object.values(save.career.medals).filter((medal) => medal && medal !== 'none').length;
+  }
+
+  function openPhoto() {
+    photoOpen = true;
+    confirmRestart = false;
+    game?.setPhotoMode(true);
+  }
+
+  function closePhoto() {
+    photoOpen = false;
+    game?.setPhotoMode(false);
+  }
+
+  function savePhoto() {
+    const data = game?.capturePhoto();
+    if (!data) return;
+    const link = document.createElement('a');
+    link.href = data;
+    link.download = `summit-rush-${Date.now()}.png`;
+    link.click();
   }
 
   async function startCareer(id: string) {
@@ -448,15 +645,19 @@
 
   function resumeGame() {
     confirmRestart = false;
+    photoOpen = false;
+    game?.setPhotoMode(false);
     game?.resume();
     screen = 'playing';
   }
 
   function restartRun() {
     confirmRestart = false;
+    photoOpen = false;
+    game?.setPhotoMode(false);
     if (hud.mode === 'race') {
       game?.applySave(save);
-      game?.beginRace(save.raceConfig);
+      game?.beginRace(save.raceConfig, save.lastRaceSeed ?? undefined);
     } else {
       game?.clearRaceMode();
       game?.applySave(save);
@@ -530,13 +731,6 @@
     preview?.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels);
   }
 
-  async function chooseMap(biome: BiomeId, mode: ModeId) {
-    let next = selectBiome(save, biome);
-    next = selectMode(next, mode);
-    next = { ...next, selectedRotationDate: null, selectedChallenge: null };
-    await persist(next);
-  }
-
   async function updateSettings(partial: Partial<SaveData['settings']>) {
     const next = { ...save, settings: { ...save.settings, ...partial } };
     await persist(next);
@@ -564,7 +758,7 @@
     preview = new module.GaragePreview();
     preview.mount(target);
     preview.setReducedMotion(save.settings.reducedMotion);
-    preview.show(expected === 'menu' ? save.selectedVehicle : expected === 'race' ? raceVehicle : previewVehicle, save.cosmetics.paint, save.cosmetics.wheels);
+    preview.show(expected === 'menu' ? save.selectedVehicle : expected === 'play' ? (playMode === 'race' ? raceVehicle : playVehicle) : previewVehicle, save.cosmetics.paint, save.cosmetics.wheels);
     preview.start();
   }
 
@@ -593,7 +787,7 @@
       void startPreview(garageCanvas, 'garage');
       return () => stopPreview();
     }
-    if ((screen === 'menu' || screen === 'race') && menuCanvas) {
+    if ((screen === 'menu' || screen === 'play') && menuCanvas) {
       void startPreview(menuCanvas, screen);
       return () => stopPreview();
     }
@@ -601,8 +795,11 @@
   });
 
   $effect(() => {
-    if (screen === 'race' && preview) {
-      preview.show(raceVehicle, save.cosmetics.paint, save.cosmetics.wheels);
+    if (screen === 'play' && preview) {
+      preview.show(playMode === 'race' ? raceVehicle : playVehicle, save.cosmetics.paint, save.cosmetics.wheels);
+    }
+    if (screen === 'garage' && preview) {
+      preview.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels);
     }
   });
 
@@ -632,7 +829,7 @@
       bind:this={canvas}
       class={[
         'absolute inset-0 h-full w-full',
-        screen === 'menu' || screen === 'boot' || screen === 'garage' || screen === 'settings' || screen === 'maps' || screen === 'career' || screen === 'records' || screen === 'race' ? 'opacity-0' : '',
+        screen === 'menu' || screen === 'boot' || screen === 'garage' || screen === 'settings' || screen === 'maps' || screen === 'play' || screen === 'career' || screen === 'records' || screen === 'race' ? 'opacity-0' : '',
       ]}
       data-testid="game-canvas"
       data-engine-live={engineLive ? 'true' : 'false'}
@@ -674,29 +871,18 @@
           {/if}
         </div>
         <div class="sr-menu-actions">
-          <button class="sr-action-plate" data-testid="start-run" onclick={() => void startFreeRun()}>
+          <button class="sr-action-plate" data-testid="start-run" onclick={() => openPlay('modes')}>
             <span>
               <strong>Play</strong>
-              <span>Drive the selected ridge</span>
+              <span>Choose a mode, ridge, and vehicle</span>
             </span>
             <Icon name="play" size={28} />
           </button>
-          <button class="sr-action-plate is-race" data-testid="open-race" onclick={openRaceSetup}>
-            <span>
-              <strong>Bot Race</strong>
-              <span>Matched class · automatic revival</span>
-            </span>
-            <Icon name="race" size={28} />
-          </button>
         </div>
-        <UiButton block testid="start-practice" onclick={() => void startPractice()}>
-          <Icon name="practice" /> Practice course
-        </UiButton>
-        <div class="sr-dock">
-          <button data-testid="open-career" onclick={() => (screen = 'career')}><Icon name="career" /> Career</button>
-          <button data-testid="open-maps" onclick={() => (screen = 'maps')}><Icon name="maps" /> Maps</button>
+        <div class="sr-dock sr-dock-four">
           <button data-testid="open-garage" onclick={() => { garageTab = 'vehicles'; screen = 'garage'; }}><Icon name="garage" /> Garage</button>
-          <button data-testid="open-records" onclick={() => (screen = 'records')}><Icon name="records" /> Records</button>
+          <button data-testid="open-career" onclick={() => (screen = 'career')}><Icon name="career" /> Career</button>
+          <button data-testid="open-records" aria-label="Personal Records" onclick={() => (screen = 'records')}><Icon name="records" /> Records</button>
           <button data-testid="open-settings" onclick={() => openSettings('menu')}><Icon name="settings" /> Settings</button>
         </div>
         <div class="sr-menu-foot">
@@ -708,142 +894,245 @@
     </main>
   {/if}
 
-  {#if screen === 'race'}
-    <main class="sr-screen" data-testid="race-setup">
-      <div class="sr-shell sr-race-setup">
-        <section>
-          <p class="sr-kicker">Offline rivals</p>
-          <h2 class="sr-heading mt-2 flex items-center gap-2"><Icon name="race" size={28} /> Bot Race</h2>
-          <p class="sr-muted mt-2">Matched class. Automatic revival is always on for every racer.</p>
-          <div class="sr-menu-stage mt-4">
-            <canvas bind:this={menuCanvas} class="sr-preview" data-testid="race-preview" aria-label="Race vehicle preview"></canvas>
+  {#if screen === 'play'}
+    <main class="sr-screen" data-testid="play-hub">
+      {#if playStep === 'modes'}
+        <div class="sr-shell sr-play-hub">
+          <div class="sr-page-head">
+            <p class="sr-kicker">Play Hub</p>
+            <h2 class="sr-heading mt-2 flex items-center justify-center gap-2"><Icon name="play" size={28} /> Choose a mode</h2>
+            <p class="sr-muted text-sm">Pick the kind of drive first. Environment and vehicle come next.</p>
           </div>
-          <div class="mt-3">
-            <BiomeArt biome={raceBiome} />
-          </div>
-          <p class="mt-3 text-sm">{VEHICLES[raceVehicle].name} · {BIOMES[raceBiome].name}</p>
-          <div class="sr-ticket mt-3">
-            <p class="sr-kicker">Grid</p>
-            <p class="mt-1 flex items-center gap-2"><Icon name="jeep" /> You · {VEHICLES[raceVehicle].name}</p>
-            {#each BOT_ROSTER.slice(0, raceOpponents) as bot}
-              <p class="mt-1 flex items-center gap-2 sr-muted"><Icon name="opponent" /> {bot.mark} · {bot.name}</p>
+          {#if resolveLastPlay(save)}
+            <button class="sr-action-plate" data-testid="play-quick" onclick={() => void startQuickPlay()}>
+              <span>
+                <strong>Quick Play</strong>
+                <span>{lastPlayLabel(resolveLastPlay(save)!)}</span>
+              </span>
+              <Icon name="restart" size={28} />
+            </button>
+          {/if}
+          <div class="sr-play-modes">
+            {#each PLAY_MODES as mode}
+              <button
+                class={['sr-play-mode', playMode === mode ? 'is-selected' : '']}
+                data-testid={`play-mode-${mode}`}
+                onclick={() => choosePlayMode(mode)}
+              >
+                <span class="sr-play-mode-art"><Icon name={iconFor(MODE_ICONS, mode, 'adventure')} size={34} /></span>
+                <span>
+                  <em>{PLAY_MODE_COPY[mode].kicker}</em>
+                  <strong>{MODES[mode].name}</strong>
+                  <span>{PLAY_MODE_COPY[mode].summary}</span>
+                </span>
+              </button>
             {/each}
-            <p class="mt-2 flex items-center gap-2 text-sm"><Icon name="revival" /> Revival 3 s · clock keeps running</p>
           </div>
-          <fieldset class="mt-3">
-            <legend class="sr-kicker">Environment</legend>
-            <select class="sr-only" bind:value={raceBiome} data-testid="race-biome" aria-label="Environment">
-              {#each Object.values(BIOMES) as biome}
-                <option value={biome.id} disabled={!save.unlockedBiomes.includes(biome.id)}>{biome.name}</option>
-              {/each}
-            </select>
-            <div class="mt-2 grid gap-2">
-              {#each Object.values(BIOMES) as biome}
-                <button
-                  class={['sr-map-card text-left', raceBiome === biome.id ? 'is-selected' : '', !save.unlockedBiomes.includes(biome.id) ? 'is-locked' : '']}
-                  disabled={!save.unlockedBiomes.includes(biome.id)}
-                  onclick={() => (raceBiome = biome.id)}
-                >
-                  <BiomeArt biome={biome.id} locked={!save.unlockedBiomes.includes(biome.id)} />
-                  <span class="sr-map-body block">{biome.name}</span>
-                </button>
-              {/each}
+          <button class="sr-ticket sr-academy-entry" data-testid="play-academy" onclick={() => void startAcademy()}>
+            <Icon name="academy" size={26} />
+            <span>
+              <strong>Driving academy</strong>
+              <span class="sr-muted">Four short practice lessons. Skip any time.</span>
+            </span>
+          </button>
+          <UiButton block onclick={() => void returnToMenu()}>Back</UiButton>
+        </div>
+      {:else}
+        <div class="sr-shell sr-race-setup" data-testid={playMode === 'race' ? 'race-setup' : 'play-config'}>
+          <section>
+            <p class="sr-kicker">{PLAY_MODE_COPY[playMode].kicker}</p>
+            <h2 class="sr-heading mt-2 flex items-center gap-2"><Icon name={iconFor(MODE_ICONS, playMode, 'adventure')} size={28} /> {MODES[playMode].name}</h2>
+            <p class="sr-muted mt-2">{MODES[playMode].blurb}</p>
+            <div class="sr-menu-stage mt-4">
+              <canvas bind:this={menuCanvas} class="sr-preview" data-testid={playMode === 'race' ? 'race-preview' : 'play-preview'} aria-label="Selected vehicle preview"></canvas>
             </div>
-          </fieldset>
-          <fieldset class="mt-3">
-            <legend class="sr-kicker">Vehicle</legend>
-            <select class="sr-only" bind:value={raceVehicle} data-testid="race-vehicle" aria-label="Vehicle">
-              {#each save.unlockedVehicles as id}
-                <option value={id}>{VEHICLES[id].name}</option>
-              {/each}
-            </select>
-            <div class="sr-vehicle-strip mt-2" style="grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr));">
-              {#each save.unlockedVehicles as id}
-                <button class={['sr-vehicle-chip', raceVehicle === id ? 'is-selected' : '']} onclick={() => (raceVehicle = id)}>
-                  <Icon name={iconFor(VEHICLE_ICONS, id, 'jeep')} size={26} />
-                  <strong>{VEHICLES[id].name}</strong>
-                </button>
-              {/each}
-            </div>
-          </fieldset>
-        </section>
-        <section class="flex flex-col gap-4">
-          <fieldset>
-            <legend class="sr-kicker">Distance</legend>
-            <div class="mt-2 flex flex-wrap gap-2">
-              {#each RACE_DISTANCE_PRESETS as preset}
-                <button
-                  class={['sr-btn', Number(raceDistanceInput) === preset ? 'sr-btn-primary' : '']}
-                  data-testid={`race-preset-${preset}`}
-                  onclick={() => { raceDistanceInput = String(preset); raceDistanceError = null; }}
-                >
-                  {preset.toLocaleString()} m
-                </button>
-              {/each}
-            </div>
-            <label class="mt-3 flex flex-col gap-2 text-sm">
-              Custom meters
-              <input
-                class="sr-input"
-                data-testid="race-distance"
-                inputmode="numeric"
-                bind:value={raceDistanceInput}
-                oninput={() => {
-                  const checked = validateRaceDistance(raceDistanceInput);
-                  raceDistanceError = checked.ok ? null : checked.error;
-                }}
-              />
-            </label>
-            {#if raceDistanceError}
-              <p class="mt-2 text-sm text-amber" data-testid="race-distance-error">{raceDistanceError}</p>
-            {:else}
-              <p class="sr-muted mt-2 text-sm">Minimum {RACE_MIN_DISTANCE.toLocaleString()} m · Maximum {RACE_MAX_DISTANCE.toLocaleString()} m</p>
+            <p class="mt-3 text-sm">{VEHICLES[playMode === 'race' ? raceVehicle : playVehicle].name} · {BIOMES[playMode === 'race' ? raceBiome : playBiome].name}</p>
+            {#if playMode === 'race'}
+              <div class="sr-ticket mt-3">
+                <p class="sr-kicker">Grid</p>
+                <p class="mt-1 flex items-center gap-2"><Icon name="jeep" /> You · {VEHICLES[raceVehicle].name}</p>
+                {#each BOT_ROSTER.slice(0, raceOpponents) as bot}
+                  <p class="mt-1 flex items-center gap-2 sr-muted"><Icon name="opponent" /> {bot.mark} · {bot.name}</p>
+                {/each}
+                <p class="mt-2 flex items-center gap-2 text-sm"><Icon name="revival" /> Revival 3 s · clock keeps running</p>
+              </div>
             {/if}
-          </fieldset>
-          <fieldset>
-            <legend class="sr-kicker">Difficulty</legend>
-            <div class="sr-opponent-picks mt-2">
-              {#each RACE_DIFFICULTIES as difficulty}
-                <button
-                  class={['sr-choice', raceDifficulty === difficulty ? 'is-selected' : '']}
-                  data-testid={`race-difficulty-${difficulty}`}
-                  onclick={() => (raceDifficulty = difficulty)}
-                >
-                  <Icon name={difficulty} />
-                  <strong>{RACE_DIFFICULTY_COPY[difficulty].name}</strong>
-                </button>
-              {/each}
+            <fieldset class="mt-3">
+              <legend class="sr-kicker">Environment</legend>
+              {#if playMode === 'race'}
+                <select class="sr-only" bind:value={raceBiome} data-testid="race-biome" aria-label="Environment">
+                  {#each Object.values(BIOMES) as biome}
+                    <option value={biome.id} disabled={!save.unlockedBiomes.includes(biome.id)}>{biome.name}</option>
+                  {/each}
+                </select>
+              {/if}
+              <div class="mt-2 grid gap-2">
+                {#each Object.values(BIOMES) as biome}
+                  <button
+                    class={['sr-map-card text-left', (playMode === 'race' ? raceBiome : playBiome) === biome.id ? 'is-selected' : '', !save.unlockedBiomes.includes(biome.id) ? 'is-locked' : '']}
+                    data-testid={`map-${biome.id}`}
+                    disabled={!save.unlockedBiomes.includes(biome.id)}
+                    onclick={() => {
+                      playBiome = biome.id;
+                      if (playMode === 'race') raceBiome = biome.id;
+                    }}
+                  >
+                    <BiomeArt biome={biome.id} locked={!save.unlockedBiomes.includes(biome.id)} />
+                    <span class="sr-map-body block">
+                      <strong>{biome.name}</strong>
+                      {#if !save.unlockedBiomes.includes(biome.id)}
+                        <span class="mt-1 flex items-center gap-1 text-sm text-amber"><Icon name="lock" size={16} /> Unlocks at {biome.unlockDistance} m</span>
+                      {/if}
+                    </span>
+                  </button>
+                {/each}
+              </div>
+            </fieldset>
+            <fieldset class="mt-3">
+              <legend class="sr-kicker">Vehicle</legend>
+              {#if playMode === 'race'}
+                <select class="sr-only" bind:value={raceVehicle} data-testid="race-vehicle" aria-label="Vehicle">
+                  {#each save.unlockedVehicles as id}
+                    <option value={id}>{VEHICLES[id].name}</option>
+                  {/each}
+                </select>
+              {/if}
+              <div class="sr-vehicle-strip mt-2" style="grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr));">
+                {#each Object.values(VEHICLES) as vehicle}
+                  <button
+                    class={['sr-vehicle-chip', (playMode === 'race' ? raceVehicle : playVehicle) === vehicle.id ? 'is-selected' : '']}
+                    data-testid={`play-vehicle-${vehicle.id}`}
+                    disabled={!save.unlockedVehicles.includes(vehicle.id)}
+                    onclick={() => {
+                      playVehicle = vehicle.id;
+                      if (playMode === 'race') raceVehicle = vehicle.id;
+                    }}
+                  >
+                    <Icon name={iconFor(VEHICLE_ICONS, vehicle.id, 'jeep')} size={26} />
+                    <strong>{vehicle.name}</strong>
+                    <span class="sr-muted text-xs">{save.unlockedVehicles.includes(vehicle.id) ? 'Owned' : `Locked · ${vehicle.unlockCost}`}</span>
+                  </button>
+                {/each}
+              </div>
+            </fieldset>
+          </section>
+          <section class="flex flex-col gap-4">
+            {#if playMode === 'race'}
+              <fieldset>
+                <legend class="sr-kicker">Distance</legend>
+                <div class="mt-2 flex flex-wrap gap-2">
+                  {#each RACE_DISTANCE_PRESETS as preset}
+                    <button
+                      class={['sr-btn', Number(raceDistanceInput) === preset ? 'sr-btn-primary' : '']}
+                      data-testid={`race-preset-${preset}`}
+                      onclick={() => { raceDistanceInput = String(preset); raceDistanceError = null; }}
+                    >
+                      {preset.toLocaleString()} m
+                    </button>
+                  {/each}
+                </div>
+                <label class="mt-3 flex flex-col gap-2 text-sm">
+                  Custom meters
+                  <input
+                    class="sr-input"
+                    data-testid="race-distance"
+                    inputmode="numeric"
+                    bind:value={raceDistanceInput}
+                    oninput={() => {
+                      const checked = validateRaceDistance(raceDistanceInput);
+                      raceDistanceError = checked.ok ? null : checked.error;
+                    }}
+                  />
+                </label>
+                {#if raceDistanceError}
+                  <p class="mt-2 text-sm text-amber" data-testid="race-distance-error">{raceDistanceError}</p>
+                {:else}
+                  <p class="sr-muted mt-2 text-sm">Minimum {RACE_MIN_DISTANCE.toLocaleString()} m · Maximum {RACE_MAX_DISTANCE.toLocaleString()} m</p>
+                {/if}
+              </fieldset>
+              <fieldset>
+                <legend class="sr-kicker">Difficulty</legend>
+                <div class="sr-opponent-picks mt-2">
+                  {#each RACE_DIFFICULTIES as difficulty}
+                    <button
+                      class={['sr-choice', raceDifficulty === difficulty ? 'is-selected' : '']}
+                      data-testid={`race-difficulty-${difficulty}`}
+                      onclick={() => (raceDifficulty = difficulty)}
+                    >
+                      <Icon name={difficulty} />
+                      <strong>{RACE_DIFFICULTY_COPY[difficulty].name}</strong>
+                    </button>
+                  {/each}
+                </div>
+                <p class="sr-muted mt-2 text-sm">{RACE_DIFFICULTY_COPY[raceDifficulty].blurb}</p>
+              </fieldset>
+              <fieldset>
+                <legend class="sr-kicker">Opponents</legend>
+                <div class="sr-opponent-picks mt-2" data-testid="race-opponents">
+                  {#each [1, 2, 3] as count}
+                    <button
+                      class={['sr-choice', raceOpponents === count ? 'is-selected' : '']}
+                      data-testid={`race-opponents-${count}`}
+                      onclick={() => (raceOpponents = count)}
+                    >
+                      <strong>{count}</strong>
+                      <span>{count === 1 ? 'bot' : 'bots'}</span>
+                    </button>
+                  {/each}
+                </div>
+              </fieldset>
+              <section class="sr-ticket" data-testid="race-presets">
+                <p class="sr-kicker">Saved race presets</p>
+                <p class="sr-muted mt-1 text-sm">Keep up to five named setups. Saving never overwrites another name.</p>
+                <label class="mt-3 flex flex-col gap-2 text-sm">
+                  Preset name
+                  <input class="sr-input" data-testid="preset-name" maxlength="24" bind:value={presetName} />
+                </label>
+                {#if presetError}
+                  <p class="mt-2 text-sm text-amber" data-testid="preset-error">{presetError}</p>
+                {/if}
+                <div class="mt-3">
+                  <UiButton testid="preset-save" onclick={() => void persistPreset()}>{editingPresetId ? 'Update preset' : 'Save preset'}</UiButton>
+                </div>
+                {#each save.racePresets as preset}
+                  <div class="sr-row">
+                    <p class="text-sm">{preset.name} · {preset.config.distance} m · {preset.config.difficulty}</p>
+                    <div class="flex gap-2">
+                      <UiButton testid={`preset-load-${preset.id}`} onclick={() => restorePreset(preset.id)}>Load</UiButton>
+                      <UiButton testid={`preset-edit-${preset.id}`} onclick={() => { editingPresetId = preset.id; presetName = preset.name; restorePreset(preset.id); }}>Edit</UiButton>
+                      <UiButton testid={`preset-delete-${preset.id}`} onclick={() => void persist(deleteRacePreset(save, preset.id))}>Delete</UiButton>
+                    </div>
+                  </div>
+                {:else}
+                  <p class="sr-muted mt-2 text-sm">No race presets yet.</p>
+                {/each}
+              </section>
+            {:else}
+              <div class="sr-ticket">
+                <p class="sr-kicker">This drive</p>
+                <p class="mt-1 text-sm">{playSummary(playMode, playBiome, VEHICLES[playVehicle].name)}</p>
+                <p class="sr-muted mt-2 text-sm">{MODES[playMode].blurb}</p>
+              </div>
+            {/if}
+            {#if playError}
+              <p class="text-sm text-amber" data-testid="play-error">{playError}</p>
+            {/if}
+            <div class="sr-maps-spacer" aria-hidden="true"></div>
+            <div class="sr-sticky-actions">
+              {#if playMode === 'race'}
+                <UiButton variant="primary" block testid="start-race" disabled={Boolean(raceDistanceError)} onclick={() => void startConfiguredPlay()}>
+                  Start Game
+                </UiButton>
+              {:else}
+                <UiButton variant="primary" block testid="play-start" onclick={() => void startConfiguredPlay()}>
+                  Start Game
+                </UiButton>
+              {/if}
+              <UiButton block testid="play-back" onclick={() => (playStep = 'modes')}>Back</UiButton>
             </div>
-            <p class="sr-muted mt-2 text-sm">{RACE_DIFFICULTY_COPY[raceDifficulty].blurb}</p>
-          </fieldset>
-          <fieldset>
-            <legend class="sr-kicker">Opponents</legend>
-            <div class="sr-opponent-picks mt-2" data-testid="race-opponents">
-              {#each [1, 2, 3] as count}
-                <button
-                  class={['sr-choice', raceOpponents === count ? 'is-selected' : '']}
-                  data-testid={`race-opponents-${count}`}
-                  onclick={() => (raceOpponents = count)}
-                >
-                  <strong>{count}</strong>
-                  <span>{count === 1 ? 'bot' : 'bots'}</span>
-                </button>
-              {/each}
-            </div>
-          </fieldset>
-          <div class="sr-ticket">
-            <p class="sr-kicker">Race summary</p>
-            <p class="mt-1 text-sm">{BIOMES[raceBiome].name} · {VEHICLES[raceVehicle].name} · {RACE_DIFFICULTY_COPY[raceDifficulty].name} · {raceDistanceInput} m · {raceOpponents} {raceOpponents === 1 ? 'opponent' : 'opponents'}</p>
-          </div>
-          <div class="sr-maps-spacer" aria-hidden="true"></div>
-          <div class="sr-sticky-actions">
-            <UiButton variant="primary" block testid="start-race" disabled={Boolean(raceDistanceError)} onclick={() => void startRace()}>
-              Start Race
-            </UiButton>
-            <UiButton block onclick={() => void returnToMenu()}>Back</UiButton>
-          </div>
-        </section>
-      </div>
+          </section>
+        </div>
+      {/if}
     </main>
   {/if}
 
@@ -852,7 +1141,7 @@
       <div class="sr-shell">
         <div class="sr-page-head">
           <h2 class="sr-heading flex items-center justify-center gap-2"><Icon name="career" size={28} /> Career</h2>
-          <p class="sr-muted text-sm">Twelve seeded challenges across three chapters. Free play stays on Maps.</p>
+          <p class="sr-muted text-sm">Twelve seeded challenges across three chapters. Free play starts from Play.</p>
         </div>
         {#if nextChallenge(save)}
           <section class="sr-ticket" data-testid="career-next">
@@ -983,27 +1272,39 @@
     <main class="sr-screen" data-testid="records-screen">
       <div class="sr-shell sr-narrow">
         <div class="sr-page-head">
-          <h2 class="sr-heading flex items-center justify-center gap-2"><Icon name="records" size={28} /> Personal records</h2>
+          <h2 class="sr-heading flex items-center justify-center gap-2"><Icon name="records" size={28} /> Personal Records</h2>
+          <p class="sr-muted text-sm">A local profile built only from settled runs, medals, and race results.</p>
         </div>
-        <div class="sr-filter-row">
-          <label class="flex flex-col gap-1 text-sm">
-            Biome
-            <select class="sr-select" bind:value={recordBiome}>
-              <option value="all">All</option>
+        <section class="sr-profile-hero" data-testid="profile-hero">
+          <p class="sr-kicker">Ridge profile</p>
+          <p class="mt-1 text-2xl">{VEHICLES[save.selectedVehicle].name}</p>
+          <p class="sr-muted">{BIOMES[save.selectedBiome].name} · Best {save.bestDistance.toFixed(0)} m · {save.currency} coins</p>
+          <div class="sr-stat-grid mt-3">
+            <article class="sr-stat-card"><p class="sr-kicker">Career medals</p><p class="sr-num mt-1 text-3xl">{careerMedalCount()}</p></article>
+            <article class="sr-stat-card"><p class="sr-kicker">Achievements</p><p class="sr-num mt-1 text-3xl">{save.achievements.length} / {ACHIEVEMENTS.length}</p></article>
+            <article class="sr-stat-card"><p class="sr-kicker">Race wins</p><p class="sr-num mt-1 text-3xl">{save.raceStats.wins}</p></article>
+            <article class="sr-stat-card"><p class="sr-kicker">Podiums</p><p class="sr-num mt-1 text-3xl">{save.raceStats.podiums}</p></article>
+          </div>
+        </section>
+        <div class="sr-filter-row" data-testid="record-filters">
+          <div>
+            <p class="sr-kicker">Biome</p>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button class={['sr-btn', recordBiome === 'all' ? 'sr-btn-primary' : '']} onclick={() => (recordBiome = 'all')}>All</button>
               {#each Object.values(BIOMES) as biome}
-                <option value={biome.id}>{biome.name}</option>
+                <button class={['sr-btn', recordBiome === biome.id ? 'sr-btn-primary' : '']} onclick={() => (recordBiome = biome.id)}>{biome.name}</button>
               {/each}
-            </select>
-          </label>
-          <label class="flex flex-col gap-1 text-sm">
-            Mode
-            <select class="sr-select" bind:value={recordMode}>
-              <option value="all">All</option>
+            </div>
+          </div>
+          <div>
+            <p class="sr-kicker">Mode</p>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button class={['sr-btn', recordMode === 'all' ? 'sr-btn-primary' : '']} onclick={() => (recordMode = 'all')}>All</button>
               {#each Object.values(MODES) as mode}
-                <option value={mode.id}>{mode.name}</option>
+                <button class={['sr-btn', recordMode === mode.id ? 'sr-btn-primary' : '']} onclick={() => (recordMode = mode.id)}>{mode.name}</button>
               {/each}
-            </select>
-          </label>
+            </div>
+          </div>
         </div>
         <section data-testid="stats-panel">
           <h3 class="text-xl">Local statistics</h3>
@@ -1013,7 +1314,7 @@
             <article class="sr-stat-card"><p class="sr-kicker">Clean landings</p><p class="sr-num mt-1 text-3xl">{save.stats.bestCleanLandings}</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Stunt chains</p><p class="sr-num mt-1 text-3xl">{save.stats.bestStuntChains}</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Local courses</p><p class="sr-num mt-1 text-3xl">{save.customChallenges.length} / 8</p></article>
-            <article class="sr-stat-card"><p class="sr-kicker">Bot Race</p><p class="mt-1 text-sm">{save.raceStats.races} {save.raceStats.races === 1 ? 'race' : 'races'} · {save.raceStats.wins} {save.raceStats.wins === 1 ? 'win' : 'wins'} · {save.raceStats.podiums} {save.raceStats.podiums === 1 ? 'podium' : 'podiums'}</p></article>
+            <article class="sr-stat-card"><p class="sr-kicker">Bot Race</p><p class="mt-1 text-sm">{save.raceStats.races} {save.raceStats.races === 1 ? 'race' : 'races'} · {save.raceStats.wins} {save.raceStats.wins === 1 ? 'win' : 'wins'} · {save.raceStats.podiums} {save.raceStats.podiums === 1 ? 'podium' : 'podiums'} · {save.raceStats.losses} {save.raceStats.losses === 1 ? 'loss' : 'losses'}</p></article>
           </div>
           <p class="sr-only">Runs settled: {save.stats.totalRuns}</p>
           <p class="sr-only">Bot Race: {save.raceStats.races} {save.raceStats.races === 1 ? 'race' : 'races'} · {save.raceStats.wins} {save.raceStats.wins === 1 ? 'win' : 'wins'} · {save.raceStats.podiums} {save.raceStats.podiums === 1 ? 'podium' : 'podiums'}</p>
@@ -1064,59 +1365,6 @@
           </ul>
         </section>
         <UiButton block onclick={() => void returnToMenu()}>Back</UiButton>
-      </div>
-    </main>
-  {/if}
-
-  {#if screen === 'maps'}
-    <main class="sr-screen" data-testid="maps-screen">
-      <div class="sr-shell">
-        <div class="sr-page-head">
-          <h2 class="sr-heading flex items-center justify-center gap-2"><Icon name="maps" size={28} /> Maps & modes</h2>
-          <p class="sr-muted text-sm">Choose a ridge and a free-play mode. Bot Race uses its own lobby.</p>
-        </div>
-        <div class="sr-map-grid">
-          {#each Object.values(BIOMES) as biome}
-            <article class={['sr-map-card', save.selectedBiome === biome.id ? 'is-selected' : '', !save.unlockedBiomes.includes(biome.id) ? 'is-locked' : '']}>
-              <BiomeArt biome={biome.id} locked={!save.unlockedBiomes.includes(biome.id)} />
-              <div class="sr-map-body">
-                <h3 class="flex items-center gap-2 text-xl"><Icon name={iconFor(BIOME_ICONS, biome.id, 'countryside')} /> {biome.name}</h3>
-                <p class="sr-muted text-sm">{biome.blurb}</p>
-                <p class="mt-1 text-sm">Best this setup: {(save.records[recordKey(biome.id, save.selectedMode, save.selectedVehicle)]?.bestDistance ?? save.records[recordKey(biome.id, save.selectedMode)]?.bestDistance ?? 0).toFixed(0)} m · Grip {Math.round(biome.grip * 100)}%</p>
-                {#if !save.unlockedBiomes.includes(biome.id)}
-                  <p class="flex items-center gap-1 text-sm text-amber"><Icon name="lock" size={16} /> Unlocks at {biome.unlockDistance} m best distance</p>
-                {/if}
-                <button
-                  class="sr-btn mt-3"
-                  data-testid={`map-${biome.id}`}
-                  disabled={!save.unlockedBiomes.includes(biome.id)}
-                  onclick={() => void chooseMap(biome.id, save.selectedMode)}
-                >
-                  {save.selectedBiome === biome.id ? 'Selected' : save.unlockedBiomes.includes(biome.id) ? 'Select' : 'Locked'}
-                </button>
-              </div>
-            </article>
-          {/each}
-        </div>
-        <h3 class="text-xl">Mode</h3>
-        <div class="sr-mode-grid">
-          {#each Object.values(MODES).filter((mode) => mode.id !== 'practice' && mode.id !== 'race') as mode}
-            <article class={['sr-mode-card', save.selectedMode === mode.id ? 'is-selected' : '']}>
-              <div class="sr-mode-body">
-                <p class="flex items-center gap-2 text-lg"><Icon name={iconFor(MODE_ICONS, mode.id, 'adventure')} size={24} /> {mode.name}</p>
-                <p class="sr-muted text-sm">{mode.blurb}</p>
-                <button class="sr-btn mt-3" data-testid={`mode-${mode.id}`} onclick={() => void chooseMap(save.selectedBiome, mode.id)}>
-                  {save.selectedMode === mode.id ? 'Selected' : 'Select'}
-                </button>
-              </div>
-            </article>
-          {/each}
-        </div>
-        <div class="sr-maps-spacer" aria-hidden="true"></div>
-        <div class="sr-sticky-actions">
-          <UiButton variant="primary" block testid="maps-start" onclick={() => void persist(sanitizeFreePlay(save)).then(() => startRun())}>Drive selected map</UiButton>
-          <UiButton block onclick={() => void returnToMenu()}>Back</UiButton>
-        </div>
       </div>
     </main>
   {/if}
@@ -1179,7 +1427,19 @@
     {#if hud.mode === 'race' && hud.hint && screen === 'playing' && !hud.raceCountdown && hud.raceRevival <= 0}
       <p class="sr-revival" data-testid="race-hint">{hud.hint}</p>
     {/if}
-    {#if hud.hint && screen === 'playing' && hud.mode !== 'race'}
+    {#if academyActive && screen === 'playing'}
+      <div class="sr-academy" data-testid="academy-panel">
+        <p class="sr-kicker">Academy · {ACADEMY_LESSONS[academyLesson]?.title}</p>
+        <p class="mt-1 text-sm">{ACADEMY_LESSONS[academyLesson]?.hint}</p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          {#if academyLesson < ACADEMY_LESSONS.length - 1}
+            <button class="pointer-events-auto sr-btn" data-testid="academy-next" onclick={() => (academyLesson += 1)}>Next lesson</button>
+          {/if}
+          <button class="pointer-events-auto sr-btn" data-testid="academy-skip" onclick={() => (academyActive = false)}>Skip academy</button>
+        </div>
+      </div>
+    {/if}
+    {#if hud.hint && screen === 'playing' && hud.mode !== 'race' && !academyActive}
       <div class="absolute top-20 left-1/2 z-10 flex w-[min(92vw,28rem)] -translate-x-1/2 flex-col items-center gap-2">
         <p class="bg-ridge/90 px-4 py-2 text-center text-sm" data-testid="tutorial-hint">{hud.hint}</p>
         {#if !save.settings.tutorialSeen}
@@ -1215,7 +1475,24 @@
     </div>
   {/if}
 
-  {#if screen === 'paused'}
+  {#if screen === 'paused' && photoOpen}
+    <div class="sr-photo-bar" data-testid="photo-mode">
+      <p class="sr-kicker">Photo mode</p>
+      <p class="sr-muted text-sm">Compose a still. The run stays paused and awards nothing.</p>
+      <div class="sr-photo-controls">
+        <button class="sr-btn" data-testid="photo-left" onclick={() => game?.nudgePhoto(-0.18, 0, 0)}>Yaw left</button>
+        <button class="sr-btn" data-testid="photo-right" onclick={() => game?.nudgePhoto(0.18, 0, 0)}>Yaw right</button>
+        <button class="sr-btn" onclick={() => game?.nudgePhoto(0, 0.08, 0)}>Raise</button>
+        <button class="sr-btn" onclick={() => game?.nudgePhoto(0, -0.08, 0)}>Lower</button>
+        <button class="sr-btn" onclick={() => game?.nudgePhoto(0, 0, -0.1)}>Closer</button>
+        <button class="sr-btn" onclick={() => game?.nudgePhoto(0, 0, 0.1)}>Farther</button>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <UiButton variant="primary" testid="photo-save" onclick={savePhoto}>Save photo</UiButton>
+        <UiButton testid="photo-exit" onclick={closePhoto}>Back to pause</UiButton>
+      </div>
+    </div>
+  {:else if screen === 'paused'}
     <Dialog title="Paused" testid="pause-menu">
       <div class="mt-4 flex flex-col gap-3">
         <UiButton variant="primary" block testid="resume-button" onclick={resumeGame}>Resume</UiButton>
@@ -1226,8 +1503,9 @@
           <UiButton variant="danger" block testid="restart-confirm" onclick={restartRun}>Confirm restart</UiButton>
           <UiButton block onclick={() => (confirmRestart = false)}>Cancel</UiButton>
         {/if}
+        <UiButton block testid="photo-open" onclick={openPhoto}><Icon name="camera" /> Photo mode</UiButton>
         <UiButton block onclick={() => { game?.suspend(); openSettings('paused'); }}>Settings</UiButton>
-        <UiButton block onclick={() => { if (game) void persist(game.currentSave()); leaveGameplay(save.selectedChallenge ? 'career' : hud.mode === 'race' ? 'race' : 'menu'); }}>
+        <UiButton block onclick={() => { if (game) void persist(game.currentSave()); leaveGameplay(save.selectedChallenge ? 'career' : hud.mode === 'race' ? 'play' : 'menu'); }}>
           {save.selectedChallenge ? 'Career' : hud.mode === 'race' ? 'Race settings' : 'Main menu'}
         </UiButton>
       </div>
@@ -1257,14 +1535,17 @@
             <article class="sr-stat-card"><p class="sr-kicker">Best time</p><p class="sr-num mt-1 text-2xl">{result.raceBestTime != null ? `${result.raceBestTime.toFixed(2)} s` : '—'}</p>{#if result.raceNewBest}<p class="mt-1 text-sm text-amber">New best</p>{/if}</article>
             <article class="sr-stat-card"><p class="sr-kicker">Revivals</p><p class="sr-num mt-1 text-2xl">{result.raceRevivals ?? 0}</p></article>
           </div>
-          <div class="sr-results-award">
-            <p>Awarded <strong class="sr-num" data-testid="results-award">{result.totalAward}</strong></p>
-            <p>Currency <span class="sr-num" data-testid="results-currency">{save.currency}</span></p>
-          </div>
-          <div class="sr-results-actions">
-            <UiButton variant="primary" block testid="results-retry" onclick={() => void startRace()}>Rematch</UiButton>
-            <UiButton block testid="race-change" onclick={() => leaveGameplay('race')}>Change Race Settings</UiButton>
-            <UiButton block onclick={() => leaveGameplay('menu')}>Main menu</UiButton>
+          <div class="sr-results-foot">
+            <div class="sr-results-award">
+              <p>Awarded <strong class="sr-num" data-testid="results-award">{result.totalAward}</strong></p>
+              <p>Currency <span class="sr-num" data-testid="results-currency">{save.currency}</span></p>
+            </div>
+            <div class="sr-results-actions">
+              <UiButton variant="primary" block testid="results-retry" onclick={() => void startRace('rematch')}>Rematch · same ridge</UiButton>
+              <UiButton block testid="race-again" onclick={() => void startRace('fresh')}>Race Again · new seed</UiButton>
+              <UiButton block testid="race-change" onclick={() => leaveGameplay('play')}>Change Race Settings</UiButton>
+              <UiButton block onclick={() => leaveGameplay('menu')}>Main menu</UiButton>
+            </div>
           </div>
         {:else}
           <header class="sr-results-head">
@@ -1350,6 +1631,14 @@
               <p class="flex items-center justify-between gap-3 text-sm"><span>Speed</span><StatPips value={vehicleBars(previewVehicle).speed} label="Speed" /></p>
               <p class="flex items-center justify-between gap-3 text-sm"><span>Torque</span><StatPips value={vehicleBars(previewVehicle).torque} label="Torque" /></p>
               <p class="flex items-center justify-between gap-3 text-sm"><span>Grip</span><StatPips value={vehicleBars(previewVehicle).grip} label="Grip" /></p>
+            </div>
+            <div class="sr-ticket mt-3" data-testid="vehicle-compare">
+              <p class="sr-kicker">Compare with selected</p>
+              <p class="mt-1 text-sm">{VEHICLES[previewVehicle].name} vs {VEHICLES[save.selectedVehicle].name}</p>
+              <p class="sr-muted mt-1 text-sm">Speed {formatDelta(vehicleDelta(previewVehicle).speed)} · Torque {formatDelta(vehicleDelta(previewVehicle).torque, 0)} · Grip {formatDelta(vehicleDelta(previewVehicle).grip)}</p>
+              {#if !save.unlockedVehicles.includes(previewVehicle)}
+                <p class="mt-1 text-sm text-amber">Locked · {VEHICLES[previewVehicle].unlockCost} coins</p>
+              {/if}
             </div>
             <div class="sr-vehicle-strip mt-4" style="grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr));">
               {#each Object.values(VEHICLES) as vehicle}

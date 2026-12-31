@@ -54,7 +54,9 @@ export type IconName =
   | 'easy'
   | 'medium'
   | 'hard'
-  | 'back';
+  | 'back'
+  | 'camera'
+  | 'academy';
 
 export const ICON_PATHS: Record<IconName, string> = {
   coin: 'M12 2.6a9.4 9.4 0 1 0 0 18.8 9.4 9.4 0 0 0 0-18.8zm0 2.1a7.3 7.3 0 1 1 0 14.6 7.3 7.3 0 0 1 0-14.6zM9.2 11.1 12 6.8l2.8 4.3H13v5.4h-2v-5.4H9.2z',
@@ -113,6 +115,8 @@ export const ICON_PATHS: Record<IconName, string> = {
   medium: 'M5 16.8h3.2V10H5v6.8zm5.4 0H13.6V7.2h-3.2v9.6zm5.4 0H19V10h-3.2v6.8z',
   hard: 'M5 16.8h3.2V12.4H5v4.4zm5.4 0H13.6V8.6h-3.2v8.2zm5.4 0H19V5.2h-3.2v11.6z',
   back: 'M14.8 5.2 8.2 12l6.6 6.8 1.6-1.6L11.4 12l5-5.2-1.6-1.6z',
+  camera: 'M4.2 7.4h3.1l1.3-2.2h6.8l1.3 2.2h3.1v11.2H4.2V7.4zm7.8 2.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zm0 1.8a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
+  academy: 'M12 3.4 21 8.2v2.2L12 15 3 10.4V8.2L12 3.4zm-6.4 9.2 6.4 3.4 6.4-3.4v3.2L12 19.2 5.6 15.8v-3.2z',
 };
 
 export function iconFor(map: Record<string, IconName>, id: string, fallback: IconName): IconName {

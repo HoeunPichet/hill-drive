@@ -135,6 +135,33 @@ These heap values are `performance.memory.usedJSHeapSize` snapshots. They are no
 
 Raw soak output: `docs/testing/v5-measure.json`.
 
+## V6 baseline, 2026-12-31, before V6 UI changes
+
+| Check | Result |
+| --- | --- |
+| `pnpm check` | Passed, 0 errors, 0 warnings |
+| `pnpm test` | 77 unit tests passed |
+| Build | Menu JS 50.57 KB gzip, CSS 4.82 KB gzip, garage 1.09 KB, vehicle view 152.52 KB, game 1,683.65 KB |
+
+## V6 after implementation, 2026-12-31
+
+Build: menu JS 51.31 KB gzip, CSS 4.92 KB gzip, garage 1.13 KB, vehicle view 152.52 KB, game 1,683.73 KB. Menu transfer remains under 300 KB compressed. First-play transfer remains under 5 MB compressed.
+
+| Check | Result |
+| --- | --- |
+| Portrait overlay sample | FPS 50, Frame 20.0 ms, Draws 25, Tris 3748, Chunks 9, Bodies 11, Quality low |
+| Earlier play overlay sample | Draws 63, Tris 9248, Quality low |
+| 1920×1080 play sample | 361 frames, mean FPS 95.35, p50 10.0 ms, p95 20.0 ms, p99 20.1 ms, distance 76 m, overlay FPS 99, Frame 10.1 ms, Draws 121, Tris 20348, Quality high |
+| 30 pause/restart cycles | Completed, errors `[]`. Restart heap 23,560,843–37,172,423 bytes |
+| 30 garage/career/restart cycles | Completed, errors `[]`. Heap 21,736,230–41,130,618 bytes |
+| 30-minute soak | Completed, errors `[]`. Heap 15,185,217–36,688,147 bytes, last sample 20,735,240. Overlay FPS 48–100, Quality high, Draws 88–115. Empty HUD samples occurred on results screens between retries |
+
+The V6 1080p play sample kept p50 at 10.0 ms. p95 stayed at 20.0 ms, similar to the V5 after-build p95 of 20.1 ms. Soak overlay samples later included FPS 48 / 21.5 ms and FPS 50 / 20.5 ms. These host-cadence changes are recorded rather than treated as a 60 Hz panel pass.
+
+Raw soak output: `docs/testing/v6-measure.json`.
+
+These heap values are `performance.memory.usedJSHeapSize` snapshots. They are not a proof of zero leaks. Overlay FPS 50 / 20.0 ms is a host cadence sample; it is not a separate 60 Hz panel certification.
+
 ## Not measured
 
 | Check | Status |

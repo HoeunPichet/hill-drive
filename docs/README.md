@@ -15,8 +15,10 @@ This folder is the source of truth for specifications, architecture, testing, an
 | [roadmap/GAME_EVOLUTION_PROGRESS_V3.md](./roadmap/GAME_EVOLUTION_PROGRESS_V3.md) | V3 phase tracker, verification evidence, and known issues. |
 | [roadmap/GAME_EVOLUTION_PLAN_V4.md](./roadmap/GAME_EVOLUTION_PLAN_V4.md) | Completed V4 replayability and release-readiness specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V4.md](./roadmap/GAME_EVOLUTION_PROGRESS_V4.md) | V4 phase tracker, verification evidence, and known issues. |
-| [roadmap/GAME_EVOLUTION_PLAN_V5.md](./roadmap/GAME_EVOLUTION_PLAN_V5.md) | Current V5 terrain fairness, driving, and performance specification. |
+| [roadmap/GAME_EVOLUTION_PLAN_V5.md](./roadmap/GAME_EVOLUTION_PLAN_V5.md) | Completed V5 terrain fairness, driving, and performance specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V5.md](./roadmap/GAME_EVOLUTION_PROGRESS_V5.md) | V5 phase tracker, verification evidence, and known issues. |
+| [roadmap/GAME_EVOLUTION_PLAN_V6.md](./roadmap/GAME_EVOLUTION_PLAN_V6.md) | Current V6 player-facing interface redesign specification. |
+| [roadmap/GAME_EVOLUTION_PROGRESS_V6.md](./roadmap/GAME_EVOLUTION_PROGRESS_V6.md) | V6 phase tracker, verification evidence, and known issues. |
 | [assets/ASSET_INVENTORY.md](./assets/ASSET_INVENTORY.md) | Original asset inventory, licenses, and visual coverage. |
 | [architecture/OVERVIEW.md](./architecture/OVERVIEW.md) | Runtime structure, module map, and implementation decisions. |
 | [architecture/TECH_STACK.md](./architecture/TECH_STACK.md) | Actual packages, versions, and stack constraints. |
@@ -41,4 +43,4 @@ This folder is the source of truth for specifications, architecture, testing, an
 
 ## Contributor notes
 
-Read the original prompt and the V5 plan before changing gameplay. Prefer the existing Svelte, TypeScript, Vite, Three.js, Rapier, IndexedDB, and Web Audio stack. Do not add a backend, accounts, analytics, or a second physics/rendering framework.
+Read the original prompt and the V6 plan before changing the interface. Prefer the existing Svelte, TypeScript, Vite, Three.js, Rapier, IndexedDB, and Web Audio stack. Do not add a backend, accounts, analytics, a second physics/rendering framework, or a new UI framework.

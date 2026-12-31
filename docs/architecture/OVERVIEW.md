@@ -46,6 +46,8 @@ src/
 - Generator version is 6. Terrain envelopes, chunk validation, and a deterministic fallback keep mandatory routes within starter and rally limits.
 - Weekly challenges use local ISO week keys `YYYY-Www`.
 - Local challenges reuse validated seeds. They do not award career, daily, or weekly rewards.
+- V6 player-facing screens share semantic CSS tokens and racing layouts in `src/app.css`. The menu lazy-loads the same vehicle preview used by the garage and disposes it on leave.
+- Pause restart and garage spending ask for confirmation. R still requests restart through the existing game event path.
 
 ## Related documents
 

@@ -17,7 +17,7 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 
 ## Camera
 
-`FollowCamera` uses a 50° FOV and a closer 10.4 side offset so the vehicle and upcoming terrain stay readable. Speed-dependent look-ahead remains bounded, with a slightly higher follow height than V4. Landing shake is capped at 0.2. Settings can disable shake and enable reduced motion. Camera-side decorations sit farther from the driving line so trees and rocks are less likely to hide the vehicle.
+`FollowCamera` uses a 50° FOV and a 10.4 side offset in landscape so the vehicle and upcoming terrain stay readable. Portrait aspects below 0.75 use FOV 70 and a 16.2 side offset, with a shorter look-ahead, so the vehicle stays in frame on narrow phones. Speed-dependent look-ahead remains bounded. Landing shake is capped at 0.2. Settings can disable shake and enable reduced motion. Camera-side decorations sit farther from the driving line so trees and rocks are less likely to hide the vehicle.
 
 ## Vehicles
 
@@ -30,7 +30,7 @@ Wheel contract:
 - Visual radius matches the physics `wheelRadius`. Cosmetic width does not change that radius.
 - Rapier `wheelRotation`, suspension length, and contact state drive the pose.
 - Rendering interpolates wheel pose and wrapped spin between 60 Hz snapshots.
-- Garage preview uses the same `VehicleView` at rest pose, with a larger canvas and drag-to-orbit.
+- Garage preview uses the same `VehicleView` at rest pose, with a larger canvas and drag-to-orbit. The menu reuses that preview at 30 Hz and stops it when the menu is left. Reduced motion disables auto-orbit.
 
 `?debug=1` shows contact markers at the tire contact point. `?perf=1` enables the runtime overlay on production builds.
 
@@ -50,4 +50,4 @@ Quality changes pixel ratio, shadows, decoration density, fog distance, and part
 
 ## Loading
 
-The menu bundle does not include the gameplay engine. `Game` and the garage preview are dynamic imports. The Rapier compatibility build inlines WASM into the game chunk.
+The menu bundle does not include the gameplay engine. `Game` and the vehicle preview are dynamic imports. The Rapier compatibility build inlines WASM into the game chunk.

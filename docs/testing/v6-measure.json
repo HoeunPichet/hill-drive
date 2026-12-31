@@ -1,0 +1,692 @@
+{
+  "base": "http://127.0.0.1:4173",
+  "viewport": "1920x1080",
+  "play": {
+    "frames": 361,
+    "fpsMean": 95.35380163796388,
+    "frameP50": 10,
+    "frameP95": 20,
+    "frameP99": 20.099999999999454,
+    "hud": {
+      "distance": "76 m",
+      "overlay": "FPS 99\nFrame 10.1 ms\nDraws 121\nTris 20348\nChunks 12\nBodies 17\nQuality high"
+    }
+  },
+  "restarts": 30,
+  "restartHeap": [
+    24138703,
+    27082311,
+    23560843,
+    26538103,
+    24179675,
+    25028179,
+    25591319,
+    30045499,
+    32323799,
+    28810355,
+    27084271,
+    31781119,
+    28024331,
+    32308467,
+    28263471,
+    32687467,
+    34872731,
+    33232735,
+    29337175,
+    33839315,
+    29815095,
+    34324975,
+    30421531,
+    34813991,
+    30779839,
+    34952339,
+    37172423,
+    35818939,
+    31850435,
+    36160155
+  ],
+  "soakMs": 1800000,
+  "soakSamples": [
+    {
+      "t": 15002,
+      "heap": 33335982,
+      "hud": {
+        "distance": "230 m",
+        "overlay": "FPS 100\nFrame 10.1 ms\nDraws 108\nTris 18872\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 30008,
+      "heap": 34503107,
+      "hud": {
+        "distance": "484 m",
+        "overlay": "FPS 100\nFrame 10.1 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 45018,
+      "heap": 36688147,
+      "hud": {
+        "distance": "658 m",
+        "overlay": "FPS 91\nFrame 11.8 ms\nDraws 110\nTris 18436\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 60033,
+      "heap": 34329930,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 74\nFrame 16.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 75041,
+      "heap": 32986340,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 91\nFrame 11.9 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 90051,
+      "heap": 33290041,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 105073,
+      "heap": 21040206,
+      "hud": {
+        "distance": "",
+        "overlay": ""
+      }
+    },
+    {
+      "t": 180149,
+      "heap": 22021322,
+      "hud": {
+        "distance": "232 m",
+        "overlay": "FPS 79\nFrame 14.5 ms\nDraws 108\nTris 18872\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 195170,
+      "heap": 22537744,
+      "hud": {
+        "distance": "485 m",
+        "overlay": "FPS 98\nFrame 10.3 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 210199,
+      "heap": 21441699,
+      "hud": {
+        "distance": "659 m",
+        "overlay": "FPS 77\nFrame 14.7 ms\nDraws 109\nTris 18280\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 225220,
+      "heap": 23446894,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 70\nFrame 16.3 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 240243,
+      "heap": 23218421,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 69\nFrame 16.8 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 255380,
+      "heap": 24697805,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 97\nFrame 10.6 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 271071,
+      "heap": 20666522,
+      "hud": {
+        "distance": "232 m",
+        "overlay": "FPS 98\nFrame 10.5 ms\nDraws 108\nTris 18872\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 286108,
+      "heap": 25773444,
+      "hud": {
+        "distance": "484 m",
+        "overlay": "FPS 94\nFrame 11.2 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 301165,
+      "heap": 21708075,
+      "hud": {
+        "distance": "634 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 95\nTris 15250\nChunks 12\nBodies 16\nQuality high"
+      }
+    },
+    {
+      "t": 316231,
+      "heap": 15185217,
+      "hud": {
+        "distance": "643 m",
+        "overlay": "FPS 88\nFrame 12.5 ms\nDraws 94\nTris 15366\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 331307,
+      "heap": 18044013,
+      "hud": {
+        "distance": "643 m",
+        "overlay": "FPS 90\nFrame 11.9 ms\nDraws 94\nTris 15366\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 346457,
+      "heap": 18714506,
+      "hud": {
+        "distance": "",
+        "overlay": ""
+      }
+    },
+    {
+      "t": 421697,
+      "heap": 17006830,
+      "hud": {
+        "distance": "232 m",
+        "overlay": "FPS 73\nFrame 15.5 ms\nDraws 108\nTris 18872\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 436803,
+      "heap": 18914120,
+      "hud": {
+        "distance": "488 m",
+        "overlay": "FPS 85\nFrame 13.0 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 451859,
+      "heap": 21720487,
+      "hud": {
+        "distance": "628 m",
+        "overlay": "FPS 97\nFrame 10.5 ms\nDraws 109\nTris 18280\nChunks 12\nBodies 16\nQuality high"
+      }
+    },
+    {
+      "t": 466890,
+      "heap": 28744901,
+      "hud": {
+        "distance": "692 m",
+        "overlay": "FPS 98\nFrame 10.4 ms\nDraws 90\nTris 14776\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 481931,
+      "heap": 28889618,
+      "hud": {
+        "distance": "",
+        "overlay": ""
+      }
+    },
+    {
+      "t": 557043,
+      "heap": 28073503,
+      "hud": {
+        "distance": "231 m",
+        "overlay": "FPS 72\nFrame 15.5 ms\nDraws 108\nTris 18872\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 572143,
+      "heap": 21753385,
+      "hud": {
+        "distance": "487 m",
+        "overlay": "FPS 98\nFrame 10.5 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 587185,
+      "heap": 28848480,
+      "hud": {
+        "distance": "659 m",
+        "overlay": "FPS 48\nFrame 21.5 ms\nDraws 109\nTris 18280\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 602212,
+      "heap": 24812011,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 99\nFrame 10.2 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 617261,
+      "heap": 20576962,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 63\nFrame 18.1 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 632290,
+      "heap": 25098926,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 98\nFrame 10.4 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 647319,
+      "heap": 24932327,
+      "hud": {
+        "distance": "",
+        "overlay": ""
+      }
+    },
+    {
+      "t": 722412,
+      "heap": 17069015,
+      "hud": {
+        "distance": "232 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 108\nTris 18872\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 737439,
+      "heap": 17295286,
+      "hud": {
+        "distance": "486 m",
+        "overlay": "FPS 72\nFrame 18.2 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 752469,
+      "heap": 17242644,
+      "hud": {
+        "distance": "658 m",
+        "overlay": "FPS 85\nFrame 14.1 ms\nDraws 110\nTris 18436\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 767490,
+      "heap": 17776139,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 97\nFrame 10.7 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 782514,
+      "heap": 18835029,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 90\nFrame 12.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 797536,
+      "heap": 17581462,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 98\nFrame 10.4 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 812556,
+      "heap": 21675806,
+      "hud": {
+        "distance": "",
+        "overlay": ""
+      }
+    },
+    {
+      "t": 887698,
+      "heap": 18462918,
+      "hud": {
+        "distance": "231 m",
+        "overlay": "FPS 98\nFrame 10.4 ms\nDraws 108\nTris 18872\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 902714,
+      "heap": 20565024,
+      "hud": {
+        "distance": "486 m",
+        "overlay": "FPS 68\nFrame 16.8 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 917746,
+      "heap": 22519591,
+      "hud": {
+        "distance": "659 m",
+        "overlay": "FPS 99\nFrame 10.2 ms\nDraws 109\nTris 18280\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 932768,
+      "heap": 23310678,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 98\nFrame 10.3 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 947794,
+      "heap": 17579478,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 81\nFrame 14.4 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 962828,
+      "heap": 16518298,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.1 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 977860,
+      "heap": 18001620,
+      "hud": {
+        "distance": "",
+        "overlay": ""
+      }
+    },
+    {
+      "t": 1052973,
+      "heap": 15649487,
+      "hud": {
+        "distance": "232 m",
+        "overlay": "FPS 80\nFrame 14.0 ms\nDraws 108\nTris 18872\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 1068001,
+      "heap": 18749805,
+      "hud": {
+        "distance": "483 m",
+        "overlay": "FPS 99\nFrame 10.1 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 1083027,
+      "heap": 20380536,
+      "hud": {
+        "distance": "657 m",
+        "overlay": "FPS 57\nFrame 19.6 ms\nDraws 110\nTris 18436\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 1098039,
+      "heap": 28325290,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1113047,
+      "heap": 16519031,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1128054,
+      "heap": 17421843,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1143086,
+      "heap": 28715659,
+      "hud": {
+        "distance": "",
+        "overlay": ""
+      }
+    },
+    {
+      "t": 1218155,
+      "heap": 22809867,
+      "hud": {
+        "distance": "231 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 110\nTris 19032\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 1233171,
+      "heap": 22630118,
+      "hud": {
+        "distance": "486 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 1248185,
+      "heap": 26269694,
+      "hud": {
+        "distance": "658 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 110\nTris 18436\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 1263203,
+      "heap": 28695002,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1278223,
+      "heap": 25538413,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 99\nFrame 10.2 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1293267,
+      "heap": 24816718,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 74\nFrame 15.4 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1308281,
+      "heap": 25699922,
+      "hud": {
+        "distance": "",
+        "overlay": ""
+      }
+    },
+    {
+      "t": 1383442,
+      "heap": 17454442,
+      "hud": {
+        "distance": "231 m",
+        "overlay": "FPS 50\nFrame 20.5 ms\nDraws 108\nTris 18840\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 1398490,
+      "heap": 23920507,
+      "hud": {
+        "distance": "487 m",
+        "overlay": "FPS 94\nFrame 11.2 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 1413509,
+      "heap": 18890500,
+      "hud": {
+        "distance": "659 m",
+        "overlay": "FPS 85\nFrame 13.0 ms\nDraws 109\nTris 18280\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 1428524,
+      "heap": 18736207,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1443535,
+      "heap": 23475246,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1458546,
+      "heap": 25614375,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1473573,
+      "heap": 20507515,
+      "hud": {
+        "distance": "",
+        "overlay": ""
+      }
+    },
+    {
+      "t": 1548656,
+      "heap": 21976895,
+      "hud": {
+        "distance": "231 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 110\nTris 19032\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 1563665,
+      "heap": 21828902,
+      "hud": {
+        "distance": "486 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 1578681,
+      "heap": 25727586,
+      "hud": {
+        "distance": "658 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 110\nTris 18436\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 1593697,
+      "heap": 28229666,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1608717,
+      "heap": 16567342,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1623731,
+      "heap": 16657891,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1638737,
+      "heap": 25282583,
+      "hud": {
+        "distance": "",
+        "overlay": ""
+      }
+    },
+    {
+      "t": 1713819,
+      "heap": 17785791,
+      "hud": {
+        "distance": "231 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 110\nTris 19032\nChunks 12\nBodies 15\nQuality high"
+      }
+    },
+    {
+      "t": 1728824,
+      "heap": 16830778,
+      "hud": {
+        "distance": "486 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 115\nTris 20260\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 1743833,
+      "heap": 20942162,
+      "hud": {
+        "distance": "658 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 110\nTris 18436\nChunks 12\nBodies 17\nQuality high"
+      }
+    },
+    {
+      "t": 1758847,
+      "heap": 25000334,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1773858,
+      "heap": 25361359,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 100\nFrame 10.0 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1788868,
+      "heap": 25084791,
+      "hud": {
+        "distance": "689 m",
+        "overlay": "FPS 96\nFrame 10.7 ms\nDraws 88\nTris 14488\nChunks 12\nBodies 18\nQuality high"
+      }
+    },
+    {
+      "t": 1803883,
+      "heap": 20735240,
+      "hud": {
+        "distance": "",
+        "overlay": ""
+      }
+    }
+  ],
+  "errors": []
+}

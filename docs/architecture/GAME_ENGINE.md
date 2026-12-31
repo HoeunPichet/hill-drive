@@ -18,6 +18,8 @@
 
 ## Input
 
+Touch pedals capture the pointer and release on pointer up, cancel, lost capture, blur, and hidden tabs.
+
 `src/game/input/controls.ts` supports:
 
 - Standard layout: WASD and arrows
@@ -87,4 +89,4 @@ Not implemented:
 
 ## Audio and HUD
 
-Audio uses persistent Web Audio nodes and separate music/effects buses. HUD values publish at 8 Hz. The overlay can show FPS, frame time, draw calls, triangles, chunks, and bodies in development, or in production when the URL contains `?perf=1`.
+Audio uses persistent Web Audio nodes and separate music/effects buses. HUD values publish at 8 Hz. The overlay can show FPS, frame time, draw calls, triangles, chunks, and bodies in development, or in production when the URL contains `?perf=1`. Pause offers resume, restart confirmation, settings, and exit. Low fuel adds the text `LOW` beside the fuel meter.

@@ -7,7 +7,8 @@ Keep Summit Rush lightweight. Prefer measured changes over speculative systems.
 - Keep simulation outside Svelte state.
 - Reuse geometry, materials, and instanced decorations.
 - Recycle terrain chunks and pooled particles.
-- Lazy-load `Game`, Rapier, and the garage preview.
+- Lazy-load `Game`, Rapier, and the vehicle preview used by the menu and garage.
+- Keep one preview loop, dispose it when leaving the menu or garage, and do not run a decorative gameplay scene on the menu.
 - Cap pixel ratio and disable expensive effects on low quality.
 - Profile with the same seed, resolution, quality, and device when comparing changes.
 - If a feature regresses frame time or resource counts, optimize it, make it optional, or defer it.

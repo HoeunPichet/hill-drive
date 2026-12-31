@@ -19,6 +19,8 @@ All assets below are original to Summit Rush. No third-party icon packs, Hill Cl
 | Obstacles | Logs, rocks, ramps, puddles, ferries | Shared low-poly geometry; ferry deck, rails, posts, and flag | Original | Shared / per ferry | Final |
 | V4 icons | Ferry, weekly, combo, ghost, tutorial | Inline SVG paths in `src/app/icons.ts` | Original | Bundled with menu JS | Final |
 | V5 UI | Upgrade comparisons, paint swatches, local challenge panel, next-stage results | Existing SVG icons plus CSS color swatches | Original | Bundled | Final |
+| V6 UI | Racing menu, compact HUD, grouped settings, confirmation dialogs | Existing original SVG icons, CSS tokens, live vehicle preview | Original | Bundled | Final |
+| Favicon | Browser tab and Apple touch icon | SVG, asphalt field with amber jeep | Original, project-owned | ~0.7 KB | Final |
 | Finish gate | Challenge / time-trial / career finish | Boxes | Original | Per run | Final |
 | Ghost marker | Personal-best ghost on fixed courses | Translucent box | Original | One mesh | Final |
 | Water strips | Jungle and volcanic visual water | Plane, no reflections | Original | One mesh | Final |

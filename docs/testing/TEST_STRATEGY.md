@@ -38,8 +38,8 @@ pnpm test:all
 `tests/e2e/game.spec.ts` currently checks:
 
 - menu start and keyboard driving
-- pause, resume, restart
-- garage purchase and settings persistence, including a version 1 save fixture
+- pause, resume, restart confirmation
+- garage purchase confirmation and settings persistence, including a version 1 save fixture
 - map select and expanded settings controls
 - career start, daily rotation panel, weekly challenge button, local challenge panel, practice HUD, records
 - mobile viewport pedals and rotate hint

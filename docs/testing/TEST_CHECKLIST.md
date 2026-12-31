@@ -10,8 +10,8 @@ Status date: 2026-12-31.
 | Unit tests | VERIFIED | 77 passed |
 | Production build | VERIFIED | `pnpm build` succeeded |
 | Browser startup and drive | VERIFIED | Playwright |
-| Pause, resume, restart | VERIFIED | Playwright |
-| Garage purchase and mute persistence | VERIFIED | Playwright, including v1 fixture load |
+| Pause, resume, restart confirmation | VERIFIED | Playwright |
+| Garage purchase confirmation and mute persistence | VERIFIED | Playwright, including v1 fixture load |
 | Map select and extra settings | VERIFIED | Playwright |
 | Career start, practice, records, rotation panel, weekly button, local challenge panel | VERIFIED | Playwright |
 | Mobile viewport pedals and rotate hint | VERIFIED | Playwright 390×844 |
@@ -38,6 +38,7 @@ Status date: 2026-12-31.
 | SVG icons, coin, fuel, favicon | Implemented | Unit catalog coverage; browser HUD icon check |
 | Terrain envelopes, fallback, fuel spacing | Implemented | 100-seed generator suite and career validation |
 | Local challenges | Implemented | Unit cap/validation tests; browser save-and-drive of seed 42 |
+| V6 racing UI | Implemented | Browser screenshots in `docs/testing/v6-after/` |
 | Gamepad | Implemented | Hardware test NOT RUN |
 | Tire marks | Not implemented | Config flag only |
 | Momentum Mastery | Not implemented | Deferred optional metric |
@@ -49,14 +50,14 @@ Status date: 2026-12-31.
 
 | Item | Status |
 | --- | --- |
-| Low-quality draw calls under 100 | VERIFIED | V5 Open Trail sample: Draws 43, Tris 6924, Quality low |
+| Low-quality draw calls under 100 | VERIFIED | V6 portrait sample: Draws 25, Tris 3748, Quality low |
 | 30 garage/career/restart cycles | VERIFIED | 30 cycles completed, errors `[]` |
 | 30 restart cycles | VERIFIED | 30 restarts completed, errors `[]` |
-| 30-minute soak | VERIFIED | Final-build soak completed, errors `[]`; live samples mostly FPS 100; later samples included empty results HUD and FPS dips to 50–82 |
-| 60 FPS at 1080p | UNVERIFIED | Overlay samples reported FPS 50 / 20.0 ms and earlier FPS 100 / 10.0 ms on this host; this is not a separate 60 Hz panel certification |
+| 30-minute soak | VERIFIED | Final-build soak completed, errors `[]`; overlay samples FPS 48–100, Quality high |
+| 60 FPS at 1080p | UNVERIFIED | Overlay samples reported FPS 50 / 20.0 ms on this host; this is not a separate 60 Hz panel certification |
 | Mid-range mobile 30 FPS | NOT RUN |
 | Real touch device | NOT RUN |
 
 ## Manual notes
 
-Browser checks on the production preview confirmed menu, garage upgrade comparisons, Open Trail ferry passage to 600 m, local challenge finish, results next-stage guidance, and 390×844 pedals. Before screenshots are in `docs/testing/v5-before/`. After screenshots are in `docs/testing/v5-after/`. Those checks are observational, not device benchmarks.
+Browser checks on the production preview confirmed the redesigned menu, garage, maps, career, settings, records, compact HUD, pause confirmation, and portrait framing at 360×800 and 390×844. Before screenshots are in `docs/testing/v6-before/`. After screenshots are in `docs/testing/v6-after/`. Those checks are observational, not device benchmarks.

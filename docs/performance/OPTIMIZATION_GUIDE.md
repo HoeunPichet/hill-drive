@@ -23,6 +23,9 @@ Keep Summit Rush lightweight. Prefer measured changes over speculative systems.
 ## Tuning locations
 
 - Vehicle and quality constants: `src/shared/config.ts`
+- Vehicle bodies merge by material in `src/game/rendering/vehicleModels.ts`
+- Wheel geometry is shared across the four mounts in `src/game/rendering/wheelMesh.ts`
+- Low quality drops brake discs, suspension struts, and extra wheel segments
 - Biome slope, grip, and palette: `src/game/terrain/biomes.ts`
 - Surface grip and rolling: `src/game/terrain/surfaces.ts`
 - Terrain shape: `src/game/terrain/height.ts`

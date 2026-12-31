@@ -10,19 +10,30 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 - Decorations are instanced and recycled with chunks.
 - Desert and volcanic biomes use rocks. Countryside, snow, and jungle use trees or pines.
 - Coins are gold discs with a rim and summit mark. Fuel cans have a cap, handle, and stripe.
-- Obstacles reuse shared log, rock, ramp, and puddle geometry.
+- Logs, rocks, and puddles reuse shared geometry. Ramps build a wedge from the same terrain-following profile as the physics hull.
 - A sky sphere uses a simple top/bottom gradient.
 - Particles are pooled and disabled on the low preset.
 
 ## Camera
 
-`FollowCamera` uses speed-dependent look-ahead. Landing can add restrained shake. Settings can disable shake and enable reduced motion.
+`FollowCamera` uses a 50° FOV and a closer 10.4 side offset so the vehicle and upcoming terrain stay readable. Speed-dependent look-ahead remains bounded. Landing can add restrained shake. Settings can disable shake and enable reduced motion.
 
 ## Vehicles
 
-`VehicleView` builds original low-poly meshes per archetype, including rally and monster truck. Wheels follow Rapier suspension length and spin. Garage preview uses the same vehicle view on a separate canvas, loaded on demand, and capped near 30 Hz. It does not run during active gameplay.
+`VehicleView` builds original procedural bodies per archetype in `vehicleModels.ts` and a shared wheel assembly in `wheelMesh.ts`. Bodies merge paint, dark trim, glass, lamps, and metal into one mesh per material. Wheels share tire, rim, and disc geometry across the four mounts.
 
-Adaptive quality can change pixel ratio, shadows, and decorative cost with hysteresis. It does not change physics. A `?perf=1` query flag enables the runtime overlay on production builds for measurement.
+Wheel contract:
+
+- Chassis-local mounts come from `wheelLayout()`.
+- Each wheel has a mount group for suspension travel and a spin group for axle rotation.
+- Visual radius matches the physics `wheelRadius`. Cosmetic width does not change that radius.
+- Rapier `wheelRotation`, suspension length, and contact state drive the pose.
+- Rendering interpolates wheel pose and wrapped spin between 60 Hz snapshots.
+- Garage preview uses the same `VehicleView` at rest pose, with a larger canvas and drag-to-orbit.
+
+`?debug=1` shows contact markers at the tire contact point. `?perf=1` enables the runtime overlay on production builds.
+
+Adaptive quality can change pixel ratio, shadows, and decorative cost with hysteresis. It does not change physics.
 
 ## Quality presets
 

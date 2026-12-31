@@ -9,9 +9,10 @@ This folder is the source of truth for specifications, architecture, testing, an
 | [CURSOR_GAME_PROMPT.md](./CURSOR_GAME_PROMPT.md) | Original Summit Rush product and engineering specification. |
 | [GAME_EVOLUTION_PROGRESS.md](./GAME_EVOLUTION_PROGRESS.md) | Historical V1 phase tracker and verification evidence. |
 | [roadmap/GAME_EVOLUTION_PLAN_V1.md](./roadmap/GAME_EVOLUTION_PLAN_V1.md) | Completed V1 evolution specification. |
-| [roadmap/GAME_EVOLUTION_PLAN_V2.md](./roadmap/GAME_EVOLUTION_PLAN_V2.md) | Current V2 evolution specification. |
+| [roadmap/GAME_EVOLUTION_PLAN_V2.md](./roadmap/GAME_EVOLUTION_PLAN_V2.md) | Completed V2 evolution specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V2.md](./roadmap/GAME_EVOLUTION_PROGRESS_V2.md) | V2 phase tracker, verification evidence, and known issues. |
-| [roadmap/GAME_EVOLUTION_PLAN_V3.md](./roadmap/GAME_EVOLUTION_PLAN_V3.md) | Reserved for a future milestone. No requirements yet. |
+| [roadmap/GAME_EVOLUTION_PLAN_V3.md](./roadmap/GAME_EVOLUTION_PLAN_V3.md) | Current V3 vehicle-first evolution specification. |
+| [roadmap/GAME_EVOLUTION_PROGRESS_V3.md](./roadmap/GAME_EVOLUTION_PROGRESS_V3.md) | V3 phase tracker, verification evidence, and known issues. |
 | [assets/ASSET_INVENTORY.md](./assets/ASSET_INVENTORY.md) | Original asset inventory, licenses, and visual coverage. |
 | [architecture/OVERVIEW.md](./architecture/OVERVIEW.md) | Runtime structure, module map, and implementation decisions. |
 | [architecture/TECH_STACK.md](./architecture/TECH_STACK.md) | Actual packages, versions, and stack constraints. |
@@ -32,8 +33,8 @@ This folder is the source of truth for specifications, architecture, testing, an
 - **In progress**: started but not finished.
 - **Unverified**: implemented or targeted, but not confirmed on the relevant hardware or device.
 - **Deferred**: intentionally left out of the current build.
-- **Planned**: specified for future work. V3 currently contains no planned requirements.
+- **Planned**: specified for future work.
 
 ## Contributor notes
 
-Read the original prompt and the V2 plan before changing gameplay. Prefer the existing Svelte, TypeScript, Vite, Three.js, Rapier, IndexedDB, and Web Audio stack. Do not add a backend, accounts, analytics, or a second physics/rendering framework.
+Read the original prompt and the V3 plan before changing gameplay. Prefer the existing Svelte, TypeScript, Vite, Three.js, Rapier, IndexedDB, and Web Audio stack. Do not add a backend, accounts, analytics, or a second physics/rendering framework.

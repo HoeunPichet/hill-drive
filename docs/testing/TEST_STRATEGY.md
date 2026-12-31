@@ -26,6 +26,9 @@ pnpm test:all
 | `tests/unit/lifecycle.test.ts` | Fixed timestep, catch-up bound, pause/hidden lifecycle |
 | `tests/unit/evolution.test.ts` | Vehicle identity, biome seams, medals, achievements, input mapping, cosmetics |
 | `tests/unit/v2.test.ts` | Surfaces, practice, tuning, career, obstacles, ghosts, adaptive quality, v2 migration, rotation, icon coverage |
+| `tests/unit/vehicle-v3.test.ts` | Vehicle catalog mounts, cosmetic radius lock, wheel spin wrap and interpolation |
+| `tests/unit/obstacle-traversal.test.ts` | Obstacle size envelope, stock-vehicle obstacle passage, jeep drive past the former 384 m stall, reverse recovery |
+| `tests/unit/terrain-mesh-slope.test.ts` | Adjacent 1 m terrain samples stay within each biome slope cap |
 
 ## Browser coverage
 

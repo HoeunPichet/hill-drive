@@ -13,7 +13,8 @@ All assets below are original to Summit Rush. No third-party icon packs, Hill Cl
 | Mode icons | Adventure, challenge, time trial, practice, career | Inline SVG | Original | Bundled | Final |
 | Upgrade icons | Engine, tires, suspension, brakes, fuel tank | Inline SVG | Original | Bundled | Final |
 | Medal / trophy / check / lock | Results, career, achievements, locked maps | Inline SVG | Original | Bundled | Final |
-| Vehicle meshes | Trail Jeep, Dune Buggy, Rock Crawler, Ridge Rally, Crag Hauler | Low-poly Three.js boxes/cylinders | Original | Shared per spawn | Final |
+| Vehicle meshes | Trail Jeep, Dune Buggy, Rock Crawler, Ridge Rally, Crag Hauler | Procedural chamfered bodies, arches, lamps, and merged materials | Original | Shared per spawn | Final |
+| Wheel meshes | Stock, rally, heavy, knobby | Lathe tire, tread blocks, rim, spokes, hub, optional disc | Original | Shared per vehicle | Final |
 | Terrain | Biome and surface vertex colors | Procedural mesh | Original | Per chunk | Final |
 | Obstacles | Logs, rocks, ramps, puddles | Shared low-poly geometry | Original | Shared | Final |
 | Finish gate | Challenge / time-trial / career finish | Boxes | Original | Per run | Final |

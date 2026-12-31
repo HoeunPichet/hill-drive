@@ -8,7 +8,7 @@
 - Fixed physics at 60 Hz (`PHYSICS_DT = 1/60`).
 - Catch-up is capped at 4 steps per frame.
 - Frame delta is clamped to 0.1 s.
-- Rendering interpolates between the previous and current physics poses.
+- Rendering interpolates between the previous and current physics poses and wheel states.
 - Pause, hidden tabs, and WebGL context loss stop simulation and clear held input.
 - Resume restores keyboard keys that are still physically held.
 

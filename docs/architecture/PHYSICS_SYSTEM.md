@@ -21,6 +21,10 @@ Physics uses `@dimforge/rapier3d-compat` 0.21. The installed API was checked aga
 
 Drive uses Rapier engine force, brake, and friction slip. Each vehicle has its own torque curve, top speed, mass, suspension, and air torque.
 
+Wheel mounts are shared by physics and rendering through `wheelLayout()`. Visual wheels read chassis connection, suspension length, spin, and contact from the raycast controller. Cosmetic wheel styles change width and rim look only.
+
+V3 handling tweaks stayed small: Trail Jeep brake force 36 → 38 and suspension relaxation 3.5 → 3.7; Dune Buggy relaxation 3.0 → 3.15. Save version remains 3. Personal records were not versioned because the changes are modest feel adjustments rather than a new course model.
+
 | Save ID | Display name | Handling identity |
 | --- | --- | --- |
 | `ridge-runner` | Trail Jeep | Balanced starter |
@@ -37,9 +41,11 @@ Upgrades scale engine, tires/grip, suspension, brakes, and fuel. Tuning presets 
 
 ## Terrain fairness
 
-`src/game/terrain/height.ts` blends a safe opening, then generates biome-specific hills. Slope is clamped per biome. Pickups retry placement when the local slope is too steep.
+`src/game/terrain/height.ts` blends a safe opening, then generates biome-specific hills. Slope is clamped against the previous clamped sample so mesh neighbors cannot exceed the biome cap. Pickups retry placement when the local slope is too steep.
 
-Generator version is `3` in `src/game/terrain/biomes.ts`. Career challenge seeds use a milder slope and jump scale so starter-vehicle courses stay finishable. Practice uses a gentler heightfield and skips solid obstacles.
+Solid obstacles use the same profile for rendering and Rapier colliders. Ramps are terrain-following wedges with a 4.6 m length and 0.22 m rise. Logs use radius 0.09 and rocks expose 0.11 m. Placement is rejected on slopes above 0.28 or when the combined ramp slope exceeds 0.46. If a grounded vehicle holds throttle and stays nearly stopped for 0.9 s, a small recovery impulse helps it leave a climb or obstacle without raising engine force.
+
+Generator version is `4` in `src/game/terrain/biomes.ts`. Career challenge seeds use a milder slope and jump scale so starter-vehicle courses stay finishable. Practice uses a gentler heightfield and skips solid obstacles.
 
 ## Limits
 

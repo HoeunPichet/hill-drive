@@ -234,6 +234,11 @@ export function clampVehicleSpeed(vehicle: VehicleHandles, maxSpeed = vehicle.tu
   }
 }
 
+export function applyStuckRecovery(vehicle: VehicleHandles): void {
+  const v = vehicle.body.linvel();
+  vehicle.body.setLinvel({ x: Math.max(v.x, 2.6), y: Math.max(v.y, 0.7), z: 0 }, true);
+}
+
 export function wheelVisual(vehicle: VehicleHandles, index: number): WheelVisual {
   const connection = vehicle.controller.wheelChassisConnectionPointCs(index) ?? { x: 0, y: 0, z: 0 };
   const length = vehicle.controller.wheelSuspensionLength(index) ?? vehicle.tuning.suspensionRest;

@@ -40,6 +40,7 @@ import { medalForTime, MODES } from '../modes/modes';
 import { createPhysicsWorld, loadRapier, type RapierModule } from '../physics/rapier';
 import {
   applyDrive,
+  applyStuckRecovery,
   averageSlip,
   clampVehicleSpeed,
   destroyVehicle,
@@ -64,6 +65,7 @@ import { BIOMES, recordKey } from '../terrain/biomes';
 import { activeChunkIndices, isChunkCountBounded } from '../terrain/chunks';
 import { heightAt } from '../terrain/height';
 import { buildChunkMesh } from '../terrain/mesh';
+import { spawnObstacleBody } from '../physics/obstacleBody';
 import { obstacleIsFair, obstaclesForChunk, type Obstacle } from '../terrain/obstacles';
 import { SURFACES, boundedGrip, surfaceAt, surfaceProfile } from '../terrain/surfaces';
 import { challengeById, evaluateChallenge } from '../progression/career';
@@ -124,6 +126,7 @@ export class Game {
   private fps = 60;
   private frameMs = 16;
   private lastLandVy = 0;
+  private stuckTimer = 0;
   private wasGrounded = true;
   private settled = false;
   private disposed = false;
@@ -296,6 +299,7 @@ export class Game {
     resetTimestep(this.timestep);
     this.hudTimer = 0;
     this.wasGrounded = true;
+    this.stuckTimer = 0;
     this.publishHud();
   }
 
@@ -374,6 +378,16 @@ export class Game {
     this.vehicle.controller.updateVehicle(PHYSICS_DT, this.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC);
     this.world.step();
     clampVehicleSpeed(this.vehicle);
+    const recovering =
+      input.throttle > 0.45 &&
+      isGrounded(this.vehicle) &&
+      Math.abs(this.vehicle.controller.currentVehicleSpeed()) < 0.55 &&
+      upYFromPose(readPose(this.vehicle)) > 0.55;
+    this.stuckTimer = recovering ? this.stuckTimer + PHYSICS_DT : 0;
+    if (this.stuckTimer >= 0.9) {
+      applyStuckRecovery(this.vehicle);
+      this.stuckTimer = 0;
+    }
 
     this.prevPose = this.currPose;
     this.currPose = readPose(this.vehicle);
@@ -509,14 +523,7 @@ export class Game {
     }
     for (const obstacle of next) {
       if (!obstacle.solid || this.obstacleBodies.has(obstacle.id)) continue;
-      const body = this.world.createRigidBody(
-        this.rapier.RigidBodyDesc.fixed().setTranslation(obstacle.x, obstacle.y, obstacle.z),
-      );
-      this.world.createCollider(
-        this.rapier.ColliderDesc.cuboid(obstacle.hx, obstacle.hy, obstacle.hz).setFriction(0.9).setRestitution(0.02),
-        body,
-      );
-      this.obstacleBodies.set(obstacle.id, body);
+      this.obstacleBodies.set(obstacle.id, spawnObstacleBody(this.rapier, this.world, obstacle));
     }
     this.obstacles = next;
   }

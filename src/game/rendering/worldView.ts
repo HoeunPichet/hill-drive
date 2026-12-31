@@ -4,7 +4,7 @@ import { CHUNK_SEGMENTS_X, CHUNK_SEGMENTS_Z, QUALITY } from '../../shared/config
 import type { BiomeId, ModeId, QualityPreset } from '../../shared/types';
 import type { Pickup } from '../gameplay/pickups';
 import { ParticlePool } from '../effects/particles';
-import type { Obstacle } from '../terrain/obstacles';
+import { rampWorldProfile, type Obstacle } from '../terrain/obstacles';
 import { BIOMES } from '../terrain/biomes';
 import { buildChunkMesh } from '../terrain/mesh';
 import { hash2 } from '../terrain/rng';
@@ -15,6 +15,47 @@ interface ChunkView {
   index: number;
   mesh: THREE.Mesh;
   extras: THREE.Group;
+}
+
+function makeRampGeometry(obstacle: Obstacle): THREE.BufferGeometry {
+  const profile = rampWorldProfile(obstacle);
+  const hz = obstacle.hz;
+  const positions: number[] = [];
+  const push = (x: number, y: number, z: number) => {
+    positions.push(x, y, z);
+  };
+  const quad = (
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    cx: number,
+    cy: number,
+    cz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+  ) => {
+    push(ax, ay, az);
+    push(bx, by, bz);
+    push(cx, cy, cz);
+    push(ax, ay, az);
+    push(cx, cy, cz);
+    push(dx, dy, dz);
+  };
+  const [low, high, highBottom, lowBottom] = profile;
+  quad(low!.x, low!.y, -hz, high!.x, high!.y, -hz, high!.x, high!.y, hz, low!.x, low!.y, hz);
+  quad(lowBottom!.x, lowBottom!.y, hz, highBottom!.x, highBottom!.y, hz, highBottom!.x, highBottom!.y, -hz, lowBottom!.x, lowBottom!.y, -hz);
+  quad(low!.x, low!.y, hz, high!.x, high!.y, hz, highBottom!.x, highBottom!.y, hz, lowBottom!.x, lowBottom!.y, hz);
+  quad(low!.x, low!.y, -hz, lowBottom!.x, lowBottom!.y, -hz, highBottom!.x, highBottom!.y, -hz, high!.x, high!.y, -hz);
+  quad(low!.x, low!.y, -hz, low!.x, low!.y, hz, lowBottom!.x, lowBottom!.y, hz, lowBottom!.x, lowBottom!.y, -hz);
+  quad(high!.x, high!.y, hz, high!.x, high!.y, -hz, highBottom!.x, highBottom!.y, -hz, highBottom!.x, highBottom!.y, hz);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function makeCoinGeometry(): THREE.BufferGeometry {
@@ -57,7 +98,7 @@ export class WorldView {
   readonly particles: ParticlePool;
   private readonly chunks = new Map<number, ChunkView>();
   private readonly pickupMeshes = new Map<string, THREE.Object3D>();
-  private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
+  private readonly obstacleMeshes = new Map<string, THREE.Mesh>();
   private readonly terrainMat: THREE.MeshLambertMaterial;
   private readonly dirtMat: THREE.MeshLambertMaterial;
   private readonly coinGeo: THREE.BufferGeometry;
@@ -131,8 +172,8 @@ export class WorldView {
     this.trunkGeo = new THREE.CylinderGeometry(0.12, 0.16, 1.1, 5);
     this.leafGeo = new THREE.ConeGeometry(0.7, 1.5, 6);
     this.rockGeo = new THREE.DodecahedronGeometry(0.45, 0);
-    this.logGeo = new THREE.CylinderGeometry(0.18, 0.2, 1.8, 6);
-    this.rampGeo = new THREE.BoxGeometry(2.4, 0.28, 2.2);
+    this.logGeo = new THREE.CylinderGeometry(1, 1, 1, 8);
+    this.rampGeo = new THREE.BoxGeometry(1, 1, 1);
     this.puddleGeo = new THREE.CylinderGeometry(1.3, 1.3, 0.06, 10);
     this.trunkMat = new THREE.MeshLambertMaterial({ color: def.decorTrunk });
     this.leafMat = new THREE.MeshLambertMaterial({ color: def.decorLeaf });
@@ -251,6 +292,9 @@ export class WorldView {
     for (const [id, mesh] of this.obstacleMeshes) {
       if (!live.has(id)) {
         this.scene.remove(mesh);
+        if (mesh.geometry !== this.logGeo && mesh.geometry !== this.rockGeo && mesh.geometry !== this.puddleGeo) {
+          mesh.geometry.dispose();
+        }
         this.obstacleMeshes.delete(id);
       }
     }
@@ -259,16 +303,17 @@ export class WorldView {
       let mesh: THREE.Mesh;
       if (obstacle.kind === 'log') {
         mesh = new THREE.Mesh(this.logGeo, this.logMat);
-        mesh.rotation.z = Math.PI / 2;
+        mesh.rotation.x = Math.PI / 2;
+        mesh.scale.set(obstacle.radius, obstacle.hz * 2, obstacle.radius);
       } else if (obstacle.kind === 'ramp') {
-        mesh = new THREE.Mesh(this.rampGeo, this.rampMat);
-        mesh.rotation.z = -0.28;
+        mesh = new THREE.Mesh(makeRampGeometry(obstacle), this.rampMat);
       } else if (obstacle.kind === 'puddle') {
         mesh = new THREE.Mesh(this.puddleGeo, this.puddleMat);
       } else {
         mesh = new THREE.Mesh(this.rockGeo, this.rockMat);
+        mesh.scale.setScalar(obstacle.radius / 0.45);
       }
-      mesh.position.set(obstacle.x, obstacle.y, obstacle.z);
+      if (obstacle.kind !== 'ramp') mesh.position.set(obstacle.x, obstacle.y, obstacle.z);
       this.scene.add(mesh);
       this.obstacleMeshes.set(obstacle.id, mesh);
     }
@@ -353,6 +398,11 @@ export class WorldView {
     }
     this.chunks.clear();
     this.pickupMeshes.clear();
+    for (const mesh of this.obstacleMeshes.values()) {
+      if (mesh.geometry !== this.logGeo && mesh.geometry !== this.rockGeo && mesh.geometry !== this.puddleGeo) {
+        mesh.geometry.dispose();
+      }
+    }
     this.obstacleMeshes.clear();
     this.particles.dispose();
     this.terrainMat.dispose();

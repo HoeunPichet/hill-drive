@@ -6,6 +6,8 @@ import { fbm1D, hash2 } from './rng';
 
 const BASE_HEIGHT = 5.2;
 const CAREER_SEEDS = new Set([101, 111, 121, 131, 211, 221, 231, 241, 311, 321, 331, 341]);
+const CLAMP_STEP = 0.25;
+const heightCache = new Map<string, number[]>();
 
 function easedCourse(seed: number, practice: boolean): boolean {
   return practice || CAREER_SEEDS.has(seed);
@@ -50,35 +52,52 @@ export function rawHeightAt(
   return BASE_HEIGHT + hills + rollers + detail + ice + roots + jumpBump(x, mixed, difficulty, biome, practice, careerEase);
 }
 
-export function heightAt(
-  x: number,
-  seed: number,
-  biome: BiomeId = 'countryside',
-  mode: ModeId = 'adventure',
-): number {
-  const practice = mode === 'practice';
-  if (x <= 0) return BASE_HEIGHT;
-  const blend = smoothstep(8, START_FLAT_DISTANCE, x);
-  const raw = rawHeightAt(x, seed, biome, practice);
-  let height = lerp(BASE_HEIGHT, raw, blend);
-
-  const prev = x > 0.35 ? heightAtUnclamped(x - 0.35, seed, biome, practice) : BASE_HEIGHT;
-  const slope = (height - prev) / 0.35;
-  const maxSlope = practice
-    ? Math.min(0.72, BIOMES[biome].maxSlope)
-    : CAREER_SEEDS.has(seed)
-      ? Math.min(biome === 'volcanic' ? 0.68 : 0.76, BIOMES[biome].maxSlope)
-      : BIOMES[biome].maxSlope;
-  if (Math.abs(slope) > maxSlope) {
-    height = prev + Math.sign(slope) * maxSlope * 0.35;
-  }
-  return height;
+function maxSlopeFor(seed: number, biome: BiomeId, mode: ModeId): number {
+  if (mode === 'practice') return Math.min(0.72, BIOMES[biome].maxSlope);
+  if (CAREER_SEEDS.has(seed)) return Math.min(biome === 'volcanic' ? 0.68 : 0.76, BIOMES[biome].maxSlope);
+  return BIOMES[biome].maxSlope;
 }
 
 function heightAtUnclamped(x: number, seed: number, biome: BiomeId, practice: boolean): number {
   if (x <= 0) return BASE_HEIGHT;
   const blend = smoothstep(8, START_FLAT_DISTANCE, x);
   return lerp(BASE_HEIGHT, rawHeightAt(x, seed, biome, practice), blend);
+}
+
+function clampedSamples(seed: number, biome: BiomeId, mode: ModeId, x: number): number[] {
+  const key = `${seed}:${biome}:${mode}`;
+  let samples = heightCache.get(key);
+  if (!samples) {
+    samples = [BASE_HEIGHT];
+    heightCache.set(key, samples);
+  }
+  const needed = Math.ceil(Math.max(0, x) / CLAMP_STEP);
+  const practice = mode === 'practice';
+  const maxSlope = maxSlopeFor(seed, biome, mode);
+  for (let i = samples.length; i <= needed; i += 1) {
+    const sampleX = i * CLAMP_STEP;
+    const raw = heightAtUnclamped(sampleX, seed, biome, practice);
+    const prev = samples[i - 1]!;
+    const delta = raw - prev;
+    const maxDelta = maxSlope * CLAMP_STEP;
+    samples.push(Math.abs(delta) > maxDelta ? prev + Math.sign(delta) * maxDelta : raw);
+  }
+  return samples;
+}
+
+export function heightAt(
+  x: number,
+  seed: number,
+  biome: BiomeId = 'countryside',
+  mode: ModeId = 'adventure',
+): number {
+  if (x <= 0) return BASE_HEIGHT;
+  const samples = clampedSamples(seed, biome, mode, x);
+  const idx = x / CLAMP_STEP;
+  const i0 = Math.min(samples.length - 1, Math.floor(idx));
+  const i1 = Math.min(samples.length - 1, i0 + 1);
+  const t = idx - i0;
+  return samples[i0]! * (1 - t) + samples[i1]! * t;
 }
 
 export function slopeAt(x: number, seed: number, dx = 0.4, biome: BiomeId = 'countryside', mode: ModeId = 'adventure'): number {

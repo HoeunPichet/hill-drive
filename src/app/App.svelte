@@ -6,10 +6,13 @@
     CONTROL_LAYOUTS,
     GAME_TITLE,
     PAINTS,
+    TUNING_PRESETS,
     UPGRADE_MAX_LEVEL,
     VEHICLES,
     WHEEL_STYLES,
     upgradeCost,
+    ROTATION_REWARD,
+    wantsPerfOverlay,
   } from '../shared/config';
   import type {
     BiomeId,
@@ -22,6 +25,7 @@
     RunResult,
     SaveData,
     ScreenId,
+    TuningPreset,
     UpgradeId,
     VehicleId,
     WheelStyleId,
@@ -35,16 +39,23 @@
     canBuyWheels,
     canUnlockVehicle,
     selectBiome,
+    selectChallenge,
     selectMode,
+    selectRotation,
+    selectTuning,
     selectVehicle,
     settleRun,
     unlockVehicle,
   } from '../game/gameplay/economy';
   import { ACHIEVEMENTS } from '../game/progression/achievements';
+  import { CAREER_CHALLENGES, challengeUnlocked, nextChallenge } from '../game/progression/career';
+  import { localDateKey, rotationHistory } from '../game/progression/rotation';
   import { MODES } from '../game/modes/modes';
   import { BIOMES, recordKey } from '../game/terrain/biomes';
   import { createSaveStore, type SaveStore } from '../storage/save';
   import { defaultSave } from '../storage/schema';
+  import Icon from './Icon.svelte';
+  import { BIOME_ICONS, MODE_ICONS, UPGRADE_ICONS, VEHICLE_ICONS, iconFor } from './icons';
 
   let screen = $state<ScreenId>('boot');
   let save = $state<SaveData>(defaultSave());
@@ -66,6 +77,10 @@
     stuntLabel: '',
     mode: 'adventure',
     biome: 'countryside',
+    surface: 'grass',
+    objective: '',
+    hint: '',
+    quality: 'medium',
   });
   let perf = $state<PerfSnapshot | null>(null);
   let result = $state<RunResult | null>(null);
@@ -79,12 +94,15 @@
   let portrait = $state(false);
   let previewVehicle = $state<VehicleId>('ridge-runner');
   let persistQueue: Promise<void> = Promise.resolve();
-  const showPerf = import.meta.env.DEV;
+  let recordBiome = $state<BiomeId | 'all'>('all');
+  let recordMode = $state<ModeId | 'all'>('all');
+  const showPerf = wantsPerfOverlay();
 
   const upgrades: { id: UpgradeId; label: string; blurb: string }[] = [
     { id: 'engine', label: 'Engine', blurb: 'Stronger pull on climbs' },
-    { id: 'grip', label: 'Grip', blurb: 'More traction on dirt' },
+    { id: 'grip', label: 'Tires', blurb: 'More traction on loose ground' },
     { id: 'suspension', label: 'Suspension', blurb: 'Softer landings' },
+    { id: 'brakes', label: 'Brakes', blurb: 'Shorter stops before reverse' },
     { id: 'fuel', label: 'Fuel tank', blurb: 'Longer runs' },
   ];
 
@@ -159,6 +177,34 @@
     screen = 'playing';
   }
 
+  async function startFreeRun() {
+    const mode = save.selectedMode === 'practice' ? 'adventure' : save.selectedMode;
+    await persist({ ...save, selectedMode: mode, selectedChallenge: null, selectedRotationDate: null });
+    await startRun();
+  }
+
+  async function startPractice() {
+    await persist({ ...save, selectedMode: 'practice', selectedChallenge: null, selectedRotationDate: null });
+    await startRun();
+  }
+
+  async function startCareer(id: string) {
+    const next = selectChallenge(save, id);
+    if (!save.unlockedBiomes.includes(next.selectedBiome) && next.selectedBiome !== 'countryside') {
+      const unlocked = [...next.unlockedBiomes];
+      if (!unlocked.includes(next.selectedBiome)) unlocked.push(next.selectedBiome);
+      await persist({ ...next, unlockedBiomes: unlocked });
+    } else {
+      await persist(next);
+    }
+    await startRun();
+  }
+
+  async function startRotation(dateKey: string) {
+    await persist(selectRotation(save, dateKey));
+    await startRun();
+  }
+
   function pauseGame() {
     game?.pause();
     throttleHeld = false;
@@ -180,16 +226,26 @@
 
   async function handleRunEnd(runResult: RunResult) {
     result = runResult;
-    const next = settleRun(save, runResult.runId, runResult.totalAward, runResult.distance, {
-      biome: runResult.biome,
-      mode: runResult.mode,
-      elapsed: runResult.elapsed,
-      medal: runResult.medal,
-      cleanLandings: runResult.cleanLandings,
-      flips: runResult.flips,
-      finished: runResult.reason === 'finish',
-    });
-    await persist(next);
+    const live = game?.currentSave() ?? save;
+    const next =
+      live.lastSettledRunId === runResult.runId
+        ? live
+        : settleRun(live, runResult.runId, runResult.practice ? 0 : runResult.totalAward - runResult.careerBonus - runResult.rotationBonus, runResult.distance, {
+            biome: runResult.biome,
+            mode: runResult.mode,
+            elapsed: runResult.elapsed,
+            medal: runResult.medal,
+            vehicleId: live.selectedVehicle,
+            cleanLandings: runResult.cleanLandings,
+            flips: runResult.flips,
+            finished: runResult.reason === 'finish',
+            fuelLeft: runResult.fuelLeft,
+            challengeId: runResult.challengeId,
+            practice: runResult.practice,
+            rotationDate: live.selectedRotationDate,
+          });
+    const withTutorial = next.settings.tutorialSeen ? next : { ...next, settings: { ...next.settings, tutorialSeen: true } };
+    await persist(withTutorial);
     screen = 'results';
   }
 
@@ -225,9 +281,15 @@
     preview?.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels);
   }
 
+  async function chooseTuning(id: TuningPreset) {
+    await persist(selectTuning(save, id));
+    preview?.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels);
+  }
+
   async function chooseMap(biome: BiomeId, mode: ModeId) {
     let next = selectBiome(save, biome);
     next = selectMode(next, mode);
+    next = { ...next, selectedRotationDate: null, selectedChallenge: null };
     await persist(next);
   }
 
@@ -267,6 +329,15 @@
     preview = null;
   }
 
+  function recordRows() {
+    return Object.entries(save.records)
+      .map(([key, value]) => {
+        const [biome, mode, gen, vehicle] = key.split(':');
+        return { key, biome, mode, gen, vehicle, ...value };
+      })
+      .filter((row) => (recordBiome === 'all' || row.biome === recordBiome) && (recordMode === 'all' || row.mode === recordMode));
+  }
+
   $effect(() => {
     if (screen === 'garage' && garageCanvas) {
       void startPreview();
@@ -293,7 +364,7 @@
     bind:this={canvas}
     class={[
       'absolute inset-0 h-full w-full',
-      screen === 'menu' || screen === 'boot' || screen === 'garage' || screen === 'settings' || screen === 'maps' ? 'opacity-0' : '',
+      screen === 'menu' || screen === 'boot' || screen === 'garage' || screen === 'settings' || screen === 'maps' || screen === 'career' || screen === 'records' ? 'opacity-0' : '',
     ]}
     data-testid="game-canvas"
   ></canvas>
@@ -311,34 +382,160 @@
   {/if}
 
   {#if screen === 'menu'}
-    <main class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 bg-[radial-gradient(circle_at_top,#3d6b48,transparent_42%),linear-gradient(#1b2a1c,#243326)] px-5" data-testid="main-menu">
+    <main class="absolute inset-0 z-10 overflow-auto bg-[radial-gradient(circle_at_top,#3d6b48,transparent_42%),linear-gradient(#1b2a1c,#243326)] px-5 py-6" data-testid="main-menu">
+      <div class="mx-auto flex min-h-full w-full max-w-lg flex-col items-center justify-center gap-4">
+      <img src="/favicon.svg" alt="" class="h-16 w-16" />
       <p class="text-sm uppercase tracking-[0.28em] text-leaf">{BIOMES[save.selectedBiome].name} · {MODES[save.selectedMode].name}</p>
       <h1 class="font-display text-5xl font-bold tracking-tight text-amber sm:text-6xl">{GAME_TITLE}</h1>
       <p class="max-w-md text-center text-muted">Climb, jump, and stretch every litre of fuel. Best distance: {save.bestDistance.toFixed(0)} m</p>
-      <div class="flex w-full max-w-sm flex-col gap-3">
-        <button class="min-h-12 rounded-xl bg-amber px-5 py-3 text-lg font-semibold text-ridge" data-testid="start-run" onclick={() => void startRun()}>Start run</button>
-        <button class="min-h-12 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="open-maps" onclick={() => (screen = 'maps')}>Maps & modes</button>
-        <button class="min-h-12 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="open-garage" onclick={() => (screen = 'garage')}>Garage</button>
-        <button class="min-h-12 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="open-settings" onclick={() => (screen = 'settings')}>Settings</button>
+      {#if nextChallenge(save)}
+        <p class="text-sm text-leaf">Next career: {nextChallenge(save)?.name}</p>
+      {/if}
+      <p class="text-sm text-muted">Daily: {rotationHistory()[0]?.challenge.name}</p>
+      <div class="grid w-full max-w-lg grid-cols-1 gap-3 sm:grid-cols-2">
+        <button class="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-amber px-5 py-3 text-lg font-semibold text-ridge sm:col-span-2" data-testid="start-run" onclick={() => void startFreeRun()}>
+          <Icon name="play" /> Start run
+        </button>
+        <button class="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="start-practice" onclick={() => void startPractice()}>
+          <Icon name="practice" /> Practice course
+        </button>
+        <button class="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="open-career" onclick={() => (screen = 'career')}>
+          <Icon name="career" /> Career
+        </button>
+        <button class="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="open-maps" onclick={() => (screen = 'maps')}>
+          <Icon name="maps" /> Maps & modes
+        </button>
+        <button class="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="open-garage" onclick={() => (screen = 'garage')}>
+          <Icon name="garage" /> Garage
+        </button>
+        <button class="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="open-records" onclick={() => (screen = 'records')}>
+          <Icon name="records" /> Records
+        </button>
+        <button class="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-panel-2 px-5 py-3 text-lg" data-testid="open-settings" onclick={() => (screen = 'settings')}>
+          <Icon name="settings" /> Settings
+        </button>
       </div>
-      <p class="text-sm text-muted">Currency: <span data-testid="menu-currency">{save.currency}</span></p>
+      <p class="flex items-center gap-2 text-sm text-muted"><Icon name="coin" /> Currency: <span data-testid="menu-currency">{save.currency}</span></p>
+      </div>
+    </main>
+  {/if}
+
+  {#if screen === 'career'}
+    <main class="absolute inset-0 z-10 overflow-auto bg-ridge px-4 py-6" data-testid="career-screen">
+      <div class="mx-auto flex max-w-3xl flex-col gap-5">
+        <h2 class="flex items-center gap-2 text-3xl font-semibold"><Icon name="career" size={28} /> Career</h2>
+        <p class="text-sm text-muted">Twelve seeded challenges. Free play stays available from Maps & modes.</p>
+        <section class="rounded-2xl bg-panel p-4" data-testid="rotation-panel">
+          <h3 class="flex items-center gap-2 text-xl"><Icon name="flag" /> Daily rotation</h3>
+          <p class="mt-1 text-sm text-muted">Local date picks one seeded course. Completing it awards {ROTATION_REWARD} coins once for that date. Clock changes cannot reclaim a date.</p>
+          <div class="mt-3 grid gap-2">
+            {#each rotationHistory() as row}
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-panel-2 px-3 py-2">
+                <p class="text-sm">
+                  {row.dateKey === localDateKey() ? 'Today' : row.dateKey} · {row.challenge.name}
+                  {#if save.rotationClaimed.includes(row.dateKey)} · claimed{/if}
+                </p>
+                <button
+                  class="min-h-12 rounded-xl bg-moss px-4 py-2"
+                  data-testid={row.dateKey === localDateKey() ? 'rotation-today' : `rotation-${row.dateKey}`}
+                  onclick={() => void startRotation(row.dateKey)}
+                >
+                  {save.rotationClaimed.includes(row.dateKey) ? 'Replay' : 'Drive'}
+                </button>
+              </div>
+            {/each}
+          </div>
+        </section>
+        {#each ['introductory', 'intermediate', 'advanced'] as tier}
+          <section class="grid gap-3">
+            <h3 class="text-xl capitalize">{tier}</h3>
+            {#each CAREER_CHALLENGES.filter((item) => item.tier === tier) as challenge}
+              <article class="rounded-2xl bg-panel p-4">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p class="flex items-center gap-2 text-lg">
+                      <Icon name={iconFor(BIOME_ICONS, challenge.biome, 'countryside')} />
+                      {challenge.name}
+                      {#if save.career.completed.includes(challenge.id)}<Icon name="check" label="Completed" />{/if}
+                    </p>
+                    <p class="text-sm text-muted">{challenge.blurb}</p>
+                    <p class="mt-1 text-sm">Reward {challenge.reward} · Best {save.career.medals[challenge.id] ?? 'none'}</p>
+                    {#if !challengeUnlocked(save, challenge)}
+                      <p class="text-sm text-amber">Complete the previous challenge to unlock.</p>
+                    {/if}
+                  </div>
+                  <button
+                    class="min-h-12 rounded-xl bg-moss px-4 py-2 disabled:opacity-50"
+                    data-testid={`career-${challenge.id}`}
+                    disabled={!challengeUnlocked(save, challenge)}
+                    onclick={() => void startCareer(challenge.id)}
+                  >
+                    {save.career.completed.includes(challenge.id) ? 'Replay' : 'Start'}
+                  </button>
+                </div>
+              </article>
+            {/each}
+          </section>
+        {/each}
+        <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => (screen = 'menu')}>Back</button>
+      </div>
+    </main>
+  {/if}
+
+  {#if screen === 'records'}
+    <main class="absolute inset-0 z-10 overflow-auto bg-ridge px-4 py-6" data-testid="records-screen">
+      <div class="mx-auto flex max-w-3xl flex-col gap-5">
+        <h2 class="flex items-center gap-2 text-3xl font-semibold"><Icon name="records" size={28} /> Personal records</h2>
+        <div class="flex flex-wrap gap-3">
+          <label class="flex flex-col gap-1 text-sm">
+            Biome
+            <select class="min-h-12 rounded-xl bg-panel px-3" bind:value={recordBiome}>
+              <option value="all">All</option>
+              {#each Object.values(BIOMES) as biome}
+                <option value={biome.id}>{biome.name}</option>
+              {/each}
+            </select>
+          </label>
+          <label class="flex flex-col gap-1 text-sm">
+            Mode
+            <select class="min-h-12 rounded-xl bg-panel px-3" bind:value={recordMode}>
+              <option value="all">All</option>
+              {#each Object.values(MODES) as mode}
+                <option value={mode.id}>{mode.name}</option>
+              {/each}
+            </select>
+          </label>
+        </div>
+        <ul class="grid gap-2">
+          {#each recordRows() as row}
+            <li class="rounded-xl bg-panel px-4 py-3 text-sm">
+              {row.biome} · {row.mode}{row.vehicle ? ` · ${row.vehicle}` : ''} — {row.bestDistance.toFixed(0)} m
+              {#if row.bestTime != null} · {row.bestTime.toFixed(1)} s{/if}
+              · {row.medal}
+            </li>
+          {:else}
+            <li class="text-muted">No records yet.</li>
+          {/each}
+        </ul>
+        <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => (screen = 'menu')}>Back</button>
+      </div>
     </main>
   {/if}
 
   {#if screen === 'maps'}
     <main class="absolute inset-0 z-10 overflow-auto bg-ridge px-4 py-6" data-testid="maps-screen">
       <div class="mx-auto flex max-w-3xl flex-col gap-5">
-        <h2 class="text-3xl font-semibold">Maps & modes</h2>
+        <h2 class="flex items-center gap-2 text-3xl font-semibold"><Icon name="maps" size={28} /> Maps & modes</h2>
         <section class="grid gap-3">
           {#each Object.values(BIOMES) as biome}
             <article class="rounded-2xl bg-panel p-4">
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h3 class="text-xl">{biome.name}</h3>
+                  <h3 class="flex items-center gap-2 text-xl"><Icon name={iconFor(BIOME_ICONS, biome.id, 'countryside')} /> {biome.name}</h3>
                   <p class="text-sm text-muted">{biome.blurb}</p>
-                  <p class="mt-2 text-sm">Best: {(save.records[recordKey(biome.id, save.selectedMode)]?.bestDistance ?? 0).toFixed(0)} m · Grip {Math.round(biome.grip * 100)}%</p>
+                  <p class="mt-2 text-sm">Best: {(save.records[recordKey(biome.id, save.selectedMode, save.selectedVehicle)]?.bestDistance ?? save.records[recordKey(biome.id, save.selectedMode)]?.bestDistance ?? 0).toFixed(0)} m · Grip {Math.round(biome.grip * 100)}%</p>
                   {#if !save.unlockedBiomes.includes(biome.id)}
-                    <p class="text-sm text-amber">Unlocks at {biome.unlockDistance} m best distance</p>
+                    <p class="flex items-center gap-1 text-sm text-amber"><Icon name="lock" size={16} /> Unlocks at {biome.unlockDistance} m best distance</p>
                   {/if}
                 </div>
                 <button
@@ -355,10 +552,10 @@
         </section>
         <section class="grid gap-3">
           <h3 class="text-xl">Mode</h3>
-          {#each Object.values(MODES) as mode}
+          {#each Object.values(MODES).filter((mode) => mode.id !== 'practice') as mode}
             <article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-panel p-4">
               <div>
-                <p class="text-lg">{mode.name}</p>
+                <p class="flex items-center gap-2 text-lg"><Icon name={iconFor(MODE_ICONS, mode.id, 'adventure')} /> {mode.name}</p>
                 <p class="text-sm text-muted">{mode.blurb}</p>
               </div>
               <button class="min-h-12 rounded-xl bg-moss px-4 py-2" data-testid={`mode-${mode.id}`} onclick={() => void chooseMap(save.selectedBiome, mode.id)}>
@@ -376,49 +573,57 @@
   {#if screen === 'playing' || screen === 'paused'}
     <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 p-3 pt-[max(0.75rem,env(safe-area-inset-top))]" data-testid="hud">
       <div class="rounded-xl bg-ridge/75 px-3 py-2 text-sm shadow-lg">
-        <p>Distance <strong data-testid="hud-distance">{hud.distance.toFixed(0)} m</strong></p>
+        <p class="flex items-center gap-2"><Icon name="distance" size={16} /> Distance <strong data-testid="hud-distance">{hud.distance.toFixed(0)} m</strong></p>
         <p>Best {hud.bestDistance.toFixed(0)} m</p>
-        <p>Speed {hud.speedKph.toFixed(0)} km/h</p>
-        <p>Coins {hud.coins}</p>
-        {#if hud.mode !== 'adventure'}
-          <p>Time {hud.elapsed.toFixed(1)} s</p>
+        <p class="flex items-center gap-2"><Icon name="speed" size={16} /> {hud.speedKph.toFixed(0)} km/h</p>
+        <p class="flex items-center gap-2"><Icon name="coin" size={16} /> {hud.coins}</p>
+        <p class="max-w-44 text-muted">{hud.surface} · {hud.objective}</p>
+        {#if hud.mode !== 'adventure' && hud.mode !== 'practice'}
+          <p class="flex items-center gap-2"><Icon name="timer" size={16} /> {hud.elapsed.toFixed(1)} s</p>
         {/if}
         {#if hud.stuntLabel}
           <p class="text-amber">{hud.stuntLabel}</p>
         {/if}
       </div>
       <div class="min-w-36 rounded-xl bg-ridge/75 px-3 py-2 text-sm shadow-lg">
-        <p class="mb-1">Fuel</p>
+        <p class="mb-1 flex items-center gap-2"><Icon name="fuel" size={16} /> Fuel</p>
         <div class="h-3 overflow-hidden rounded-full bg-black/40">
           <div class="h-full bg-fuel" style={`width:${Math.max(0, (hud.fuel / hud.fuelCapacity) * 100)}%`}></div>
         </div>
         <p class="mt-1" data-testid="hud-fuel">{hud.fuel.toFixed(0)} / {hud.fuelCapacity.toFixed(0)}</p>
       </div>
-      <button class="pointer-events-auto min-h-12 min-w-12 rounded-xl bg-ridge/80 px-3 py-2" data-testid="pause-button" onclick={pauseGame} aria-label="Pause">Pause</button>
+      <button class="pointer-events-auto flex min-h-12 min-w-12 items-center justify-center rounded-xl bg-ridge/80 px-3 py-2" data-testid="pause-button" onclick={pauseGame} aria-label="Pause">
+        <Icon name="pause" />
+      </button>
     </div>
+    {#if hud.hint && screen === 'playing'}
+      <p class="absolute top-[9.5rem] left-1/2 z-10 w-[min(92vw,28rem)] -translate-x-1/2 rounded-xl bg-ridge/85 px-4 py-2 text-center text-sm" data-testid="tutorial-hint">{hud.hint}</p>
+    {/if}
   {/if}
 
   {#if screen === 'playing'}
     <div class="absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <button
-        class={['min-h-20 min-w-24 rounded-2xl px-5 py-4 text-lg font-semibold', brakeHeld ? 'bg-danger' : 'bg-panel-2/90']}
+        class={['flex items-center justify-center gap-2 rounded-2xl px-5 py-4 text-lg font-semibold', brakeHeld ? 'bg-danger' : 'bg-panel-2/90']}
+        style={`min-height:${5 * save.settings.touchScale}rem; min-width:${6 * save.settings.touchScale}rem`}
         data-testid="brake-pedal"
         aria-label="Brake or reverse"
         onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setPedal('brake', true); }}
         onpointerup={() => setPedal('brake', false)}
         onpointercancel={() => setPedal('brake', false)}
         onpointerleave={() => setPedal('brake', false)}
-      >Brake</button>
+      ><Icon name="brake" /> Brake</button>
       <p class="hidden pb-3 text-sm text-sand/80 sm:block">{CONTROL_LAYOUTS[save.settings.controlLayout].label} · Esc pause</p>
       <button
-        class={['min-h-20 min-w-24 rounded-2xl px-5 py-4 text-lg font-semibold', throttleHeld ? 'bg-leaf' : 'bg-moss/90']}
+        class={['flex items-center justify-center gap-2 rounded-2xl px-5 py-4 text-lg font-semibold', throttleHeld ? 'bg-leaf' : 'bg-moss/90']}
+        style={`min-height:${5 * save.settings.touchScale}rem; min-width:${6 * save.settings.touchScale}rem`}
         data-testid="gas-pedal"
         aria-label="Accelerate"
         onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setPedal('gas', true); }}
         onpointerup={() => setPedal('gas', false)}
         onpointercancel={() => setPedal('gas', false)}
         onpointerleave={() => setPedal('gas', false)}
-      >Gas</button>
+      ><Icon name="gas" /> Gas</button>
     </div>
   {/if}
 
@@ -429,7 +634,9 @@
         <div class="flex flex-col gap-3">
           <button class="min-h-12 rounded-xl bg-amber px-4 py-3 font-semibold text-ridge" data-testid="resume-button" onclick={resumeGame}>Resume</button>
           <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" data-testid="restart-button" onclick={restartRun}>Restart</button>
-          <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => { game?.pause(); result = null; screen = 'menu'; }}>Main menu</button>
+          <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => { game?.pause(); result = null; screen = save.selectedChallenge ? 'career' : 'menu'; }}>
+            {save.selectedChallenge ? 'Career' : 'Main menu'}
+          </button>
         </div>
       </div>
     </div>
@@ -438,22 +645,31 @@
   {#if screen === 'results' && result}
     <div class="absolute inset-0 z-20 flex items-center justify-center bg-black/60 p-4" data-testid="results-screen">
       <div class="w-full max-w-md rounded-2xl bg-panel p-5 shadow-xl">
-        <h2 class="text-2xl font-semibold">{result.reason === 'finish' ? 'Course complete' : 'Run over'}</h2>
+        <h2 class="text-2xl font-semibold">{result.reason === 'finish' ? 'Course complete' : result.practice ? 'Practice over' : 'Run over'}</h2>
         <p class="mt-1 text-muted">
-          {result.reason === 'fuel' ? 'The tank ran dry.' : result.reason === 'rollover' ? 'The vehicle rolled and could not recover.' : result.reason === 'finish' ? 'You reached the finish gate.' : 'The vehicle crashed.'}
+          {result.practice ? 'Practice awards no currency.' : result.reason === 'fuel' ? 'The tank ran dry.' : result.reason === 'rollover' ? 'The vehicle rolled and could not recover.' : result.reason === 'finish' ? 'You reached the finish gate.' : 'The vehicle crashed.'}
         </p>
+        {#if result.challengeId}
+          <p class="mt-2 text-sm">{result.challengeComplete ? 'Challenge complete.' : 'Challenge not yet complete.'}</p>
+        {/if}
         <ul class="mt-4 space-y-1 text-sm">
           <li>Distance: {result.distance.toFixed(0)} m {result.newBest ? '· New best' : ''}</li>
           <li>Best: {result.bestDistance.toFixed(0)} m</li>
-          {#if result.mode !== 'adventure'}
-            <li>Time: {result.elapsed.toFixed(1)} s · Medal: {result.medal}</li>
+          {#if result.mode !== 'adventure' && result.mode !== 'practice'}
+            <li class="flex items-center gap-2"><Icon name="medal" size={16} /> Time: {result.elapsed.toFixed(1)} s · Medal: {result.medal}</li>
           {/if}
-          <li>Coins collected: {result.coinsCollected}</li>
+          <li class="flex items-center gap-2"><Icon name="coin" size={16} /> Coins collected: {result.coinsCollected}</li>
           <li>Distance bonus: {result.distanceBonus}</li>
           <li>Airtime bonus: {result.airtimeBonus}</li>
           <li>Flip bonus: {result.flipBonus}</li>
           <li>Clean landing bonus: {result.landingBonus}</li>
           <li>Stunt chain bonus: {result.stuntBonus}</li>
+          {#if result.careerBonus}
+            <li>Career reward: {result.careerBonus}</li>
+          {/if}
+          {#if result.rotationBonus}
+            <li>Daily reward: {result.rotationBonus}</li>
+          {/if}
           <li class="pt-2 text-lg">Awarded: <strong data-testid="results-award">{result.totalAward}</strong></li>
           <li>Currency: <span data-testid="results-currency">{save.currency}</span></li>
           {#if result.newAchievements.length}
@@ -463,6 +679,9 @@
         <div class="mt-5 flex flex-col gap-3">
           <button class="min-h-12 rounded-xl bg-amber px-4 py-3 font-semibold text-ridge" data-testid="results-retry" onclick={() => void startRun()}>Drive again</button>
           <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" data-testid="results-garage" onclick={() => (screen = 'garage')}>Garage</button>
+          {#if result.challengeId}
+            <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => { result = null; screen = 'career'; }}>Career</button>
+          {/if}
           <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => { result = null; screen = 'menu'; }}>Main menu</button>
         </div>
       </div>
@@ -473,14 +692,14 @@
     <main class="absolute inset-0 z-10 overflow-auto bg-ridge px-4 py-6" data-testid="garage-screen">
       <div class="mx-auto flex max-w-3xl flex-col gap-5">
         <div class="flex items-center justify-between gap-3">
-          <h2 class="text-3xl font-semibold">Garage</h2>
-          <p>Currency: <strong data-testid="garage-currency">{save.currency}</strong></p>
+          <h2 class="flex items-center gap-2 text-3xl font-semibold"><Icon name="garage" size={28} /> Garage</h2>
+          <p class="flex items-center gap-2"><Icon name="coin" /> <strong data-testid="garage-currency">{save.currency}</strong></p>
         </div>
         <canvas bind:this={garageCanvas} class="h-44 w-full rounded-2xl bg-panel" data-testid="garage-preview"></canvas>
         <section class="grid gap-3 sm:grid-cols-2">
           {#each upgrades as item}
             <article class="rounded-2xl bg-panel p-4">
-              <h3 class="text-xl">{item.label}</h3>
+              <h3 class="flex items-center gap-2 text-xl"><Icon name={iconFor(UPGRADE_ICONS, item.id, 'engine')} /> {item.label}</h3>
               <p class="text-sm text-muted">{item.blurb}</p>
               <p class="mt-2">Level {save.upgrades[item.id]} / {UPGRADE_MAX_LEVEL}</p>
               <button
@@ -495,22 +714,38 @@
           {/each}
         </section>
         <section class="grid gap-3">
+          <h3 class="text-xl">Tuning preset</h3>
+          <div class="grid gap-3 sm:grid-cols-3">
+            {#each Object.values(TUNING_PRESETS) as preset}
+              <button
+                class={['min-h-12 rounded-xl px-3 py-2 text-left', save.tuningPreset === preset.id ? 'bg-amber text-ridge' : 'bg-panel']}
+                data-testid={`tuning-${preset.id}`}
+                onclick={() => void chooseTuning(preset.id)}
+              >
+                <span class="block font-semibold">{preset.name}</span>
+                <span class="block text-sm opacity-80">{preset.blurb}</span>
+              </button>
+            {/each}
+          </div>
+        </section>
+        <section class="grid gap-3">
           <h3 class="text-xl">Vehicles</h3>
           {#each Object.values(VEHICLES) as vehicle}
             <article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-panel p-4">
               <div>
-                <p class="text-lg">{vehicle.name}</p>
+                <p class="flex items-center gap-2 text-lg"><Icon name={iconFor(VEHICLE_ICONS, vehicle.id, 'jeep')} /> {vehicle.name}</p>
                 <p class="text-sm text-muted">{vehicle.blurb}</p>
                 <p class="text-sm text-muted">Speed {vehicle.maxSpeed.toFixed(1)} · Torque {vehicle.engineForce.toFixed(0)} · Grip {vehicle.frictionSlip.toFixed(1)}</p>
                 <p class="text-sm text-muted">{save.unlockedVehicles.includes(vehicle.id) ? 'Unlocked' : `Unlock · ${vehicle.unlockCost}`}</p>
+                <p class="text-sm text-muted">Mastery runs: {save.mastery[vehicle.id]?.runs ?? 0}</p>
               </div>
               {#if save.unlockedVehicles.includes(vehicle.id)}
                 <button class="min-h-12 rounded-xl bg-moss px-4 py-2" disabled={save.selectedVehicle === vehicle.id} onclick={() => void chooseVehicle(vehicle.id)}>
                   {save.selectedVehicle === vehicle.id ? 'Selected' : 'Select'}
                 </button>
               {:else}
-                <button class="min-h-12 rounded-xl bg-amber px-4 py-2 font-semibold text-ridge disabled:opacity-50" disabled={!canUnlockVehicle(save, vehicle.id)} onclick={() => void unlock(vehicle.id)}>
-                  Unlock
+                <button class="flex min-h-12 items-center gap-2 rounded-xl bg-amber px-4 py-2 font-semibold text-ridge disabled:opacity-50" disabled={!canUnlockVehicle(save, vehicle.id)} onclick={() => void unlock(vehicle.id)}>
+                  <Icon name="lock" size={16} /> Unlock
                 </button>
               {/if}
             </article>
@@ -518,7 +753,7 @@
         </section>
         <section class="grid gap-3 sm:grid-cols-2">
           <div class="rounded-2xl bg-panel p-4">
-            <h3 class="text-xl">Paint</h3>
+            <h3 class="flex items-center gap-2 text-xl"><Icon name="paint" /> Paint</h3>
             <div class="mt-3 flex flex-wrap gap-2">
               {#each Object.values(PAINTS) as paint}
                 <button
@@ -532,7 +767,7 @@
             </div>
           </div>
           <div class="rounded-2xl bg-panel p-4">
-            <h3 class="text-xl">Wheels</h3>
+            <h3 class="flex items-center gap-2 text-xl"><Icon name="wheels" /> Wheels</h3>
             <div class="mt-3 flex flex-wrap gap-2">
               {#each Object.values(WHEEL_STYLES) as wheels}
                 <button
@@ -547,7 +782,7 @@
           </div>
         </section>
         <section class="rounded-2xl bg-panel p-4">
-          <h3 class="text-xl">Achievements</h3>
+          <h3 class="flex items-center gap-2 text-xl"><Icon name="trophy" /> Achievements</h3>
           <ul class="mt-2 space-y-1 text-sm">
             {#each ACHIEVEMENTS as item}
               <li class={save.achievements.includes(item.id) ? 'text-leaf' : 'text-muted'}>{item.name}: {item.blurb}</li>
@@ -562,9 +797,9 @@
   {#if screen === 'settings'}
     <main class="absolute inset-0 z-10 overflow-auto bg-ridge px-4 py-6" data-testid="settings-screen">
       <div class="mx-auto flex max-w-lg flex-col gap-5">
-        <h2 class="text-3xl font-semibold">Settings</h2>
+        <h2 class="flex items-center gap-2 text-3xl font-semibold"><Icon name="settings" size={28} /> Settings</h2>
         <label class="flex flex-col gap-2">
-          Master volume
+          <span class="flex items-center gap-2"><Icon name="audio" /> Master volume</span>
           <input type="range" min="0" max="1" step="0.05" value={save.settings.masterVolume} oninput={(e) => void updateSettings({ masterVolume: Number(e.currentTarget.value) })} />
         </label>
         <label class="flex flex-col gap-2">
@@ -587,6 +822,10 @@
           <input type="checkbox" checked={save.settings.reducedMotion} onchange={(e) => void updateSettings({ reducedMotion: e.currentTarget.checked })} />
           Reduced motion
         </label>
+        <label class="flex min-h-12 items-center gap-3">
+          <input type="checkbox" checked={save.settings.adaptiveQuality} onchange={(e) => void updateSettings({ adaptiveQuality: e.currentTarget.checked })} />
+          Adaptive graphics
+        </label>
         <label class="flex flex-col gap-2">
           Control layout
           <select class="min-h-12 rounded-xl bg-panel px-3" value={save.settings.controlLayout} onchange={(e) => void updateSettings({ controlLayout: e.currentTarget.value as ControlLayout })}>
@@ -595,18 +834,23 @@
           </select>
         </label>
         <label class="flex flex-col gap-2">
-          Graphics quality
+          Touch control size
+          <input type="range" min="0.85" max="1.3" step="0.05" value={save.settings.touchScale} oninput={(e) => void updateSettings({ touchScale: Number(e.currentTarget.value) })} />
+        </label>
+        <label class="flex flex-col gap-2">
+          <span class="flex items-center gap-2"><Icon name="graphics" /> Graphics quality</span>
           <select class="min-h-12 rounded-xl bg-panel px-3" value={save.settings.quality} onchange={(e) => void updateSettings({ quality: e.currentTarget.value as QualityPreset })}>
             <option value="low">Low</option>
             <option value="medium">Medium</option>
             <option value="high">High</option>
           </select>
         </label>
+        <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => void updateSettings({ tutorialSeen: false })}>Replay tutorial hints</button>
         {#if !confirmReset}
           <button class="min-h-12 rounded-xl bg-danger px-4 py-3" data-testid="reset-progress" onclick={() => (confirmReset = true)}>Reset progress</button>
         {:else}
           <div class="rounded-xl bg-panel p-4">
-            <p>Reset currency, upgrades, unlocks, cosmetics, and records?</p>
+            <p>Reset currency, upgrades, unlocks, cosmetics, career, and records?</p>
             <div class="mt-3 flex gap-3">
               <button class="min-h-12 flex-1 rounded-xl bg-danger px-4" data-testid="confirm-reset" onclick={() => void resetProgress()}>Confirm reset</button>
               <button class="min-h-12 flex-1 rounded-xl bg-panel-2 px-4" onclick={() => (confirmReset = false)}>Cancel</button>
@@ -635,11 +879,12 @@
   {/if}
 
   {#if showPerf && perf && (screen === 'playing' || screen === 'paused')}
-    <pre class="pointer-events-none absolute bottom-28 left-3 z-20 rounded-lg bg-black/60 p-2 text-xs text-leaf" data-testid="perf-overlay">{`FPS ${perf.fps.toFixed(0)}
+    <pre class="pointer-events-none absolute left-3 top-[11.5rem] z-20 rounded-lg bg-black/60 p-2 text-xs text-leaf sm:bottom-28 sm:top-auto" data-testid="perf-overlay">{`FPS ${perf.fps.toFixed(0)}
 Frame ${perf.frameMs.toFixed(1)} ms
 Draws ${perf.drawCalls}
 Tris ${perf.triangles}
 Chunks ${perf.chunks}
-Bodies ${perf.bodies}`}</pre>
+Bodies ${perf.bodies}
+Quality ${perf.quality}`}</pre>
   {/if}
 </div>

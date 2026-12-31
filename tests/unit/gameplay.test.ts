@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { upgradeCost } from '../../src/shared/config';
 import { defaultSave } from '../../src/storage/schema';
-import { buyUpgrade, scoreRun, settleRun } from '../../src/game/gameplay/economy';
+import { buyUpgrade, sanitizeFreePlay, scoreRun, selectChallenge, settleRun } from '../../src/game/gameplay/economy';
 import { addFuel, consumeFuel, createFuel, updateFuelDepletion } from '../../src/game/gameplay/fuel';
 import { collectNearby, pickupsForChunk } from '../../src/game/gameplay/pickups';
 import { createRun, updateRunProgress } from '../../src/game/gameplay/run';
@@ -35,6 +35,27 @@ describe('scoring and economy', () => {
     expect(upgraded.upgrades.engine).toBe(1);
     expect(upgraded.currency).toBe(0);
     expect(buyUpgrade(upgraded, 'engine').upgrades.engine).toBe(1);
+  });
+
+  it('does not unlock a career biome until the challenge is settled', () => {
+    const save = {
+      ...defaultSave(),
+      bestDistance: 80,
+      career: {
+        completed: ['intro-ridge', 'intro-distance', 'intro-clock'],
+        medals: {},
+        best: {},
+        claimed: ['intro-ridge', 'intro-distance', 'intro-clock'],
+      },
+    };
+    const started = selectChallenge(save, 'intro-dunes');
+    expect(started.selectedBiome).toBe('desert');
+    expect(started.unlockedBiomes).toEqual(['countryside']);
+    const restored = sanitizeFreePlay(started);
+    expect(restored.selectedBiome).toBe('countryside');
+    expect(restored.selectedMode).toBe('adventure');
+    expect(restored.selectedChallenge).toBeNull();
+    expect(restored.unlockedBiomes).toEqual(['countryside']);
   });
 });
 

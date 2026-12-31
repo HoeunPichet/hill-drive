@@ -40,4 +40,15 @@ describe('lifecycle', () => {
     resumeLifecycle(life);
     expect(life.phase).toBe('paused');
   });
+
+  it('allows resume after the tab is visible again', () => {
+    const life = createLifecycle();
+    startLifecycle(life);
+    setHidden(life, true);
+    expect(life.phase).toBe('paused');
+    setHidden(life, false);
+    expect(life.phase).toBe('paused');
+    resumeLifecycle(life);
+    expect(isSimulating(life)).toBe(true);
+  });
 });

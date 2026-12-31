@@ -1,0 +1,20 @@
+import { writeFileSync } from 'node:fs';
+import { chromium } from '@playwright/test';
+
+const browser = await chromium.launch({ headless: false, args: ['--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await page.goto('http://127.0.0.1:4173/?perf=1&v=7low', { waitUntil: 'domcontentloaded' });
+await page.getByTestId('main-menu').waitFor();
+await page.getByTestId('open-settings').click();
+await page.getByLabel('Adaptive graphics').uncheck();
+await page.getByLabel('Graphics quality').selectOption('low');
+await page.getByRole('button', { name: 'Back' }).click();
+await page.getByTestId('start-run').click();
+await page.getByTestId('hud').waitFor({ timeout: 20000 });
+await page.keyboard.down('KeyD');
+await page.waitForTimeout(4000);
+const overlay = await page.getByTestId('perf-overlay').innerText();
+const hud = await page.getByTestId('hud').innerText();
+await page.screenshot({ path: 'docs/testing/v7-after/v7-after-low-1280.png' });
+writeFileSync('docs/testing/v7-low-quality.json', `${JSON.stringify({ overlay, hud }, null, 2)}\n`);
+await browser.close();

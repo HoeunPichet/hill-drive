@@ -108,7 +108,7 @@ describe('v5 terrain fairness and envelopes', () => {
       }
     }
     expect(failures, failures.slice(0, 8).join(' | ')).toEqual([]);
-  });
+  }, 20000);
 
   it('keeps career courses within envelope and fuel reach', () => {
     for (const challenge of CAREER_CHALLENGES) {

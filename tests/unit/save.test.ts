@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSave, migrateSave, validateSave } from '../../src/storage/schema';
-import { createMemoryStore } from '../../src/storage/save';
+import { createMemoryStore, createSaveStore } from '../../src/storage/save';
 
 const v1Fixture = {
   version: 1,
@@ -66,5 +66,25 @@ describe('save validation and migration', () => {
     const loaded = await store.load();
     expect(loaded.currency).toBe(77);
     expect(loaded.bestDistance).toBe(210);
+  });
+
+  it('falls back to memory when IndexedDB access throws', async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      get() {
+        throw new Error('IndexedDB blocked');
+      },
+    });
+    try {
+      const store = await createSaveStore();
+      expect(store.available).toBe(false);
+      expect(store.warning).toMatch(/memory only/);
+      const loaded = await store.load();
+      expect(loaded.version).toBe(5);
+    } finally {
+      if (original) Object.defineProperty(globalThis, 'indexedDB', original);
+      else delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    }
   });
 });

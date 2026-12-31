@@ -12,6 +12,27 @@ test('starts from the menu and accepts driving input', async ({ page }) => {
   expect(distance).toMatch(/m/);
 });
 
+test('leaving a run disposes the gameplay engine', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'false');
+  await page.getByTestId('start-run').click();
+  await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'true');
+  await page.getByTestId('pause-button').click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByLabel('Mute')).toBeVisible();
+  await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'true');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByTestId('pause-menu')).toBeVisible();
+  await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'true');
+  await page.getByTestId('resume-button').click();
+  await expect(page.getByTestId('hud')).toBeVisible();
+  await page.getByTestId('pause-button').click();
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+  await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'false');
+});
+
 test('pause, resume and restart keep the session alive', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('start-run').click();
@@ -100,11 +121,120 @@ test('map select and settings extras are reachable', async ({ page }) => {
   await page.getByTestId('open-maps').click();
   await expect(page.getByTestId('maps-screen')).toBeVisible();
   await expect(page.getByTestId('map-countryside')).toBeVisible();
+  await page.getByTestId('mode-adventure').click();
+  await expect(page.getByTestId('mode-adventure')).toHaveText('Selected');
   await page.getByTestId('mode-challenge').click();
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByTestId('open-settings').click();
   await expect(page.getByLabel('Camera shake')).toBeVisible();
   await expect(page.getByLabel('Reduced motion')).toBeVisible();
+});
+
+test('results garage returns to the same settled run', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('open-career').click();
+  await page.getByTestId('career-intro-ridge').click();
+  await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.down('KeyD');
+  await expect(page.getByTestId('results-screen')).toBeVisible({ timeout: 40_000 });
+  await page.keyboard.up('KeyD');
+  const award = await page.getByTestId('results-award').innerText();
+  await page.getByTestId('results-garage').click();
+  await expect(page.getByTestId('garage-screen')).toBeVisible();
+  await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'true');
+  await page.getByTestId('garage-back').click();
+  await expect(page.getByTestId('results-screen')).toBeVisible();
+  await expect(page.getByTestId('results-award')).toHaveText(award);
+  await page.getByTestId('results-retry').click();
+  await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('hud-distance')).toHaveText('0 m');
+});
+
+test('starting Dune Gate does not unlock Desert for free play', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => indexedDB.deleteDatabase('summit-rush'));
+  await page.reload();
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('summit-rush', 1);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains('saves')) database.createObjectStore('saves');
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('saves', 'readwrite');
+      tx.objectStore('saves').put(
+        {
+          version: 5,
+          currency: 200,
+          upgrades: { engine: 0, grip: 0, suspension: 0, fuel: 0, brakes: 0 },
+          unlockedVehicles: ['ridge-runner'],
+          selectedVehicle: 'ridge-runner',
+          bestDistance: 80,
+          settings: {
+            masterVolume: 0.7,
+            mute: true,
+            quality: 'low',
+            musicVolume: 0.45,
+            effectsVolume: 0.8,
+            cameraShake: true,
+            reducedMotion: false,
+            controlLayout: 'standard',
+            adaptiveQuality: false,
+            touchScale: 1,
+            tutorialSeen: true,
+            tutorialSkipped: true,
+          },
+          lastSettledRunId: null,
+          selectedBiome: 'countryside',
+          selectedMode: 'adventure',
+          unlockedBiomes: ['countryside'],
+          cosmetics: { paint: 'stock', wheels: 'stock', unlockedPaints: ['stock'], unlockedWheels: ['stock'] },
+          records: {},
+          achievements: [],
+          tuningPreset: 'balanced',
+          selectedChallenge: null,
+          career: {
+            completed: ['intro-ridge', 'intro-distance', 'intro-clock'],
+            medals: {},
+            best: {},
+            claimed: ['intro-ridge', 'intro-distance', 'intro-clock'],
+          },
+          mastery: { 'ridge-runner': { runs: 3, finishes: 2, bestDistance: 80 } },
+          ghosts: {},
+          selectedRotationDate: null,
+          rotationClaimed: [],
+          selectedWeeklyKey: null,
+          weeklyClaimed: [],
+          stats: { bestFlips: 0, bestCleanLandings: 0, bestStuntChains: 0, totalRuns: 3 },
+          customChallenges: [],
+          selectedCustomId: null,
+        },
+        'slot-1',
+      );
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  });
+  await page.reload();
+  await page.getByTestId('open-career').click();
+  await page.getByTestId('career-intro-dunes').click();
+  await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('hud')).toContainText('Dune Gate');
+  await page.getByTestId('pause-button').click();
+  await page.getByRole('button', { name: 'Career' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+  await expect(page.getByTestId('main-menu')).toContainText('Countryside');
+  await page.getByTestId('open-maps').click();
+  await expect(page.getByTestId('map-desert')).toHaveText('Locked');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByTestId('start-run').click();
+  await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('hud')).toContainText('Drive farther');
 });
 
 test('career, practice, records, and coin HUD icon are reachable', async ({ page }) => {

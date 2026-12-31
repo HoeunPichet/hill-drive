@@ -42,7 +42,12 @@ export type IconName =
   | 'adventure'
   | 'challenge'
   | 'trial'
-  | 'practice';
+  | 'practice'
+  | 'ferry'
+  | 'weekly'
+  | 'combo'
+  | 'ghost'
+  | 'tutorial';
 
 export const ICON_PATHS: Record<IconName, string> = {
   coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2.2a6.8 6.8 0 1 1 0 13.6 6.8 6.8 0 0 1 0-13.6zM11 8h2v2.2h1.6v1.6H13V16h-2v-4.2H9.4V10.2H11V8z',
@@ -89,6 +94,11 @@ export const ICON_PATHS: Record<IconName, string> = {
   challenge: 'M6 20V9l6-5 6 5v11H6zm6-8 2 2-2 2-2-2 2-2z',
   trial: 'M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6V4zm1 3v5l3 2-1 1.6-4-2.4V7h2z',
   practice: 'M5 5h14v14H5V5zm3 3v8h8V8H8z',
+  ferry: 'M3 14h18v2.2H3V14zm1.4-1.2 1.6-4.2h12l1.6 4.2H4.4zM6 8.2h2.2V6.4H6v1.8zm9.8 0H18V6.4h-2.2v1.8zM5.2 16.2h1.6V20H5.2v-3.8zm12 0h1.6V20h-1.6v-3.8z',
+  weekly: 'M7 2h2v2h6V2h2v2h3v17H4V4h3V2zm-1 7v10h12V9H6zm2.2 2.2h2.6v2.6H8.2v-2.6zm4.5 0h2.6v2.6h-2.6v-2.6z',
+  combo: 'M7.2 8.2a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zm9.6 0a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zM9.4 10.4h5.2v2.2H9.4v-2.2z',
+  ghost: 'M12 3.4c3.6 0 6.4 2.7 6.4 6.2V20l-2.2-1.6L14 20l-2-1.6L10 20l-2.2-1.6L5.6 20V9.6C5.6 6.1 8.4 3.4 12 3.4zm-2.2 6.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm4.4 0a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z',
+  tutorial: 'M5 4.5h9.2L19 9.2V19.5H5V4.5zm8.4 1.4v3.6H17L13.4 5.9zM8 12h8v1.6H8V12zm0 3.2h6V17H8v-1.8z',
 };
 
 export function iconFor(map: Record<string, IconName>, id: string, fallback: IconName): IconName {

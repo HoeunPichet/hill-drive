@@ -12,6 +12,7 @@
     WHEEL_STYLES,
     upgradeCost,
     ROTATION_REWARD,
+    WEEKLY_REWARD,
     wantsPerfOverlay,
     wantsDebugOverlay,
   } from '../shared/config';
@@ -43,6 +44,7 @@
     selectChallenge,
     selectMode,
     selectRotation,
+    selectWeekly,
     selectTuning,
     selectVehicle,
     settleRun,
@@ -50,9 +52,9 @@
   } from '../game/gameplay/economy';
   import { ACHIEVEMENTS } from '../game/progression/achievements';
   import { CAREER_CHALLENGES, challengeUnlocked, nextChallenge } from '../game/progression/career';
-  import { localDateKey, rotationHistory } from '../game/progression/rotation';
+  import { localDateKey, localWeekKey, rotationHistory, weeklyChallenge } from '../game/progression/rotation';
   import { MODES } from '../game/modes/modes';
-  import { BIOMES, recordKey } from '../game/terrain/biomes';
+  import { BIOMES, GENERATOR_VERSION, recordKey } from '../game/terrain/biomes';
   import { createSaveStore, type SaveStore } from '../storage/save';
   import { defaultSave } from '../storage/schema';
   import Icon from './Icon.svelte';
@@ -76,6 +78,8 @@
     bestDistance: 0,
     elapsed: 0,
     stuntLabel: '',
+    stuntChains: 0,
+    ghostVisible: false,
     mode: 'adventure',
     biome: 'countryside',
     surface: 'grass',
@@ -182,12 +186,12 @@
 
   async function startFreeRun() {
     const mode = save.selectedMode === 'practice' ? 'adventure' : save.selectedMode;
-    await persist({ ...save, selectedMode: mode, selectedChallenge: null, selectedRotationDate: null });
+    await persist({ ...save, selectedMode: mode, selectedChallenge: null, selectedRotationDate: null, selectedWeeklyKey: null });
     await startRun();
   }
 
   async function startPractice() {
-    await persist({ ...save, selectedMode: 'practice', selectedChallenge: null, selectedRotationDate: null });
+    await persist({ ...save, selectedMode: 'practice', selectedChallenge: null, selectedRotationDate: null, selectedWeeklyKey: null });
     await startRun();
   }
 
@@ -208,12 +212,36 @@
     await startRun();
   }
 
+  async function startWeekly(weekKey: string) {
+    await persist(selectWeekly(save, weekKey));
+    await startRun();
+  }
+
+  async function skipTutorial() {
+    game?.skipTutorial();
+    await persist(game?.currentSave() ?? { ...save, settings: { ...save.settings, tutorialSeen: true, tutorialSkipped: true } });
+  }
+
   function pauseGame() {
     game?.pause();
     throttleHeld = false;
     brakeHeld = false;
     game?.setTouch(false, false);
+    if (game) void persist(game.currentSave());
     screen = 'paused';
+  }
+
+  function medalTargets(challenge: (typeof CAREER_CHALLENGES)[number]): string {
+    if (challenge.objective === 'time' || challenge.objective === 'finish') {
+      return `Gold ${challenge.gold}s · Silver ${challenge.silver}s · Bronze ${challenge.bronze}s`;
+    }
+    if (challenge.objective === 'landings') {
+      return `Gold ${challenge.gold} · Silver ${challenge.silver} · Bronze ${challenge.bronze} landings`;
+    }
+    if (challenge.objective === 'fuel') {
+      return `Gold ${challenge.gold} · Silver ${challenge.silver} · Bronze ${challenge.bronze} fuel`;
+    }
+    return `Gold ${challenge.gold} m · Silver ${challenge.silver} m · Bronze ${challenge.bronze} m`;
   }
 
   function resumeGame() {
@@ -233,7 +261,7 @@
     const next =
       live.lastSettledRunId === runResult.runId
         ? live
-        : settleRun(live, runResult.runId, runResult.practice ? 0 : runResult.totalAward - runResult.careerBonus - runResult.rotationBonus, runResult.distance, {
+        : settleRun(live, runResult.runId, runResult.practice ? 0 : runResult.totalAward - runResult.careerBonus - runResult.rotationBonus - runResult.weeklyBonus, runResult.distance, {
             biome: runResult.biome,
             mode: runResult.mode,
             elapsed: runResult.elapsed,
@@ -246,9 +274,10 @@
             challengeId: runResult.challengeId,
             practice: runResult.practice,
             rotationDate: live.selectedRotationDate,
+            weeklyKey: live.selectedWeeklyKey,
+            stuntChains: runResult.stuntChains,
           });
-    const withTutorial = next.settings.tutorialSeen ? next : { ...next, settings: { ...next.settings, tutorialSeen: true } };
-    await persist(withTutorial);
+    await persist(next);
     screen = 'results';
   }
 
@@ -338,7 +367,8 @@
         const [biome, mode, gen, vehicle] = key.split(':');
         return { key, biome, mode, gen, vehicle, ...value };
       })
-      .filter((row) => (recordBiome === 'all' || row.biome === recordBiome) && (recordMode === 'all' || row.mode === recordMode));
+      .filter((row) => (recordBiome === 'all' || row.biome === recordBiome) && (recordMode === 'all' || row.mode === recordMode))
+      .sort((a, b) => Number(b.gen === `g${GENERATOR_VERSION}`) - Number(a.gen === `g${GENERATOR_VERSION}`));
   }
 
   $effect(() => {
@@ -395,6 +425,7 @@
         <p class="text-sm text-leaf">Next career: {nextChallenge(save)?.name}</p>
       {/if}
       <p class="text-sm text-muted">Daily: {rotationHistory()[0]?.challenge.name}</p>
+      <p class="flex items-center gap-2 text-sm text-muted"><Icon name="weekly" size={16} /> Weekly: {weeklyChallenge(localWeekKey()).name}</p>
       <div class="grid w-full max-w-lg grid-cols-1 gap-3 sm:grid-cols-2">
         <button class="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-amber px-5 py-3 text-lg font-semibold text-ridge sm:col-span-2" data-testid="start-run" onclick={() => void startFreeRun()}>
           <Icon name="play" /> Start run
@@ -428,6 +459,29 @@
       <div class="mx-auto flex max-w-3xl flex-col gap-5">
         <h2 class="flex items-center gap-2 text-3xl font-semibold"><Icon name="career" size={28} /> Career</h2>
         <p class="text-sm text-muted">Twelve seeded challenges. Free play stays available from Maps & modes.</p>
+        {#if nextChallenge(save)}
+          <section class="rounded-2xl bg-panel p-4" data-testid="career-next">
+            <h3 class="text-xl">Next recommended</h3>
+            <p class="mt-1">{nextChallenge(save)?.name} · {nextChallenge(save)?.blurb}</p>
+            <p class="mt-1 text-sm text-muted">Reward {nextChallenge(save)?.reward} · Best {save.career.medals[nextChallenge(save)?.id ?? ''] ?? 'none'}</p>
+            <button class="mt-3 min-h-12 rounded-xl bg-amber px-4 py-2 font-semibold text-ridge" data-testid="career-next-start" onclick={() => void startCareer(nextChallenge(save)!.id)}>
+              Start {nextChallenge(save)?.name}
+            </button>
+          </section>
+        {/if}
+        <section class="rounded-2xl bg-panel p-4" data-testid="weekly-panel">
+          <h3 class="flex items-center gap-2 text-xl"><Icon name="weekly" /> Weekly challenge</h3>
+          <p class="mt-1 text-sm text-muted">Local ISO week {localWeekKey()} picks one seeded course. Completing it awards {WEEKLY_REWARD} coins once for that week. Replay does not pay again.</p>
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-panel-2 px-3 py-2">
+            <p class="text-sm">
+              {weeklyChallenge(localWeekKey()).name}
+              {#if save.weeklyClaimed.includes(localWeekKey())} · claimed{/if}
+            </p>
+            <button class="min-h-12 rounded-xl bg-moss px-4 py-2" data-testid="weekly-current" onclick={() => void startWeekly(localWeekKey())}>
+              {save.weeklyClaimed.includes(localWeekKey()) ? 'Replay' : 'Drive'}
+            </button>
+          </div>
+        </section>
         <section class="rounded-2xl bg-panel p-4" data-testid="rotation-panel">
           <h3 class="flex items-center gap-2 text-xl"><Icon name="flag" /> Daily rotation</h3>
           <p class="mt-1 text-sm text-muted">Local date picks one seeded course. Completing it awards {ROTATION_REWARD} coins once for that date. Clock changes cannot reclaim a date.</p>
@@ -462,7 +516,8 @@
                       {#if save.career.completed.includes(challenge.id)}<Icon name="check" label="Completed" />{/if}
                     </p>
                     <p class="text-sm text-muted">{challenge.blurb}</p>
-                    <p class="mt-1 text-sm">Reward {challenge.reward} · Best {save.career.medals[challenge.id] ?? 'none'}</p>
+                    <p class="mt-1 text-sm">Reward {challenge.reward} · Best {save.career.medals[challenge.id] ?? 'none'} · {save.career.best[challenge.id]?.distance?.toFixed(0) ?? 0} m</p>
+                    <p class="text-sm text-muted">{medalTargets(challenge)}</p>
                     {#if !challengeUnlocked(save, challenge)}
                       <p class="text-sm text-amber">Complete the previous challenge to unlock.</p>
                     {/if}
@@ -509,10 +564,22 @@
             </select>
           </label>
         </div>
+        <section class="rounded-2xl bg-panel p-4" data-testid="stats-panel">
+          <h3 class="text-xl">Local statistics</h3>
+          <p class="mt-2 text-sm">Runs settled: {save.stats.totalRuns}</p>
+          <p class="text-sm">Best flips: {save.stats.bestFlips}</p>
+          <p class="text-sm">Best clean landings: {save.stats.bestCleanLandings}</p>
+          <p class="text-sm">Best stunt chains: {save.stats.bestStuntChains}</p>
+          <div class="mt-3 grid gap-2">
+            {#each Object.values(VEHICLES) as vehicle}
+              <p class="text-sm">{vehicle.name}: {save.mastery[vehicle.id]?.runs ?? 0} runs · best {(save.mastery[vehicle.id]?.bestDistance ?? 0).toFixed(0)} m</p>
+            {/each}
+          </div>
+        </section>
         <ul class="grid gap-2">
           {#each recordRows() as row}
             <li class="rounded-xl bg-panel px-4 py-3 text-sm">
-              {row.biome} · {row.mode}{row.vehicle ? ` · ${row.vehicle}` : ''} — {row.bestDistance.toFixed(0)} m
+              {row.biome} · {row.mode}{row.vehicle ? ` · ${row.vehicle}` : ''}{row.gen && row.gen !== `g${GENERATOR_VERSION}` ? ` · ${row.gen}` : ''} — {row.bestDistance.toFixed(0)} m
               {#if row.bestTime != null} · {row.bestTime.toFixed(1)} s{/if}
               · {row.medal}
             </li>
@@ -585,7 +652,13 @@
           <p class="flex items-center gap-2"><Icon name="timer" size={16} /> {hud.elapsed.toFixed(1)} s</p>
         {/if}
         {#if hud.stuntLabel}
-          <p class="text-amber">{hud.stuntLabel}</p>
+          <p class="flex items-center gap-2 text-amber" data-testid="hud-stunt"><Icon name="combo" size={16} /> {hud.stuntLabel}</p>
+        {/if}
+        {#if hud.stuntChains > 0}
+          <p class="flex items-center gap-2 text-amber"><Icon name="combo" size={16} /> Combo {hud.stuntChains}</p>
+        {/if}
+        {#if hud.ghostVisible}
+          <p class="flex items-center gap-2 text-sand"><Icon name="ghost" size={16} /> Ghost</p>
         {/if}
       </div>
       <div class="min-w-36 rounded-xl bg-ridge/75 px-3 py-2 text-sm shadow-lg">
@@ -599,8 +672,16 @@
         <Icon name="pause" />
       </button>
     </div>
+    {#if hud.stuntLabel && screen === 'playing'}
+      <p class="pointer-events-none absolute top-24 left-1/2 z-10 -translate-x-1/2 rounded-xl bg-ridge/80 px-4 py-2 text-lg font-semibold text-amber" data-testid="score-popup">{hud.stuntLabel}</p>
+    {/if}
     {#if hud.hint && screen === 'playing'}
-      <p class="absolute top-[9.5rem] left-1/2 z-10 w-[min(92vw,28rem)] -translate-x-1/2 rounded-xl bg-ridge/85 px-4 py-2 text-center text-sm" data-testid="tutorial-hint">{hud.hint}</p>
+      <div class="absolute top-[9.5rem] left-1/2 z-10 flex w-[min(92vw,28rem)] -translate-x-1/2 flex-col items-center gap-2">
+        <p class="flex items-center justify-center gap-2 rounded-xl bg-ridge/85 px-4 py-2 text-center text-sm" data-testid="tutorial-hint"><Icon name={hud.hint.includes('ferry') ? 'ferry' : 'tutorial'} size={16} /> {hud.hint}</p>
+        {#if !save.settings.tutorialSeen}
+          <button class="pointer-events-auto min-h-12 rounded-xl bg-panel-2 px-4 py-2 text-sm" data-testid="tutorial-skip" onclick={() => void skipTutorial()}>Skip lesson</button>
+        {/if}
+      </div>
     {/if}
   {/if}
 
@@ -637,7 +718,7 @@
         <div class="flex flex-col gap-3">
           <button class="min-h-12 rounded-xl bg-amber px-4 py-3 font-semibold text-ridge" data-testid="resume-button" onclick={resumeGame}>Resume</button>
           <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" data-testid="restart-button" onclick={restartRun}>Restart</button>
-          <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => { game?.pause(); result = null; screen = save.selectedChallenge ? 'career' : 'menu'; }}>
+          <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => { game?.pause(); if (game) void persist(game.currentSave()); result = null; screen = save.selectedChallenge ? 'career' : 'menu'; }}>
             {save.selectedChallenge ? 'Career' : 'Main menu'}
           </button>
         </div>
@@ -654,6 +735,7 @@
         </p>
         {#if result.challengeId}
           <p class="mt-2 text-sm">{result.challengeComplete ? 'Challenge complete.' : 'Challenge not yet complete.'}</p>
+          <p class="text-sm text-muted">{result.objectiveProgress}</p>
         {/if}
         <ul class="mt-4 space-y-1 text-sm">
           <li>Distance: {result.distance.toFixed(0)} m {result.newBest ? '· New best' : ''}</li>
@@ -673,6 +755,10 @@
           {#if result.rotationBonus}
             <li>Daily reward: {result.rotationBonus}</li>
           {/if}
+          {#if result.weeklyBonus}
+            <li>Weekly reward: {result.weeklyBonus}</li>
+          {/if}
+          <li>Clean landings: {result.cleanLandings} · Flips: {result.flips} · Combos: {result.stuntChains} · Fuel left: {result.fuelLeft.toFixed(0)}</li>
           <li class="pt-2 text-lg">Awarded: <strong data-testid="results-award">{result.totalAward}</strong></li>
           <li>Currency: <span data-testid="results-currency">{save.currency}</span></li>
           {#if result.newAchievements.length}
@@ -739,6 +825,7 @@
                 <p class="flex items-center gap-2 text-lg"><Icon name={iconFor(VEHICLE_ICONS, vehicle.id, 'jeep')} /> {vehicle.name}</p>
                 <p class="text-sm text-muted">{vehicle.blurb}</p>
                 <p class="text-sm text-muted">Speed {vehicle.maxSpeed.toFixed(1)} · Torque {vehicle.engineForce.toFixed(0)} · Grip {vehicle.frictionSlip.toFixed(1)}</p>
+                <p class="text-sm text-muted">Clearance {(vehicle.wheelRadius + vehicle.suspensionRest).toFixed(2)} · Travel {vehicle.maxSuspensionTravel.toFixed(2)}</p>
                 <p class="text-sm text-muted">{save.unlockedVehicles.includes(vehicle.id) ? 'Unlocked' : `Unlock · ${vehicle.unlockCost}`}</p>
                 <p class="text-sm text-muted">Mastery runs: {save.mastery[vehicle.id]?.runs ?? 0}</p>
               </div>
@@ -848,7 +935,7 @@
             <option value="high">High</option>
           </select>
         </label>
-        <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => void updateSettings({ tutorialSeen: false })}>Replay tutorial hints</button>
+        <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => void updateSettings({ tutorialSeen: false, tutorialSkipped: false })}>Replay tutorial hints</button>
         {#if !confirmReset}
           <button class="min-h-12 rounded-xl bg-danger px-4 py-3" data-testid="reset-progress" onclick={() => (confirmReset = true)}>Reset progress</button>
         {:else}

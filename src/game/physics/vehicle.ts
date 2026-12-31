@@ -80,6 +80,7 @@ export function spawnVehicle(
     { x: 0, y: 0, z: 0, w: 1 },
     true,
   );
+  lockPlanarAxes(body);
 
   const controller = world.createVehicleController(body);
   controller.indexUpAxis = 1;
@@ -214,7 +215,30 @@ export function readPose(vehicle: VehicleHandles): VehiclePose {
 }
 
 export function pitchFromPose(pose: VehiclePose): number {
-  return Math.atan2(2 * (pose.qw * pose.qz + pose.qx * pose.qy), 1 - 2 * (pose.qy * pose.qy + pose.qz * pose.qz));
+  const fx = 1 - 2 * (pose.qy * pose.qy + pose.qz * pose.qz);
+  const fy = 2 * (pose.qx * pose.qy + pose.qw * pose.qz);
+  return Math.atan2(fy, fx);
+}
+
+function lockPlanarAxes(body: RAPIER.RigidBody): void {
+  body.setEnabledTranslations(true, true, false, true);
+  body.setEnabledRotations(false, false, true, true);
+}
+
+export function constrainPlanar(vehicle: VehicleHandles): void {
+  const body = vehicle.body;
+  lockPlanarAxes(body);
+  const translation = body.translation();
+  if (translation.z !== 0) {
+    body.setTranslation({ x: translation.x, y: translation.y, z: 0 }, true);
+  }
+  const pitch = pitchFromPose(readPose(vehicle));
+  const half = pitch * 0.5;
+  body.setRotation({ x: 0, y: 0, z: Math.sin(half), w: Math.cos(half) }, true);
+  const linvel = body.linvel();
+  if (linvel.z !== 0) body.setLinvel({ x: linvel.x, y: linvel.y, z: 0 }, true);
+  const angvel = body.angvel();
+  if (angvel.x !== 0 || angvel.y !== 0) body.setAngvel({ x: 0, y: 0, z: angvel.z }, true);
 }
 
 export function upYFromPose(pose: VehiclePose): number {
@@ -227,6 +251,7 @@ export function resetVehicle(vehicle: VehicleHandles, x: number, y: number): voi
   vehicle.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
   vehicle.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   vehicle.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  lockPlanarAxes(vehicle.body);
 }
 
 export function clampVehicleSpeed(vehicle: VehicleHandles, maxSpeed = vehicle.tuning.maxSpeed + 3.2): void {

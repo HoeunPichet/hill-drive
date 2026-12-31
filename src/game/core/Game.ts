@@ -49,6 +49,7 @@ import {
   applyStuckRecovery,
   averageSlip,
   clampVehicleSpeed,
+  constrainPlanar,
   destroyVehicle,
   groundedCount,
   isGrounded,
@@ -322,6 +323,7 @@ export class Game {
     const startX = 6;
     const startY = heightAt(startX, this.seed, this.biome, this.mode) + 1.35 + (this.tuning.archetype === 'monster' ? 0.2 : 0);
     this.vehicle = spawnVehicle(this.rapier, this.world, this.tuning, startX, startY);
+    constrainPlanar(this.vehicle);
     const finish = this.challenge?.finishDistance ?? MODES[this.mode].finishDistance;
     this.run = createRun(crypto.randomUUID(), this.seed, this.tuning.fuelCapacity, this.biome, this.mode, finish);
     this.settled = false;
@@ -442,6 +444,7 @@ export class Game {
     }
     this.vehicle.controller.updateVehicle(PHYSICS_DT, this.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC);
     this.world.step();
+    constrainPlanar(this.vehicle);
     clampVehicleSpeed(this.vehicle);
     const recovering =
       this.mode === 'practice' &&

@@ -15,6 +15,7 @@ Physics uses `@dimforge/rapier3d-compat` 0.21. The installed API was checked aga
 
 - translation locked on Z
 - rotation locked on X and Y
+- `constrainPlanar()` reapplied after every physics step so a leaked Rapier lock cannot leave the chassis rolled, yawed, or drifted off Z
 - CCD enabled
 - center-of-mass offset from vehicle tuning
 - four raycast wheels

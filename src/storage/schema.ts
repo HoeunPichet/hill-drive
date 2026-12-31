@@ -34,6 +34,8 @@ import type {
   ModeRecord,
   PaintId,
   QualityPreset,
+  RaceConfig,
+  RaceStats,
   SaveData,
   TuningPreset,
   UpgradeLevels,
@@ -41,11 +43,12 @@ import type {
   VehicleMastery,
   WheelStyleId,
 } from '../shared/types';
+import { defaultRaceConfig, parseRaceConfig } from '../game/race/config';
 
 const VEHICLE_IDS = Object.keys(VEHICLES) as VehicleId[];
 const QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
 const BIOME_IDS = Object.keys(BIOMES) as BiomeId[];
-const MODE_IDS: ModeId[] = ['adventure', 'challenge', 'time-trial', 'practice'];
+const MODE_IDS: ModeId[] = ['adventure', 'challenge', 'time-trial', 'practice', 'race'];
 const PAINT_IDS: PaintId[] = ['stock', 'ember', 'tide', 'moss', 'sand', 'night'];
 const WHEEL_IDS: WheelStyleId[] = ['stock', 'rally', 'heavy', 'knobby'];
 const LAYOUTS: ControlLayout[] = ['standard', 'arrows'];
@@ -95,6 +98,18 @@ export function defaultStats(): LocalStats {
   return { bestFlips: 0, bestCleanLandings: 0, bestStuntChains: 0, totalRuns: 0 };
 }
 
+export function defaultRaceStats(): RaceStats {
+  return {
+    races: 0,
+    wins: 0,
+    losses: 0,
+    podiums: 0,
+    lastPlace: 0,
+    lastRevivals: 0,
+    bestTimes: {},
+  };
+}
+
 export function defaultSave(): SaveData {
   return {
     version: SAVE_VERSION,
@@ -123,6 +138,8 @@ export function defaultSave(): SaveData {
     stats: defaultStats(),
     customChallenges: [],
     selectedCustomId: null,
+    raceConfig: defaultRaceConfig(),
+    raceStats: defaultRaceStats(),
   };
 }
 
@@ -405,7 +422,42 @@ export function migrateSave(raw: unknown): SaveData {
     if (migrated.selectedCustomId === undefined) migrated.selectedCustomId = null;
   }
 
+  if (version < 6) {
+    migrated.version = 6;
+    if (!migrated.raceConfig) migrated.raceConfig = defaultRaceConfig();
+    if (!migrated.raceStats) migrated.raceStats = defaultRaceStats();
+  }
+
   return validateSave(migrated);
+}
+
+function parseRaceStats(raw: unknown): RaceStats {
+  const fallback = defaultRaceStats();
+  if (!isRecord(raw)) return fallback;
+  const bestTimes: Record<string, number> = {};
+  if (isRecord(raw.bestTimes)) {
+    for (const [key, value] of Object.entries(raw.bestTimes)) {
+      if (typeof value === 'number' && Number.isFinite(value) && value > 0) bestTimes[key] = value;
+    }
+  }
+  return {
+    races: Math.max(0, Math.floor(asFiniteNumber(raw.races, 0))),
+    wins: Math.max(0, Math.floor(asFiniteNumber(raw.wins, 0))),
+    losses: Math.max(0, Math.floor(asFiniteNumber(raw.losses, 0))),
+    podiums: Math.max(0, Math.floor(asFiniteNumber(raw.podiums, 0))),
+    lastPlace: Math.max(0, Math.floor(asFiniteNumber(raw.lastPlace, 0))),
+    lastRevivals: Math.max(0, Math.floor(asFiniteNumber(raw.lastRevivals, 0))),
+    bestTimes,
+  };
+}
+
+function parseStoredRaceConfig(raw: unknown, biome: SaveData['selectedBiome'], vehicle: SaveData['selectedVehicle']): RaceConfig {
+  const parsed = parseRaceConfig(raw, biome, vehicle);
+  return {
+    ...parsed,
+    biome: BIOME_IDS.includes(parsed.biome) ? parsed.biome : biome,
+    vehicleId: VEHICLE_IDS.includes(parsed.vehicleId) ? parsed.vehicleId : vehicle,
+  };
 }
 
 export function validateSave(raw: unknown): SaveData {
@@ -455,7 +507,7 @@ export function validateSave(raw: unknown): SaveData {
     settings: parseSettings(raw.settings),
     lastSettledRunId: typeof raw.lastSettledRunId === 'string' ? raw.lastSettledRunId : null,
     selectedBiome: unlockedBiomes.includes(selectedBiome) ? selectedBiome : STARTER_BIOME,
-    selectedMode: selectedMode === 'practice' ? 'adventure' : selectedMode,
+    selectedMode: selectedMode === 'practice' || selectedMode === 'race' ? 'adventure' : selectedMode,
     unlockedBiomes,
     cosmetics: parseCosmetics(raw.cosmetics),
     records: parseRecords(raw.records, bestDistance),
@@ -475,5 +527,7 @@ export function validateSave(raw: unknown): SaveData {
       typeof raw.selectedCustomId === 'string' && parseCustomChallenges(raw.customChallenges).some((item: CustomChallenge) => item.id === raw.selectedCustomId)
         ? raw.selectedCustomId
         : null,
+    raceConfig: parseStoredRaceConfig(raw.raceConfig, unlockedBiomes.includes(selectedBiome) ? selectedBiome : STARTER_BIOME, unlocked.includes(selected) ? selected : STARTER_VEHICLE),
+    raceStats: parseRaceStats(raw.raceStats),
   };
 }

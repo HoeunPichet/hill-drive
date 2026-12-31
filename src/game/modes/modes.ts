@@ -37,6 +37,15 @@ export const MODES: Record<ModeId, ModeDefinition> = {
     silverTime: null,
     bronzeTime: null,
   },
+  race: {
+    id: 'race',
+    name: 'Bot Race',
+    blurb: 'Race local opponents to a chosen distance. Automatic revival is always on.',
+    finishDistance: 1000,
+    goldTime: null,
+    silverTime: null,
+    bronzeTime: null,
+  },
 };
 
 export function medalForTime(mode: ModeId, elapsed: number, finishOverride?: { gold: number; silver: number; bronze: number } | null): Medal {

@@ -4,6 +4,7 @@ export type ScreenId =
   | 'maps'
   | 'career'
   | 'records'
+  | 'race'
   | 'loading'
   | 'playing'
   | 'paused'
@@ -20,7 +21,9 @@ export type UpgradeId = 'engine' | 'grip' | 'suspension' | 'brakes' | 'fuel';
 
 export type BiomeId = 'countryside' | 'desert' | 'snow' | 'jungle' | 'volcanic';
 
-export type ModeId = 'adventure' | 'challenge' | 'time-trial' | 'practice';
+export type ModeId = 'adventure' | 'challenge' | 'time-trial' | 'practice' | 'race';
+
+export type RaceDifficulty = 'easy' | 'medium' | 'hard';
 
 export type PaintId = 'stock' | 'ember' | 'tide' | 'moss' | 'sand' | 'night';
 
@@ -98,6 +101,48 @@ export interface LocalStats {
   totalRuns: number;
 }
 
+export interface RaceConfig {
+  difficulty: RaceDifficulty;
+  distance: number;
+  opponents: number;
+  biome: BiomeId;
+  vehicleId: VehicleId;
+}
+
+export interface RaceStats {
+  races: number;
+  wins: number;
+  losses: number;
+  podiums: number;
+  lastPlace: number;
+  lastRevivals: number;
+  bestTimes: Record<string, number>;
+}
+
+export interface RaceHudRacer {
+  id: string;
+  name: string;
+  mark: string;
+  progress: number;
+  remaining: number;
+  finished: boolean;
+  reviving: boolean;
+  isPlayer: boolean;
+}
+
+export interface RaceStandingResult {
+  id: string;
+  name: string;
+  mark: string;
+  place: number;
+  finishTime: number | null;
+  finished: boolean;
+  dnf: boolean;
+  revivals: number;
+  isPlayer: boolean;
+  progress: number;
+}
+
 export interface GhostSample {
   t: number;
   x: number;
@@ -143,6 +188,8 @@ export interface SaveData {
   stats: LocalStats;
   customChallenges: CustomChallenge[];
   selectedCustomId: string | null;
+  raceConfig: RaceConfig;
+  raceStats: RaceStats;
 }
 
 export interface CustomChallenge {
@@ -179,6 +226,13 @@ export interface HudSnapshot {
   objective: string;
   hint: string;
   quality: QualityPreset;
+  racePlace: number;
+  raceField: number;
+  raceRemaining: number;
+  raceCountdown: string;
+  raceRevival: number;
+  racePhase: string;
+  raceRacers: RaceHudRacer[];
 }
 
 export interface RunResult {
@@ -213,6 +267,14 @@ export interface RunResult {
   challengeComplete: boolean;
   practice: boolean;
   objectiveProgress: string;
+  racePlace?: number;
+  raceField?: number;
+  raceDifficulty?: RaceDifficulty;
+  raceDistance?: number;
+  raceRevivals?: number;
+  raceStandings?: RaceStandingResult[];
+  raceBestTime?: number | null;
+  raceNewBest?: boolean;
 }
 
 export interface InputState {

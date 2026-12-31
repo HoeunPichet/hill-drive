@@ -1,0 +1,152 @@
+import { CRASH_BELOW_TERRAIN, ROLLOVER_DOT, ROLLOVER_SECONDS, STOP_SPEED } from '../../shared/config';
+import { heightAt } from '../terrain/height';
+import type { BiomeId, ModeId } from '../../shared/types';
+import { RACE_REVIVAL_GRACE_SECONDS, RACE_REVIVAL_SECONDS, RACE_START_X, RACE_STUCK_SECONDS } from './config';
+
+export type RevivalReason = 'crash' | 'rollover' | 'fuel' | 'stuck' | 'invalid';
+
+export interface RevivalState {
+  active: boolean;
+  remaining: number;
+  grace: number;
+  reason: RevivalReason | null;
+  rolloverTimer: number;
+  stuckTimer: number;
+  stallTimer: number;
+  stallProgress: number;
+  count: number;
+}
+
+export function createRevivalState(): RevivalState {
+  return {
+    active: false,
+    remaining: 0,
+    grace: 0,
+    reason: null,
+    rolloverTimer: 0,
+    stuckTimer: 0,
+    stallTimer: 0,
+    stallProgress: 0,
+    count: 0,
+  };
+}
+
+export function poseIsInvalid(x: number, y: number, z: number): boolean {
+  return ![x, y, z].every((value) => Number.isFinite(value));
+}
+
+export function detectRevivalReason(input: {
+  x: number;
+  y: number;
+  z: number;
+  upY: number;
+  speed: number;
+  grounded: boolean;
+  throttle: number;
+  brake: number;
+  fuelEmpty: boolean;
+  progress?: number;
+  dt: number;
+  seed: number;
+  biome: BiomeId;
+  mode: ModeId;
+  state: RevivalState;
+}): RevivalReason | null {
+  if (input.state.active || input.state.grace > 0) return null;
+  if (poseIsInvalid(input.x, input.y, input.z)) return 'invalid';
+  const terrainY = heightAt(input.x, input.seed, input.biome, input.mode);
+  if (input.y < terrainY - CRASH_BELOW_TERRAIN) return 'crash';
+  if (input.upY < ROLLOVER_DOT) input.state.rolloverTimer += input.dt;
+  else input.state.rolloverTimer = Math.max(0, input.state.rolloverTimer - input.dt * 1.4);
+  if (input.state.rolloverTimer >= ROLLOVER_SECONDS) return 'rollover';
+  if (input.fuelEmpty && Math.abs(input.speed) <= STOP_SPEED) return 'fuel';
+
+  const reversing = input.brake > 0.2 && input.throttle < 0.08;
+  const stalled =
+    input.grounded &&
+    input.throttle > 0.42 &&
+    Math.abs(input.speed) < 0.55 &&
+    input.upY > 0.45 &&
+    !reversing;
+  input.state.stuckTimer = stalled ? input.state.stuckTimer + input.dt : 0;
+  if (input.state.stuckTimer >= RACE_STUCK_SECONDS) return 'stuck';
+
+  const progress = input.progress ?? 0;
+  if (progress > input.state.stallProgress + 1) {
+    input.state.stallProgress = progress;
+    input.state.stallTimer = 0;
+  } else {
+    input.state.stallTimer += input.dt;
+  }
+  const stallLimit = reversing ? RACE_STUCK_SECONDS + 2.4 : RACE_STUCK_SECONDS;
+  if (input.state.stallTimer >= stallLimit) return 'stuck';
+  return null;
+}
+
+export function beginRevival(state: RevivalState, reason: RevivalReason): RevivalState {
+  if (state.active) return state;
+  state.active = true;
+  state.remaining = RACE_REVIVAL_SECONDS;
+  state.reason = reason;
+  state.rolloverTimer = 0;
+  state.stuckTimer = 0;
+  state.stallTimer = 0;
+  state.count += 1;
+  return state;
+}
+
+export function tickRevival(state: RevivalState, dt: number): boolean {
+  if (state.grace > 0) state.grace = Math.max(0, state.grace - dt);
+  if (!state.active) return false;
+  state.remaining = Math.max(0, state.remaining - dt);
+  return state.remaining <= 0;
+}
+
+export function completeRevival(state: RevivalState): void {
+  state.active = false;
+  state.remaining = 0;
+  state.reason = null;
+  state.grace = RACE_REVIVAL_GRACE_SECONDS;
+  state.rolloverTimer = 0;
+  state.stuckTimer = 0;
+  state.stallTimer = 0;
+  state.stallProgress = 0;
+}
+
+function localSlope(x: number, seed: number, biome: BiomeId, mode: ModeId): number {
+  const ahead = heightAt(x + 1.4, seed, biome, mode);
+  const behind = heightAt(x - 1.2, seed, biome, mode);
+  return Math.abs(ahead - behind) / 2.6;
+}
+
+function upcomingGrade(x: number, seed: number, biome: BiomeId, mode: ModeId): number {
+  let worst = 0;
+  for (let i = 1; i <= 6; i += 1) {
+    const grade = (heightAt(x + i * 1.4, seed, biome, mode) - heightAt(x + (i - 1) * 1.4, seed, biome, mode)) / 1.4;
+    worst = Math.max(worst, grade);
+  }
+  return worst;
+}
+
+function respawnRunnable(x: number, seed: number, biome: BiomeId, mode: ModeId, maxSlope: number, maxClimb: number): boolean {
+  const y = heightAt(x, seed, biome, mode);
+  return Number.isFinite(y) && localSlope(x, seed, biome, mode) < maxSlope && upcomingGrade(x, seed, biome, mode) < maxClimb;
+}
+
+export function safeRespawnX(progress: number, seed: number, biome: BiomeId, mode: ModeId): number {
+  let x = Math.max(RACE_START_X, RACE_START_X + progress - 1.6);
+  for (let i = 0; i < 22; i += 1) {
+    if (respawnRunnable(x, seed, biome, mode, 0.28, 0.32)) return x;
+    x = Math.max(RACE_START_X, x - 2.4);
+  }
+  x = Math.max(RACE_START_X, RACE_START_X + progress - 1.6);
+  for (let i = 0; i < 22; i += 1) {
+    if (respawnRunnable(x, seed, biome, mode, 0.42, 0.48)) return x;
+    x = Math.max(RACE_START_X, x - 2.4);
+  }
+  return Math.max(RACE_START_X, RACE_START_X + Math.max(0, progress - 12));
+}
+
+export function safeRespawnY(x: number, seed: number, biome: BiomeId, mode: ModeId, monster: boolean): number {
+  return heightAt(x, seed, biome, mode) + 1.38 + (monster ? 0.2 : 0);
+}

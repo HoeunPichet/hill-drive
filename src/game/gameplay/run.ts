@@ -102,7 +102,10 @@ export function updateRunProgress(
 
   if (run.stuntTimer > 0) {
     run.stuntTimer = Math.max(0, run.stuntTimer - dt);
-    if (run.stuntTimer === 0) run.pendingStunts = 0;
+    if (run.stuntTimer === 0) {
+      run.pendingStunts = 0;
+      run.stuntLabel = '';
+    }
   }
 
   if (!grounded) {
@@ -124,11 +127,11 @@ export function updateRunProgress(
 
     const impact = Math.abs(run.lastAirVy);
     const clean =
-      run.airTimer > 0.22 &&
+      run.airTimer > 0.28 &&
       groundedWheels >= 2 &&
-      Math.abs(pitch) < 0.62 &&
-      upY > 0.68 &&
-      impact < 10.5;
+      Math.abs(pitch) < 0.58 &&
+      upY > 0.72 &&
+      impact < 10.2;
     if (clean) {
       run.cleanLandings += 1;
       run.stuntLabel = 'Clean landing';

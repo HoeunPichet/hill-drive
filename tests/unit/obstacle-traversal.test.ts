@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_SEED, VEHICLES } from '../../src/shared/config';
+import { courseSeed } from '../../src/game/core/Game';
 import {
   applyDrive,
   clampVehicleSpeed,
@@ -8,7 +9,7 @@ import {
   spawnVehicle,
   upYFromPose,
 } from '../../src/game/physics/vehicle';
-import { spawnObstacleBody } from '../../src/game/physics/obstacleBody';
+import { spawnObstacleBody, stepFerryBody } from '../../src/game/physics/obstacleBody';
 import { BIOMES } from '../../src/game/terrain/biomes';
 import { heightAt } from '../../src/game/terrain/height';
 import { buildChunkMesh } from '../../src/game/terrain/mesh';
@@ -30,6 +31,7 @@ const SEEDS = [DEFAULT_SEED, 11, 42, 99, 2026];
 interface DriveWorld {
   world: RAPIER.World;
   sync: (x: number) => void;
+  stepFerries: () => void;
   free: () => void;
 }
 
@@ -38,6 +40,8 @@ function createDriveWorld(seed: number, biome: BiomeId, mode: ModeId = 'adventur
   world.timestep = 1 / 60;
   const bodies = new Map<number, RAPIER.RigidBody>();
   const spawned = new Set<string>();
+  const ferries = new Map<string, { body: RAPIER.RigidBody; obstacle: Obstacle }>();
+  let elapsed = 0;
   const friction = 1.05 * BIOMES[biome].grip;
   const sync = (x: number) => {
     const center = Math.floor(x / 24);
@@ -52,14 +56,19 @@ function createDriveWorld(seed: number, biome: BiomeId, mode: ModeId = 'adventur
       bodies.set(i, body);
       for (const obstacle of obstaclesForChunk(i, seed, biome, mode)) {
         if (!obstacle.solid || spawned.has(obstacle.id)) continue;
-        spawnObstacleBody(RAPIER, world, obstacle);
+        const body = spawnObstacleBody(RAPIER, world, obstacle);
         spawned.add(obstacle.id);
+        if (obstacle.kind === 'ferry') ferries.set(obstacle.id, { body, obstacle });
       }
     }
   };
   return {
     world,
     sync,
+    stepFerries: () => {
+      elapsed += 1 / 60;
+      for (const ferry of ferries.values()) stepFerryBody(ferry.body, ferry.obstacle, elapsed);
+    },
     free: () => world.free(),
   };
 }
@@ -85,6 +94,7 @@ function driveCourse(
     const surface = surfaceProfile(poseNow.x, seed, biome);
     applyDrive(vehicle, throttle, 0, 1 / 60, boundedGrip(surface.grip * BIOMES[biome].grip), surface.rolling);
     vehicle.controller.updateVehicle(1 / 60, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC);
+    drive.stepFerries();
     drive.world.step();
     clampVehicleSpeed(vehicle);
     const pose = readPose(vehicle);
@@ -122,6 +132,7 @@ function passObstacle(
     drive.sync(readPose(vehicle).x);
     applyDrive(vehicle, 0, 0, 1 / 60, 1, 1);
     vehicle.controller.updateVehicle(1 / 60, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC);
+    drive.stepFerries();
     drive.world.step();
   }
   for (let i = 0; i < 60 * 8; i += 1) {
@@ -130,6 +141,7 @@ function passObstacle(
     const surface = surfaceProfile(poseNow.x, seed, biome);
     applyDrive(vehicle, 1, 0, 1 / 60, boundedGrip(surface.grip * BIOMES[biome].grip), surface.rolling);
     vehicle.controller.updateVehicle(1 / 60, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC);
+    drive.stepFerries();
     drive.world.step();
     clampVehicleSpeed(vehicle);
     const pose = readPose(vehicle);
@@ -211,6 +223,29 @@ describe('obstacle traversal', () => {
     }
   });
 
+  it('lets the stock jeep drive the countryside adventure seed past the first ferry', async () => {
+    await RAPIER.init();
+    const seed = courseSeed(DEFAULT_SEED, 'countryside', 'adventure');
+    const result = driveCourse('ridge-runner', seed, 'countryside', 150, 1);
+    expect(result.stuck, `x=${result.x.toFixed(1)} minUp=${result.minUp.toFixed(2)}`).toBe(false);
+    expect(result.x).toBeGreaterThan(150);
+  });
+
+  it('lets every stock vehicle pass the authored career ferries', async () => {
+    await RAPIER.init();
+    const ferries = [
+      obstaclesForChunk(5, 111, 'countryside', 'adventure')[0],
+      obstaclesForChunk(4, 231, 'countryside', 'adventure')[0],
+    ];
+    for (const ferry of ferries) {
+      expect(ferry?.kind).toBe('ferry');
+      for (const vehicleId of VEHICLE_IDS) {
+        const result = passObstacle(vehicleId, ferry!.id === 'o-5' ? 111 : 231, 'countryside', ferry!);
+        expect(result.passed, `${vehicleId} career ferry@${ferry!.x.toFixed(1)} x=${result.x.toFixed(1)}`).toBe(true);
+      }
+    }
+  });
+
   it('lets the stock jeep reverse off a slow ramp approach', async () => {
     await RAPIER.init();
     const ramp = solidObstacles(DEFAULT_SEED, 'countryside', 22).find((item) => item.kind === 'ramp');
@@ -229,12 +264,14 @@ describe('obstacle traversal', () => {
       drive.sync(readPose(vehicle).x);
       applyDrive(vehicle, 0.4, 0, 1 / 60, 1, 1);
       vehicle.controller.updateVehicle(1 / 60, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC);
+      drive.stepFerries();
       drive.world.step();
     }
     const stalledX = readPose(vehicle).x;
     for (let i = 0; i < 90; i += 1) {
       applyDrive(vehicle, 0, 1, 1 / 60, 1, 1);
       vehicle.controller.updateVehicle(1 / 60, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC);
+      drive.stepFerries();
       drive.world.step();
     }
     expect(readPose(vehicle).x).toBeLessThan(stalledX - 0.4);

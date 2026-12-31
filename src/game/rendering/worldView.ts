@@ -598,7 +598,7 @@ export class WorldView {
       for (let i = 0; i < count; i += 1) {
         const x = start + 2 + hash2(chunkIndex * 9 + i, seed + 60) * 20;
         const side = hash2(chunkIndex * 5 + i, seed + 61) > 0.5 ? 1 : -1;
-        const z = side * (3.3 + hash2(chunkIndex + i, seed + 62) * 0.6);
+        const z = side * ((side > 0 ? 5.35 : 3.45) + hash2(chunkIndex + i, seed + 62) * 0.45);
         const y = heightAt(x, seed, biome, mode);
         const scale = 0.7 + hash2(i + chunkIndex, seed + 63) * 0.6;
         dummy.position.set(x, y + 0.25 * scale, z);
@@ -616,7 +616,7 @@ export class WorldView {
     for (let i = 0; i < count; i += 1) {
       const x = start + 2 + hash2(chunkIndex * 9 + i, seed + 60) * 20;
       const side = hash2(chunkIndex * 5 + i, seed + 61) > 0.5 ? 1 : -1;
-      const z = side * (3.3 + hash2(chunkIndex + i, seed + 62) * 0.6);
+      const z = side * ((side > 0 ? 5.35 : 3.45) + hash2(chunkIndex + i, seed + 62) * 0.45);
       const y = heightAt(x, seed, biome, mode);
       const scale = (biome === 'snow' ? 0.95 : biome === 'jungle' ? 1.15 : 0.8) + hash2(i + chunkIndex, seed + 63) * 0.5;
       dummy.position.set(x, y + 0.55 * scale, z);

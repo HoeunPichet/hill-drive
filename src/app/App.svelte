@@ -10,6 +10,7 @@
     UPGRADE_MAX_LEVEL,
     VEHICLES,
     WHEEL_STYLES,
+    applyUpgrades,
     upgradeCost,
     ROTATION_REWARD,
     WEEKLY_REWARD,
@@ -52,6 +53,7 @@
   } from '../game/gameplay/economy';
   import { ACHIEVEMENTS } from '../game/progression/achievements';
   import { CAREER_CHALLENGES, challengeUnlocked, nextChallenge } from '../game/progression/career';
+  import { makeCustomChallenge, upsertCustomChallenge } from '../game/progression/custom';
   import { localDateKey, localWeekKey, rotationHistory, weeklyChallenge } from '../game/progression/rotation';
   import { MODES } from '../game/modes/modes';
   import { BIOMES, GENERATOR_VERSION, recordKey } from '../game/terrain/biomes';
@@ -101,6 +103,10 @@
   let persistQueue: Promise<void> = Promise.resolve();
   let recordBiome = $state<BiomeId | 'all'>('all');
   let recordMode = $state<ModeId | 'all'>('all');
+  let customBiome = $state<BiomeId>('countryside');
+  let customMode = $state<ModeId>('challenge');
+  let customSeed = $state(42);
+  let customError = $state<string | null>(null);
   const showPerf = wantsPerfOverlay();
   const showDebug = wantsDebugOverlay();
 
@@ -186,12 +192,12 @@
 
   async function startFreeRun() {
     const mode = save.selectedMode === 'practice' ? 'adventure' : save.selectedMode;
-    await persist({ ...save, selectedMode: mode, selectedChallenge: null, selectedRotationDate: null, selectedWeeklyKey: null });
+    await persist({ ...save, selectedMode: mode, selectedChallenge: null, selectedRotationDate: null, selectedWeeklyKey: null, selectedCustomId: null });
     await startRun();
   }
 
   async function startPractice() {
-    await persist({ ...save, selectedMode: 'practice', selectedChallenge: null, selectedRotationDate: null, selectedWeeklyKey: null });
+    await persist({ ...save, selectedMode: 'practice', selectedChallenge: null, selectedRotationDate: null, selectedWeeklyKey: null, selectedCustomId: null });
     await startRun();
   }
 
@@ -215,6 +221,42 @@
   async function startWeekly(weekKey: string) {
     await persist(selectWeekly(save, weekKey));
     await startRun();
+  }
+
+  async function saveAndDriveCustom() {
+    customError = null;
+    if (!save.unlockedBiomes.includes(customBiome) && customBiome !== 'countryside') {
+      customError = 'Unlock that biome before creating a local challenge.';
+      return;
+    }
+    const made = makeCustomChallenge(customBiome, customMode, customSeed);
+    if (!made) {
+      customError = 'That seed failed terrain validation. Try another seed.';
+      return;
+    }
+    await persist({
+      ...save,
+      customChallenges: upsertCustomChallenge(save.customChallenges, made),
+      selectedCustomId: made.id,
+      selectedChallenge: null,
+      selectedRotationDate: null,
+      selectedWeeklyKey: null,
+      selectedBiome: made.biome,
+      selectedMode: made.mode,
+    });
+    await startRun();
+  }
+
+  function upgradePreview(id: UpgradeId): string {
+    const vehicle = VEHICLES[save.selectedVehicle];
+    const current = applyUpgrades(vehicle, save.upgrades, save.tuningPreset);
+    if (save.upgrades[id] >= UPGRADE_MAX_LEVEL) return 'Already at the maximum level.';
+    const next = applyUpgrades(vehicle, { ...save.upgrades, [id]: save.upgrades[id] + 1 }, save.tuningPreset);
+    if (id === 'engine') return `Torque ${current.engineForce.toFixed(0)} → ${next.engineForce.toFixed(0)}`;
+    if (id === 'grip') return `Grip ${current.frictionSlip.toFixed(1)} → ${next.frictionSlip.toFixed(1)}`;
+    if (id === 'suspension') return `Suspension ${current.suspensionStiffness.toFixed(0)} → ${next.suspensionStiffness.toFixed(0)}`;
+    if (id === 'brakes') return `Brakes ${current.brakeForce.toFixed(0)} → ${next.brakeForce.toFixed(0)}`;
+    return `Fuel ${current.fuelCapacity.toFixed(0)} → ${next.fuelCapacity.toFixed(0)}`;
   }
 
   async function skipTutorial() {
@@ -503,6 +545,48 @@
             {/each}
           </div>
         </section>
+        <section class="rounded-2xl bg-panel p-4" data-testid="custom-panel">
+          <h3 class="flex items-center gap-2 text-xl"><Icon name="flag" /> Local challenges</h3>
+          <p class="mt-1 text-sm text-muted">Create a validated local course from a biome, mode, and seed. Local runs do not award career, daily, or weekly rewards.</p>
+          <div class="mt-3 grid gap-3 sm:grid-cols-3">
+            <label class="flex flex-col gap-2 text-sm">
+              Biome
+              <select class="min-h-12 rounded-xl bg-panel-2 px-3" bind:value={customBiome} data-testid="custom-biome">
+                {#each Object.values(BIOMES) as biome}
+                  <option value={biome.id} disabled={!save.unlockedBiomes.includes(biome.id) && biome.id !== 'countryside'}>{biome.name}</option>
+                {/each}
+              </select>
+            </label>
+            <label class="flex flex-col gap-2 text-sm">
+              Mode
+              <select class="min-h-12 rounded-xl bg-panel-2 px-3" bind:value={customMode} data-testid="custom-mode">
+                <option value="adventure">Endless Adventure</option>
+                <option value="challenge">Hill Challenge</option>
+                <option value="time-trial">Time Trial</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-2 text-sm">
+              Seed
+              <input class="min-h-12 rounded-xl bg-panel-2 px-3" type="number" min="1" max="99999" bind:value={customSeed} data-testid="custom-seed" />
+            </label>
+          </div>
+          {#if customError}
+            <p class="mt-2 text-sm text-amber">{customError}</p>
+          {/if}
+          <button class="mt-3 min-h-12 rounded-xl bg-amber px-4 py-2 font-semibold text-ridge" data-testid="custom-drive" onclick={() => void saveAndDriveCustom()}>
+            Save and drive
+          </button>
+          {#if save.customChallenges.length}
+            <div class="mt-3 grid gap-2">
+              {#each save.customChallenges as item}
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-panel-2 px-3 py-2">
+                  <p class="text-sm">{item.name}</p>
+                  <button class="min-h-12 rounded-xl bg-moss px-4 py-2" onclick={() => void persist({ ...save, selectedCustomId: item.id, selectedChallenge: null, selectedRotationDate: null, selectedWeeklyKey: null, selectedBiome: item.biome, selectedMode: item.mode }).then(() => startRun())}>Drive</button>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </section>
         {#each ['introductory', 'intermediate', 'advanced'] as tier}
           <section class="grid gap-3">
             <h3 class="text-xl capitalize">{tier}</h3>
@@ -570,6 +654,7 @@
           <p class="text-sm">Best flips: {save.stats.bestFlips}</p>
           <p class="text-sm">Best clean landings: {save.stats.bestCleanLandings}</p>
           <p class="text-sm">Best stunt chains: {save.stats.bestStuntChains}</p>
+          <p class="text-sm">Local challenges saved: {save.customChallenges.length} / 8</p>
           <div class="mt-3 grid gap-2">
             {#each Object.values(VEHICLES) as vehicle}
               <p class="text-sm">{vehicle.name}: {save.mastery[vehicle.id]?.runs ?? 0} runs · best {(save.mastery[vehicle.id]?.bestDistance ?? 0).toFixed(0)} m</p>
@@ -634,7 +719,7 @@
             </article>
           {/each}
         </section>
-        <button class="min-h-12 rounded-xl bg-amber px-4 py-3 font-semibold text-ridge" data-testid="maps-start" onclick={() => void startRun()}>Drive selected map</button>
+        <button class="min-h-12 rounded-xl bg-amber px-4 py-3 font-semibold text-ridge" data-testid="maps-start" onclick={() => void persist({ ...save, selectedChallenge: null, selectedCustomId: null, selectedRotationDate: null, selectedWeeklyKey: null }).then(() => startRun())}>Drive selected map</button>
         <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => (screen = 'menu')}>Back</button>
       </div>
     </main>
@@ -768,6 +853,9 @@
         <div class="mt-5 flex flex-col gap-3">
           <button class="min-h-12 rounded-xl bg-amber px-4 py-3 font-semibold text-ridge" data-testid="results-retry" onclick={() => void startRun()}>Drive again</button>
           <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" data-testid="results-garage" onclick={() => (screen = 'garage')}>Garage</button>
+          {#if nextChallenge(save)}
+            <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" data-testid="results-next" onclick={() => void startCareer(nextChallenge(save)!.id)}>Next: {nextChallenge(save)?.name}</button>
+          {/if}
           {#if result.challengeId}
             <button class="min-h-12 rounded-xl bg-panel-2 px-4 py-3" onclick={() => { result = null; screen = 'career'; }}>Career</button>
           {/if}
@@ -791,6 +879,7 @@
               <h3 class="flex items-center gap-2 text-xl"><Icon name={iconFor(UPGRADE_ICONS, item.id, 'engine')} /> {item.label}</h3>
               <p class="text-sm text-muted">{item.blurb}</p>
               <p class="mt-2">Level {save.upgrades[item.id]} / {UPGRADE_MAX_LEVEL}</p>
+              <p class="text-sm text-muted" data-testid={`upgrade-preview-${item.id}`}>{upgradePreview(item.id)}</p>
               <button
                 class="mt-3 min-h-12 w-full rounded-xl bg-amber px-4 py-2 font-semibold text-ridge disabled:cursor-not-allowed disabled:opacity-50"
                 data-testid={`upgrade-${item.id}`}
@@ -851,6 +940,7 @@
                   disabled={!save.cosmetics.unlockedPaints.includes(paint.id) && !canBuyPaint(save, paint.id)}
                   onclick={() => void choosePaint(paint.id)}
                 >
+                  <span class="mr-2 inline-block h-4 w-4 rounded-full border border-white/30" style={`background:#${(paint.id === 'stock' ? VEHICLES[save.selectedVehicle].color : paint.color).toString(16).padStart(6, '0')}`}></span>
                   {save.cosmetics.paint === paint.id ? `${paint.name} · on` : save.cosmetics.unlockedPaints.includes(paint.id) ? paint.name : `${paint.name} · ${paint.cost}`}
                 </button>
               {/each}
@@ -875,7 +965,10 @@
           <h3 class="flex items-center gap-2 text-xl"><Icon name="trophy" /> Achievements</h3>
           <ul class="mt-2 space-y-1 text-sm">
             {#each ACHIEVEMENTS as item}
-              <li class={save.achievements.includes(item.id) ? 'text-leaf' : 'text-muted'}>{item.name}: {item.blurb}</li>
+              <li class={['flex items-center gap-2', save.achievements.includes(item.id) ? 'text-leaf' : 'text-muted']}>
+                <Icon name={save.achievements.includes(item.id) ? 'trophy' : 'lock'} size={14} />
+                {item.name}: {item.blurb}
+              </li>
             {/each}
           </ul>
         </section>
@@ -893,11 +986,11 @@
           <input type="range" min="0" max="1" step="0.05" value={save.settings.masterVolume} oninput={(e) => void updateSettings({ masterVolume: Number(e.currentTarget.value) })} />
         </label>
         <label class="flex flex-col gap-2">
-          Music volume
+          <span class="flex items-center gap-2"><Icon name="audio" /> Music volume</span>
           <input type="range" min="0" max="1" step="0.05" value={save.settings.musicVolume} oninput={(e) => void updateSettings({ musicVolume: Number(e.currentTarget.value) })} />
         </label>
         <label class="flex flex-col gap-2">
-          Effects volume
+          <span class="flex items-center gap-2"><Icon name="audio" /> Effects volume</span>
           <input type="range" min="0" max="1" step="0.05" value={save.settings.effectsVolume} oninput={(e) => void updateSettings({ effectsVolume: Number(e.currentTarget.value) })} />
         </label>
         <label class="flex min-h-12 items-center gap-3">
@@ -910,7 +1003,7 @@
         </label>
         <label class="flex min-h-12 items-center gap-3">
           <input type="checkbox" checked={save.settings.reducedMotion} onchange={(e) => void updateSettings({ reducedMotion: e.currentTarget.checked })} />
-          Reduced motion
+          <span class="flex items-center gap-2"><Icon name="access" /> Reduced motion</span>
         </label>
         <label class="flex min-h-12 items-center gap-3">
           <input type="checkbox" checked={save.settings.adaptiveQuality} onchange={(e) => void updateSettings({ adaptiveQuality: e.currentTarget.checked })} />

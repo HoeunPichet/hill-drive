@@ -30,10 +30,10 @@ export class FollowCamera {
   }
 
   snap(x: number, y: number): void {
-    this.lookX = x + 4.5;
-    this.lookY = y + 1.1;
+    this.lookX = x + 5.1;
+    this.lookY = y + 1.15;
     this.camX = x - 5.8;
-    this.camY = y + 2.9;
+    this.camY = y + 3.15;
     this.shake = 0;
     this.camera.position.set(this.camX, this.camY, 10.4);
     this.camera.lookAt(this.lookX, this.lookY, 0);
@@ -41,17 +41,17 @@ export class FollowCamera {
 
   addLanding(impact: number): void {
     if (!this.feel.shake || this.feel.reducedMotion) return;
-    this.shake = Math.min(0.28, this.shake + Math.min(0.22, impact * 0.018));
+    this.shake = Math.min(0.2, this.shake + Math.min(0.16, impact * 0.014));
   }
 
   update(x: number, y: number, vx: number, dt: number): void {
     const lookScale = this.feel.reducedMotion ? 0.45 : 1;
-    const lookAhead = (3.6 + Math.max(0, vx) * 0.22) * lookScale;
-    const follow = this.feel.reducedMotion ? 7.2 : 4.6;
+    const lookAhead = (4.4 + Math.max(0, vx) * 0.26) * lookScale;
+    const follow = this.feel.reducedMotion ? 7.2 : 4.8;
     this.lookX = damp(this.lookX, x + lookAhead, follow + 0.2, dt);
-    this.lookY = damp(this.lookY, y + 1.05, follow - 0.4, dt);
-    this.camX = damp(this.camX, x - 5.6, follow - 0.2, dt);
-    this.camY = damp(this.camY, y + 2.85 + Math.min(0.7, Math.max(0, vx) * 0.03), follow - 0.8, dt);
+    this.lookY = damp(this.lookY, y + 1.15, follow - 0.4, dt);
+    this.camX = damp(this.camX, x - 5.8, follow - 0.2, dt);
+    this.camY = damp(this.camY, y + 3.15 + Math.min(0.55, Math.max(0, vx) * 0.025), follow - 0.8, dt);
     this.shake = Math.max(0, this.shake - dt * 1.8);
     const ox = this.shake * Math.sin(performance.now() * 0.04) * 0.35;
     const oy = this.shake * Math.cos(performance.now() * 0.05) * 0.28;

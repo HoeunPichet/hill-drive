@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { openModeConfig, startMode } from './nav';
 
 test('starts from the menu and accepts driving input', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('main-menu')).toBeVisible();
-  await page.getByTestId('start-run').click();
+  await startMode(page, 'adventure');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await page.keyboard.down('KeyD');
   await page.waitForTimeout(800);
@@ -15,7 +16,7 @@ test('starts from the menu and accepts driving input', async ({ page }) => {
 test('leaving a run disposes the gameplay engine', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'false');
-  await page.getByTestId('start-run').click();
+  await startMode(page, 'adventure');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'true');
   await page.getByTestId('pause-button').click();
@@ -35,7 +36,7 @@ test('leaving a run disposes the gameplay engine', async ({ page }) => {
 
 test('pause, resume and restart keep the session alive', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('start-run').click();
+  await startMode(page, 'adventure');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('pause-button').click();
   await expect(page.getByTestId('pause-menu')).toBeVisible();
@@ -120,12 +121,14 @@ test('garage purchase and settings persist across reload', async ({ page }) => {
 
 test('map select and settings extras are reachable', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('open-maps').click();
-  await expect(page.getByTestId('maps-screen')).toBeVisible();
+  await expect(page.getByTestId('open-maps')).toHaveCount(0);
+  await expect(page.getByTestId('open-race')).toHaveCount(0);
+  await openModeConfig(page, 'adventure');
   await expect(page.getByTestId('map-countryside')).toBeVisible();
-  await page.getByTestId('mode-adventure').click();
-  await expect(page.getByTestId('mode-adventure')).toHaveText('Selected');
-  await page.getByTestId('mode-challenge').click();
+  await page.getByTestId('play-back').click();
+  await page.getByTestId('play-mode-challenge').click();
+  await expect(page.getByTestId('play-config')).toBeVisible();
+  await page.getByTestId('play-back').click();
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByTestId('open-settings').click();
   await page.getByRole('button', { name: 'Controls' }).click();
@@ -232,10 +235,11 @@ test('starting Dune Gate does not unlock Desert for free play', async ({ page })
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByTestId('main-menu')).toBeVisible();
   await expect(page.getByTestId('main-menu')).toContainText('Countryside');
-  await page.getByTestId('open-maps').click();
-  await expect(page.getByTestId('map-desert')).toHaveText('Locked');
+  await openModeConfig(page, 'adventure');
+  await expect(page.getByTestId('map-desert')).toBeDisabled();
+  await page.getByTestId('play-back').click();
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByTestId('start-run').click();
+  await startMode(page, 'adventure');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('hud')).toContainText('Drive farther');
 });
@@ -257,7 +261,7 @@ test('career, practice, records, and coin HUD icon are reachable', async ({ page
   await page.getByTestId('open-records').click();
   await expect(page.getByTestId('records-screen')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByTestId('start-practice').click();
+  await startMode(page, 'practice');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('hud')).toContainText('Practice');
   await expect(page.getByTestId('hud').locator('svg').first()).toBeVisible();
@@ -267,7 +271,7 @@ test('repeated menu starts keep WebGL available', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('main-menu')).toBeVisible();
   for (let i = 0; i < 10; i += 1) {
-    await page.getByTestId('start-run').click();
+    await startMode(page, 'adventure');
     await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
     await page.getByTestId('pause-button').click();
     await page.getByRole('button', { name: 'Main menu' }).click();
@@ -279,7 +283,7 @@ test('repeated menu starts keep WebGL available', async ({ page }) => {
 test('bot race setup validates distance and starts a countdown', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('main-menu')).toBeVisible();
-  await page.getByTestId('open-race').click();
+  await openModeConfig(page, 'race');
   await expect(page.getByTestId('race-setup')).toBeVisible();
   await page.getByTestId('race-distance').fill('800');
   await expect(page.getByTestId('race-distance-error')).toContainText('1000');
@@ -299,7 +303,7 @@ test('mobile viewport keeps pedals and menu usable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.getByTestId('main-menu')).toBeVisible();
-  await page.getByTestId('start-run').click();
+  await startMode(page, 'adventure');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('gas-pedal')).toBeVisible();
   await expect(page.getByTestId('brake-pedal')).toBeVisible();

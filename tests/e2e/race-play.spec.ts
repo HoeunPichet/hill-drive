@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { openModeConfig, openPlayHub, startMode } from './nav';
 
-const shotDir = resolve('docs/testing/v9-after');
+const shotDir = resolve('docs/testing/v10-after');
 
 test.beforeAll(() => {
   mkdirSync(shotDir, { recursive: true });
@@ -15,9 +16,8 @@ test('plays Bot Race, records HUD progress, and captures screens', async ({ page
   await page.waitForTimeout(1200);
   await page.screenshot({ path: resolve(shotDir, 'menu-1280.png') });
 
-  await page.getByTestId('open-maps').click();
-  await expect(page.getByTestId('maps-screen')).toBeVisible();
-  await page.screenshot({ path: resolve(shotDir, 'maps-1280.png') });
+  await openPlayHub(page);
+  await page.screenshot({ path: resolve(shotDir, 'play-hub-1280.png') });
   await page.getByRole('button', { name: 'Back' }).click();
 
   await page.getByTestId('open-garage').click();
@@ -26,7 +26,7 @@ test('plays Bot Race, records HUD progress, and captures screens', async ({ page
   await page.screenshot({ path: resolve(shotDir, 'garage-1280.png') });
   await page.getByTestId('garage-back').click();
 
-  await page.getByTestId('open-race').click();
+  await openModeConfig(page, 'race');
   await expect(page.getByTestId('race-setup')).toBeVisible();
   await expect(page.getByTestId('start-race')).toBeVisible();
   await page.waitForTimeout(1200);
@@ -72,7 +72,7 @@ test('plays Bot Race, records HUD progress, and captures screens', async ({ page
 
 test('adventure drive still accepts input after V9 UI changes', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('start-run').click();
+  await startMode(page, 'adventure');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await page.keyboard.down('KeyD');
   await page.waitForTimeout(1200);
@@ -85,7 +85,7 @@ test('adventure drive still accepts input after V9 UI changes', async ({ page })
 test('mobile race setup remains usable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await page.getByTestId('open-race').click();
+  await openModeConfig(page, 'race');
   await expect(page.getByTestId('race-setup')).toBeVisible();
   await expect(page.getByTestId('start-race')).toBeVisible();
   await page.waitForTimeout(1200);
@@ -98,7 +98,7 @@ test('mobile race setup remains usable', async ({ page }) => {
 test('easy bot race can reach the finish gate', async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto('/');
-  await page.getByTestId('open-race').click();
+  await openModeConfig(page, 'race');
   await page.getByTestId('race-difficulty-easy').click();
   await page.getByTestId('race-preset-1000').click();
   await page.getByTestId('start-race').click();
@@ -119,7 +119,7 @@ test('easy bot race can reach the finish gate', async ({ page }) => {
   await expect(page.getByTestId('records-screen')).toContainText('Runs settled: 1');
   await page.screenshot({ path: resolve(shotDir, 'records-after-race-1280.png') });
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByTestId('open-race').click();
+  await openModeConfig(page, 'race');
   await page.getByTestId('start-race').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('race-countdown')).toBeVisible();
@@ -127,7 +127,7 @@ test('easy bot race can reach the finish gate', async ({ page }) => {
 
 test('custom and invalid race distances stay bounded', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('open-race').click();
+  await openModeConfig(page, 'race');
   await page.getByTestId('race-distance').fill('10001');
   await expect(page.getByTestId('race-distance-error')).toBeVisible();
   await expect(page.getByTestId('start-race')).toBeDisabled();
@@ -142,13 +142,11 @@ test('custom and invalid race distances stay bounded', async ({ page }) => {
 test('maps list can scroll volcanic and mode rows above sticky actions', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
-  await page.getByTestId('open-maps').click();
-  await expect(page.getByTestId('maps-screen')).toBeVisible();
+  await openModeConfig(page, 'adventure');
   await page.getByTestId('map-volcanic').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('map-volcanic')).toBeVisible();
-  await page.getByTestId('mode-time-trial').scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('mode-time-trial')).toBeVisible();
-  await page.screenshot({ path: resolve(shotDir, 'maps-scrolled-1280.png') });
+  await page.screenshot({ path: resolve(shotDir, 'play-config-scrolled-1280.png') });
+  await page.getByTestId('play-back').click();
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByTestId('open-career').click();
   await expect(page.getByTestId('career-screen')).toBeVisible();
@@ -174,7 +172,7 @@ test('maps list can scroll volcanic and mode rows above sticky actions', async (
 test('hard bot race can reach the finish gate', async ({ page }) => {
   test.setTimeout(140_000);
   await page.goto('/');
-  await page.getByTestId('open-race').click();
+  await openModeConfig(page, 'race');
   await page.getByTestId('race-difficulty-hard').click();
   await page.getByTestId('start-race').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
@@ -189,7 +187,7 @@ test('hard bot race can reach the finish gate', async ({ page }) => {
 test('medium bot race can reach the finish gate', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('/');
-  await page.getByTestId('open-race').click();
+  await openModeConfig(page, 'race');
   await page.getByTestId('race-difficulty-medium').click();
   await page.getByTestId('start-race').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });

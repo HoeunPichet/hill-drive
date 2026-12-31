@@ -22,6 +22,10 @@ All assets below are original to Summit Rush. No third-party icon packs, Hill Cl
 | V6 UI | Racing menu, compact HUD, grouped settings, confirmation dialogs | Existing original SVG icons, CSS tokens, live vehicle preview | Original | Bundled | Final |
 | V7 feedback | Engine harmonic, biome ambience, landing dust, combo HUD | Procedural Web Audio and pooled particles; existing SVG icons | Original | Bundled | Final |
 | Favicon | Browser tab and Apple touch icon | SVG, asphalt field with amber jeep | Original, project-owned | ~0.7 KB | Final |
+| V9 UI fonts | Brand, HUD numbers, body | Self-hosted WOFF2: Barlow Condensed, Rajdhani, Manrope | SIL OFL 1.1 | ~102 KB total | Final |
+| V9 logo | Menu mark and wordmark | Original SVG in `Logo.svelte` and `favicon.svg` | Original | Bundled / ~0.6 KB | Final |
+| V9 biome art | Maps, career, race lobby | Original SVG landscapes in `BiomeArt.svelte` | Original | Bundled | Final |
+| V9 icons | Difficulty, revival, opponents, back | Inline SVG paths in `src/app/icons.ts` | Original | Bundled | Final |
 | Finish gate | Challenge / time-trial / career finish | Boxes | Original | Per run | Final |
 | Ghost marker | Personal-best ghost on fixed courses | Translucent box | Original | One mesh | Final |
 | Water strips | Jungle and volcanic visual water | Plane, no reflections | Original | One mesh | Final |

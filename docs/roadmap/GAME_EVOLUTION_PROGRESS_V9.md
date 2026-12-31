@@ -6,9 +6,9 @@ Implementation is not verification.
 
 Specification: [`GAME_EVOLUTION_PLAN_V9.md`](./GAME_EVOLUTION_PLAN_V9.md).
 
-GitHub tracking: milestone `V9 Project Rivals`. Epic `#44`. Follow-on issues `#45`, `#46`, `#47`. Carry-over `#12`, `#18`, `#32`.
+GitHub tracking: milestone `V9 Project Rivals`. Epic `#44`. Follow-on issues `#45`, `#46`, `#47`. UI/UX overhaul `#48`. Carry-over `#12`, `#18`, `#32`.
 
-Local working tree only. Nothing in this milestone has been committed, pushed, or deployed.
+V9 gameplay work and the UI/UX overhaul are committed on `main`. Local fixes are not released until they are deployed.
 
 ## Phase A — Baseline and triage — 2026-12-31
 
@@ -99,4 +99,27 @@ V9 is not complete. Known remaining items:
 - Tablet and landscape race layouts
 - Gamepad menu navigation
 - `#18` and `#32` carry-over issues
-- Local-only: nothing is committed, pushed, or deployed
+- UI overhaul is committed on `main`; deployment is still pending unless separately authorized
+
+## UI/UX and art direction overhaul — 2026-12-31
+
+Mandatory visual work inside V9. No V10 and no new gameplay features.
+
+Baseline screenshots: `docs/testing/v9-ui-before/`. After screenshots: `docs/testing/v9-ui-after/`. Identity notes: `docs/architecture/VISUAL_IDENTITY.md`.
+
+| Area | Status | Evidence |
+| --- | --- | --- |
+| Identity, fonts, icons, logo | IMPLEMENTED | Self-hosted Barlow Condensed, Rajdhani, Manrope. Original logo, favicon, SVG icons, biome art. |
+| Menu, Bot Race, garage, maps, career, records, settings, HUD | IMPLEMENTED | Browser and Playwright screenshots listed above. Records no longer show raw race keys. |
+| Garage preview framing | IMPLEMENTED | Resize observer and pulled-back showroom camera. Vehicle fully visible in menu, garage, and race lobby shots. |
+| Automated checks | VERIFIED | `pnpm check` 0/0. `pnpm test` 114 passed. `pnpm build` menu JS 61.17 KB gzip, CSS 7.16 KB gzip, game 1,691.53 KB gzip. |
+| Playwright | VERIFIED | Results garage, race setup, race capture, adventure drive, and mobile race setup passed after the results layout pass. |
+| Perf sample | IMPLEMENTED | Adventure `?perf=1` hold-gas: FPS 55, Frame 19.4 ms, Draws 91, Tris 21220, Chunks 10, Bodies 15, Quality medium. Host overlay FPS is not 60 Hz certification. |
+
+Visual review: the menu, maps, career, records, settings, HUD pedals, and pause overlay no longer use the previous identical dashboard buttons or colored map squares. Race lobby still uses a two-column setup, with illustrated environment cards and named opponents. Tablet layout was not separately certified.
+
+Follow-up layout pass: the main menu is a centered stack. Desktop 1280×800 and 1280×720 show the full menu without clipping. Portrait 390×844 shows the brand, vehicle, actions, dock, and daily/weekly footer. Settings and records headings are centered. Garage and race previews keep their own stage heights.
+
+Results pass: adventure, career, and Bot Race results use a scoreboard layout with a distance or podium hero, skill tiles, reward rows, and award/currency. Screenshots: `docs/testing/v9-ui-after/results-adventure-1280.png`, `results-1280.png`, `results-390.png`, `race-results-1280.png`. Garage return from results still restores the same award.
+
+Menu fit pass: the main menu locks to the viewport on typical desktop and portrait sizes. Measured overflow is 0 at 1280×720, 1280×800, 1366×768, 1920×1080, and 390×844, including the Bot Race record line and the career/daily/weekly footer. Very short windows under 620 px can still scroll.

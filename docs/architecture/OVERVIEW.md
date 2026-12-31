@@ -54,6 +54,7 @@ src/
 - Leaving gameplay disposes the engine. Career starts do not unlock a biome early. Free play never keeps a locked biome selected.
 - V8 keeps the V6/V7 interface and adds Terrain Director inspection, Apex Flow, deterministic weather, a readable personal-best ghost, and `?debug=1` diagnostics. Idle vehicles no longer burn fuel. WebGL probe contexts and disposed renderers release their contexts so repeated menu starts stay available.
 - V9 adds offline Bot Race. Racers share the adventure generator with a race seed salt, matched vehicle class, non-blocking lanes, and automatic revival. Low-quality race rendering merges vehicle bodies, instances wheels and pickups, and rebuilds vehicle views when adaptive quality changes.
+- The V9 UI overhaul replaces the earlier dashboard layout with the Ridge Plate identity, self-hosted fonts, illustrated environment art, and redesigned screens. See [VISUAL_IDENTITY.md](./VISUAL_IDENTITY.md).
 
 ## Related documents
 
@@ -62,3 +63,4 @@ src/
 - [PHYSICS_SYSTEM.md](./PHYSICS_SYSTEM.md)
 - [RENDERING_SYSTEM.md](./RENDERING_SYSTEM.md)
 - [SAVE_SYSTEM.md](./SAVE_SYSTEM.md)
+- [VISUAL_IDENTITY.md](./VISUAL_IDENTITY.md)

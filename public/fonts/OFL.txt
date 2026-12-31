@@ -1,0 +1,9 @@
+Barlow Condensed, Rajdhani, and Manrope are licensed under the SIL Open Font License 1.1.
+
+These files are self-hosted WOFF2 subsets used only by Summit Rush.
+They are not loaded from a third-party runtime CDN.
+
+Copyright notices remain with the original font authors:
+- Barlow Condensed: Jeremy Tribby
+- Rajdhani: Indian Type Foundry
+- Manrope: Mikhail Sharanda

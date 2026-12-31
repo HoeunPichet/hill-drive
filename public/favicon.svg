@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" fill="#101214"/>
-  <path d="M4 46 L20 20 L31 33 L44 14 L60 46 Z" fill="#3d8f52"/>
-  <path d="M4 46 H60 V56 H4 Z" fill="#6a4630"/>
-  <circle cx="22" cy="49" r="5.5" fill="#1a1a1a"/>
-  <circle cx="42" cy="49" r="5.5" fill="#1a1a1a"/>
-  <circle cx="22" cy="49" r="2.2" fill="#d9d3c5"/>
-  <circle cx="42" cy="49" r="2.2" fill="#d9d3c5"/>
-  <path d="M15 45 H49 L45 34 H21 Z" fill="#e8a317"/>
-  <rect x="46" y="10" width="10" height="10" fill="#f0c43a"/>
+  <rect width="64" height="64" fill="#0c1411"/>
+  <path d="M6 50 22 18l10 14 12-20 14 38H6Z" fill="#2f7a48"/>
+  <path d="M6 50h52v8H6z" fill="#6a4630"/>
+  <path d="M8 8h18l-4 8H8V8Zm22 0h18l-4 8H30V8Z" fill="#e8b423"/>
+  <circle cx="22" cy="52" r="5.2" fill="#141816"/>
+  <circle cx="42" cy="52" r="5.2" fill="#141816"/>
+  <circle cx="22" cy="52" r="2" fill="#f3ead4"/>
+  <circle cx="42" cy="52" r="2" fill="#f3ead4"/>
+  <path d="M14 48h36l-4-12H20l-6 12Z" fill="#e8b423"/>
 </svg>

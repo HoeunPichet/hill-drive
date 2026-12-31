@@ -4,6 +4,7 @@ import {
   GHOST_VERSION,
   ROTATION_CLAIM_CAP,
   SAVE_VERSION,
+  WEEKLY_CLAIM_CAP,
   STARTER_BIOME,
   STARTER_MODE,
   STARTER_VEHICLE,
@@ -16,7 +17,7 @@ import { BIOMES, GENERATOR_VERSION, recordKey } from '../game/terrain/biomes';
 import { ACHIEVEMENTS } from '../game/progression/achievements';
 import { CAREER_CHALLENGES } from '../game/progression/career';
 import { trimGhosts } from '../game/progression/ghosts';
-import { isDateKey, parseDateKeys } from '../game/progression/rotation';
+import { isDateKey, isWeekKey, parseDateKeys, parseWeekKeys } from '../game/progression/rotation';
 import type {
   BiomeId,
   CareerProgress,
@@ -27,6 +28,7 @@ import type {
   GhostSample,
   Medal,
   ModeId,
+  LocalStats,
   ModeRecord,
   PaintId,
   QualityPreset,
@@ -83,7 +85,12 @@ export function defaultSettings(): GameSettings {
     controlLayout: 'standard',
     touchScale: 1,
     tutorialSeen: false,
+    tutorialSkipped: false,
   };
+}
+
+export function defaultStats(): LocalStats {
+  return { bestFlips: 0, bestCleanLandings: 0, bestStuntChains: 0, totalRuns: 0 };
 }
 
 export function defaultSave(): SaveData {
@@ -109,6 +116,9 @@ export function defaultSave(): SaveData {
     ghosts: {},
     selectedRotationDate: null,
     rotationClaimed: [],
+    selectedWeeklyKey: null,
+    weeklyClaimed: [],
+    stats: defaultStats(),
   };
 }
 
@@ -183,6 +193,17 @@ function parseSettings(value: unknown): GameSettings {
     controlLayout,
     touchScale: Math.min(1.3, Math.max(0.85, asFiniteNumber(src.touchScale, fallback.touchScale))),
     tutorialSeen: Boolean(src.tutorialSeen),
+    tutorialSkipped: Boolean(src.tutorialSkipped),
+  };
+}
+
+function parseStats(value: unknown): LocalStats {
+  const src = isRecord(value) ? value : {};
+  return {
+    bestFlips: Math.max(0, Math.floor(asFiniteNumber(src.bestFlips, 0))),
+    bestCleanLandings: Math.max(0, Math.floor(asFiniteNumber(src.bestCleanLandings, 0))),
+    bestStuntChains: Math.max(0, Math.floor(asFiniteNumber(src.bestStuntChains, 0))),
+    totalRuns: Math.max(0, Math.floor(asFiniteNumber(src.totalRuns, 0))),
   };
 }
 
@@ -364,6 +385,16 @@ export function migrateSave(raw: unknown): SaveData {
     }
   }
 
+  if (version < 4) {
+    migrated.version = 4;
+    if (migrated.selectedWeeklyKey === undefined) migrated.selectedWeeklyKey = null;
+    if (!Array.isArray(migrated.weeklyClaimed)) migrated.weeklyClaimed = [];
+    if (!isRecord(migrated.stats)) migrated.stats = defaultStats();
+    if (isRecord(migrated.settings)) {
+      migrated.settings = { ...fallback.settings, ...migrated.settings };
+    }
+  }
+
   return validateSave(migrated);
 }
 
@@ -426,5 +457,8 @@ export function validateSave(raw: unknown): SaveData {
     ghosts: parseGhosts(raw.ghosts),
     selectedRotationDate: typeof raw.selectedRotationDate === 'string' && isDateKey(raw.selectedRotationDate) ? raw.selectedRotationDate : null,
     rotationClaimed: parseDateKeys(raw.rotationClaimed, ROTATION_CLAIM_CAP),
+    selectedWeeklyKey: typeof raw.selectedWeeklyKey === 'string' && isWeekKey(raw.selectedWeeklyKey) ? raw.selectedWeeklyKey : null,
+    weeklyClaimed: parseWeekKeys(raw.weeklyClaimed, WEEKLY_CLAIM_CAP),
+    stats: parseStats(raw.stats),
   };
 }

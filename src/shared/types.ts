@@ -62,6 +62,7 @@ export interface GameSettings {
   controlLayout: ControlLayout;
   touchScale: number;
   tutorialSeen: boolean;
+  tutorialSkipped: boolean;
 }
 
 export interface CosmeticState {
@@ -88,6 +89,13 @@ export interface VehicleMastery {
   runs: number;
   finishes: number;
   bestDistance: number;
+}
+
+export interface LocalStats {
+  bestFlips: number;
+  bestCleanLandings: number;
+  bestStuntChains: number;
+  totalRuns: number;
 }
 
 export interface GhostSample {
@@ -130,6 +138,9 @@ export interface SaveData {
   ghosts: Record<string, GhostRecording>;
   selectedRotationDate: string | null;
   rotationClaimed: string[];
+  selectedWeeklyKey: string | null;
+  weeklyClaimed: string[];
+  stats: LocalStats;
 }
 
 export interface HudSnapshot {
@@ -145,6 +156,8 @@ export interface HudSnapshot {
   bestDistance: number;
   elapsed: number;
   stuntLabel: string;
+  stuntChains: number;
+  ghostVisible: boolean;
   mode: ModeId;
   biome: BiomeId;
   surface: SurfaceId;
@@ -165,6 +178,7 @@ export interface RunResult {
   stuntBonus: number;
   careerBonus: number;
   rotationBonus: number;
+  weeklyBonus: number;
   totalAward: number;
   bestDistance: number;
   newBest: boolean;
@@ -174,11 +188,13 @@ export interface RunResult {
   biome: BiomeId;
   cleanLandings: number;
   flips: number;
+  stuntChains: number;
   fuelLeft: number;
   newAchievements: string[];
   challengeId: string | null;
   challengeComplete: boolean;
   practice: boolean;
+  objectiveProgress: string;
 }
 
 export interface InputState {

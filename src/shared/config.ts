@@ -13,7 +13,8 @@ import type {
 } from './types';
 
 export const GAME_TITLE = 'Summit Rush';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
+export const SCORING_VERSION = 1;
 export const SAVE_DB_NAME = 'summit-rush';
 export const SAVE_STORE = 'saves';
 export const SAVE_SLOT = 'slot-1';
@@ -24,6 +25,8 @@ export const GHOST_MAX_RECORDS = 12;
 export const ROTATION_REWARD = 16;
 export const ROTATION_CLAIM_CAP = 60;
 export const ROTATION_HISTORY_DAYS = 7;
+export const WEEKLY_REWARD = 28;
+export const WEEKLY_CLAIM_CAP = 24;
 
 export const PHYSICS_HZ = 60;
 export const PHYSICS_DT = 1 / PHYSICS_HZ;

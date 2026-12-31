@@ -6,7 +6,7 @@ The game is fully client-side. It has no backend and no database server. Progres
 
 Documentation index: [`docs/README.md`](docs/README.md)
 
-Current development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V2.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V2.md)
+Current development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V4.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V4.md)
 
 ## Setup
 

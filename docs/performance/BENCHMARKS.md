@@ -78,6 +78,33 @@ Play sample at the start of that measurement:
 
 These heap values are `performance.memory.usedJSHeapSize` snapshots. They are not a proof of zero leaks.
 
+## V4 baseline, 2026-12-31, before V4 code changes
+
+Production preview countryside drive, stock Trail Jeep, `?perf=1&debug=1`:
+
+| Sample | Result |
+| --- | --- |
+| After ~4 s gas | 49 m, overlay FPS 50, Frame 20.0 ms, Draws 98, Tris 15816, Chunks 11, Bodies 14, Quality medium |
+| Later | 107 m, Draws 40, Tris 6254, Quality medium |
+
+Build: menu JS 41.93 KB gzip, CSS 4.56 KB gzip, garage 1.08 KB, vehicle view 152.57 KB, game 1,685.23 KB. Unit tests: 57 passed.
+
+## V4 after implementation, 2026-12-31
+
+Build: menu JS 44.01 KB gzip, CSS 4.56 KB gzip, garage 1.08 KB, vehicle view 152.57 KB, game 1,686.87 KB. Menu transfer remains under 300 KB compressed. First-play transfer remains under 5 MB compressed.
+
+| Check | Result |
+| --- | --- |
+| Low-quality ferry drive | Overlay FPS 100, Frame 10.0 ms, Draws 88, Tris 13854, Chunks 12, Bodies 17, Quality low |
+| 1920×1080 play sample | 400 frames, mean FPS 100.00, p50 10.0 ms, p95 10.1 ms, p99 10.1 ms, distance 78 m, overlay Draws 120, Tris 20074, Quality high |
+| 30 pause/restart cycles | Completed, errors `[]`. Restart heap 23,287,597–33,180,041 bytes |
+| 30 garage/career/restart cycles | Completed, errors `[]`. Heap 21,125,335–36,239,260 bytes |
+| 30-minute soak, final build | Completed, errors `[]`. Live overlay samples stayed FPS 100 / Quality high. Heap 15,556,472–36,660,420 bytes, last sample 16,512,189. Hold-gas runs repeatedly reached 762 m. After about 19 minutes, later samples were empty HUD on results screens between retries |
+
+The first 30-minute soak, taken before the ferry mesh merge, later dropped to overlay FPS 10 and Quality low, with low-quality Draws up to 118. After merging ferry geometry, a low-quality sample recorded Draws 88. The later 30-minute soak did not reproduce the FPS 10 drop.
+
+These heap values are `performance.memory.usedJSHeapSize` snapshots. They are not a proof of zero leaks. Overlay FPS 100 / 10.0 ms is the host cadence on this machine; it is not a separate 60 Hz panel certification.
+
 ## Not measured
 
 | Check | Status |

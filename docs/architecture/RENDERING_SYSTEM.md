@@ -11,6 +11,7 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 - Desert and volcanic biomes use rocks. Countryside, snow, and jungle use trees or pines.
 - Coins are gold discs with a rim and summit mark. Fuel cans have a cap, handle, and stripe.
 - Logs, rocks, and puddles reuse shared geometry. Ramps build a wedge from the same terrain-following profile as the physics hull.
+- Ferries use a deck, rails, amber stripe, posts, and a small flag. The deck follows the kinematic physics height; posts stay near the rest height so the lift reads clearly.
 - A sky sphere uses a simple top/bottom gradient.
 - Particles are pooled and disabled on the low preset.
 

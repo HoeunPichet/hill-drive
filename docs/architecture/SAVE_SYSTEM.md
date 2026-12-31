@@ -7,7 +7,7 @@ Progress is stored in one IndexedDB slot. There is no remote save service.
 - Database: `summit-rush`
 - Object store: `saves`
 - Key: `slot-1`
-- Current schema version: `3`
+- Current schema version: `4`
 
 If IndexedDB is unavailable, the game uses an in-memory fallback and shows a warning.
 
@@ -38,11 +38,21 @@ Version 3 keeps version 2 progress and adds:
 
 Legacy `biome:mode` records are copied onto generator-versioned keys.
 
+## Version 4 fields
+
+Version 4 keeps version 3 progress and adds:
+
+- `tutorialSkipped`
+- weekly challenge selection and claimed week keys
+- local statistics for settled runs, flips, clean landings, and stunt chains
+
+Version 3 saves migrate without losing career completion, daily claims, unlocks, cosmetics, or records.
+
 ## Validation and migration
 
 `src/storage/schema.ts`:
 
-- migrates version 0, 1, and 2 payloads to version 3
+- migrates version 0, 1, 2, and 3 payloads to version 4
 - clamps currency and upgrade levels
 - drops unknown vehicle, biome, paint, wheel, and achievement IDs
 - unlocks biomes from best distance when appropriate

@@ -27,8 +27,9 @@ pnpm test:all
 | `tests/unit/evolution.test.ts` | Vehicle identity, biome seams, medals, achievements, input mapping, cosmetics |
 | `tests/unit/v2.test.ts` | Surfaces, practice, tuning, career, obstacles, ghosts, adaptive quality, v2 migration, rotation, icon coverage |
 | `tests/unit/vehicle-v3.test.ts` | Vehicle catalog mounts, cosmetic radius lock, wheel spin wrap and interpolation |
-| `tests/unit/obstacle-traversal.test.ts` | Obstacle size envelope, stock-vehicle obstacle passage, jeep drive past the former 384 m stall, reverse recovery |
+| `tests/unit/obstacle-traversal.test.ts` | Obstacle size envelope, stock-vehicle obstacle passage, jeep drive past the former 384 m stall, reverse recovery, career ferries, adventure seed past the first ferry |
 | `tests/unit/terrain-mesh-slope.test.ts` | Adjacent 1 m terrain samples stay within each biome slope cap |
+| `tests/unit/v4.test.ts` | Save v4 migration, weekly once-only reward, bronze-none, tutorial steps, ferry placement, jitter landing, ghost generator bump |
 
 ## Browser coverage
 
@@ -38,7 +39,7 @@ pnpm test:all
 - pause, resume, restart
 - garage purchase and settings persistence, including a version 1 save fixture
 - map select and expanded settings controls
-- career start, daily rotation panel, practice HUD, records
+- career start, daily rotation panel, weekly challenge button, practice HUD, records
 - mobile viewport pedals and rotate hint
 
 ## Manual and device checks
@@ -53,6 +54,6 @@ These remain necessary:
 
 ## Out of scope for current automation
 
-- full 10-minute soak inside the default Playwright suite
+- full soak inside the default Playwright suite; use `tests/e2e/measure.mjs`
 - visual screenshot comparison
 - audio output verification

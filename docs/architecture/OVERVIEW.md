@@ -42,7 +42,9 @@ src/
 - Tuning lives in data files rather than UI code.
 - Existing vehicle IDs (`ridge-runner`, `summit-buggy`, `peak-hauler`) were kept so older saves still load. Display names are Trail Jeep, Dune Buggy, and Rock Crawler. V2 adds `rally-car` (Ridge Rally) and `monster-truck` (Crag Hauler).
 - Career is a progression layer over the existing modes. Practice awards no currency.
-- Save schema is version 3, with migrations from versions 0–2.
+- Save schema is version 4, with migrations from versions 0–3.
+- Generator version is 5. Moving ferries are kinematic decks stepped at 60 Hz.
+- Weekly challenges use local ISO week keys `YYYY-Www`.
 
 ## Related documents
 

@@ -66,6 +66,15 @@ Also implemented in V2:
 - Personal-best ghosts on fixed courses
 - Offline daily rotation keyed by local date, with one reward per date
 
+Also implemented in V4:
+
+- Skippable tutorial lesson: gas, brake, balance, fuel, and landing
+- Offline weekly challenge keyed by local ISO week `YYYY-Www`, with one reward per week
+- Local statistics for settled runs and selected stunt records
+- Clean-landing checks that reject short contact jitter
+
+Scoring version remains 1. A finish slower than bronze still completes the stage and awards `none`.
+
 Not implemented:
 
 - Momentum Mastery

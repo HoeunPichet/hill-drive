@@ -16,7 +16,8 @@ All assets below are original to Summit Rush. No third-party icon packs, Hill Cl
 | Vehicle meshes | Trail Jeep, Dune Buggy, Rock Crawler, Ridge Rally, Crag Hauler | Procedural chamfered bodies, arches, lamps, and merged materials | Original | Shared per spawn | Final |
 | Wheel meshes | Stock, rally, heavy, knobby | Lathe tire, tread blocks, rim, spokes, hub, optional disc | Original | Shared per vehicle | Final |
 | Terrain | Biome and surface vertex colors | Procedural mesh | Original | Per chunk | Final |
-| Obstacles | Logs, rocks, ramps, puddles | Shared low-poly geometry | Original | Shared | Final |
+| Obstacles | Logs, rocks, ramps, puddles, ferries | Shared low-poly geometry; ferry deck, rails, posts, and flag | Original | Shared / per ferry | Final |
+| V4 icons | Ferry, weekly, combo, ghost, tutorial | Inline SVG paths in `src/app/icons.ts` | Original | Bundled with menu JS | Final |
 | Finish gate | Challenge / time-trial / career finish | Boxes | Original | Per run | Final |
 | Ghost marker | Personal-best ghost on fixed courses | Translucent box | Original | One mesh | Final |
 | Water strips | Jungle and volcanic visual water | Plane, no reflections | Original | One mesh | Final |

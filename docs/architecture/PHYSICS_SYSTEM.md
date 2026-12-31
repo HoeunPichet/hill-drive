@@ -23,7 +23,7 @@ Drive uses Rapier engine force, brake, and friction slip. Each vehicle has its o
 
 Wheel mounts are shared by physics and rendering through `wheelLayout()`. Visual wheels read chassis connection, suspension length, spin, and contact from the raycast controller. Cosmetic wheel styles change width and rim look only.
 
-V3 handling tweaks stayed small: Trail Jeep brake force 36 → 38 and suspension relaxation 3.5 → 3.7; Dune Buggy relaxation 3.0 → 3.15. Save version remains 3. Personal records were not versioned because the changes are modest feel adjustments rather than a new course model.
+V3 handling tweaks stayed small: Trail Jeep brake force 36 → 38 and suspension relaxation 3.5 → 3.7; Dune Buggy relaxation 3.0 → 3.15. V4 keeps those vehicle values. Generator version 5 versions records because ferry obstacles change course identity.
 
 | Save ID | Display name | Handling identity |
 | --- | --- | --- |
@@ -45,7 +45,9 @@ Upgrades scale engine, tires/grip, suspension, brakes, and fuel. Tuning presets 
 
 Solid obstacles use the same profile for rendering and Rapier colliders. Ramps are terrain-following wedges with a 4.6 m length and 0.22 m rise. Logs use radius 0.09 and rocks expose 0.11 m. Placement is rejected on slopes above 0.28 or when the combined ramp slope exceeds 0.46. If a grounded vehicle holds throttle and stays nearly stopped for 0.9 s, a small recovery impulse helps it leave a climb or obstacle without raising engine force.
 
-Generator version is `4` in `src/game/terrain/biomes.ts`. Career challenge seeds use a milder slope and jump scale so starter-vehicle courses stay finishable. Practice uses a gentler heightfield and skips solid obstacles.
+Generator version is `5` in `src/game/terrain/biomes.ts`. Career challenge seeds use a milder slope and jump scale so starter-vehicle courses stay finishable. Practice uses a gentler heightfield and skips solid obstacles.
+
+Moving ferries are kinematic cuboids. Each physics step sets the next Y from `ferryHeight()`, a bounded sine around the deck rest height. Ferries spawn only on flatter ground, with a nearby placement search if the first sample is too steep. Open Trail (`seed 111`) and Soft Hands (`seed 231`) place one authored ferry. Adventure courses may place ferries from chunk 4 onward.
 
 ## Limits
 

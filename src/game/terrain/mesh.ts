@@ -4,9 +4,10 @@ import {
   CHUNK_SEGMENTS_Z,
   TRACK_HALF_WIDTH,
 } from '../../shared/config';
-import type { BiomeId } from '../../shared/types';
+import type { BiomeId, ModeId } from '../../shared/types';
 import { BIOMES } from './biomes';
-import { heightAt, isIcyPatch, slopeAt } from './height';
+import { heightAt, slopeAt } from './height';
+import { SURFACES, surfaceAt } from './surfaces';
 
 export interface TerrainMeshData {
   positions: Float32Array;
@@ -17,7 +18,12 @@ export interface TerrainMeshData {
   colliderIndices: Uint32Array;
 }
 
-export function buildChunkMesh(chunkIndex: number, seed: number, biome: BiomeId = 'countryside'): TerrainMeshData {
+export function buildChunkMesh(
+  chunkIndex: number,
+  seed: number,
+  biome: BiomeId = 'countryside',
+  mode: ModeId = 'adventure',
+): TerrainMeshData {
   const startX = chunkIndex * CHUNK_LENGTH;
   const vertsX = CHUNK_SEGMENTS_X + 1;
   const vertsZ = CHUNK_SEGMENTS_Z + 1;
@@ -32,7 +38,7 @@ export function buildChunkMesh(chunkIndex: number, seed: number, biome: BiomeId 
     const z = -TRACK_HALF_WIDTH + (iz / CHUNK_SEGMENTS_Z) * TRACK_HALF_WIDTH * 2;
     for (let ix = 0; ix < vertsX; ix += 1) {
       const x = startX + (ix / CHUNK_SEGMENTS_X) * CHUNK_LENGTH;
-      const y = heightAt(x, seed, biome);
+      const y = heightAt(x, seed, biome, mode);
       const i = iz * vertsX + ix;
       const p = i * 3;
       positions[p] = x;
@@ -42,7 +48,7 @@ export function buildChunkMesh(chunkIndex: number, seed: number, biome: BiomeId 
       colliderVertices[p + 1] = y;
       colliderVertices[p + 2] = z;
 
-      const slope = slopeAt(x, seed, 0.4, biome);
+      const slope = slopeAt(x, seed, 0.4, biome, mode);
       const nx = -slope;
       const ny = 1;
       const nz = 0;
@@ -52,11 +58,11 @@ export function buildChunkMesh(chunkIndex: number, seed: number, biome: BiomeId 
       normals[p + 2] = nz / len;
 
       const edge = Math.abs(z) / TRACK_HALF_WIDTH;
-      const icy = isIcyPatch(x, seed, biome);
+      const surface = SURFACES[surfaceAt(x, seed, biome)];
       const shade = 0.28 + (1 - Math.min(1, Math.abs(slope))) * 0.18;
-      colors[p] = palette.grass[0] + edge * 0.1 + (icy ? 0.08 : 0);
-      colors[p + 1] = palette.grass[1] * (0.85 + shade * 0.2) + (1 - edge) * 0.08 + (icy ? 0.06 : 0);
-      colors[p + 2] = palette.grass[2] + edge * 0.05 + (icy ? 0.1 : 0);
+      colors[p] = surface.color[0] * 0.72 + palette.grass[0] * 0.28 + edge * 0.08;
+      colors[p + 1] = surface.color[1] * (0.78 + shade * 0.18) + palette.grass[1] * 0.16;
+      colors[p + 2] = surface.color[2] * 0.72 + palette.grass[2] * 0.22 + edge * 0.04;
     }
   }
 
@@ -92,10 +98,11 @@ export function chunkSeamHeights(
   chunkIndex: number,
   seed: number,
   biome: BiomeId = 'countryside',
+  mode: ModeId = 'adventure',
 ): { left: number; right: number } {
   const startX = chunkIndex * CHUNK_LENGTH;
   return {
-    left: heightAt(startX, seed, biome),
-    right: heightAt(startX + CHUNK_LENGTH, seed, biome),
+    left: heightAt(startX, seed, biome, mode),
+    right: heightAt(startX + CHUNK_LENGTH, seed, biome, mode),
   };
 }

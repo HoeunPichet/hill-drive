@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CHUNK_SEGMENTS_X, CHUNK_SEGMENTS_Z, QUALITY } from '../../shared/config';
-import type { BiomeId, QualityPreset } from '../../shared/types';
+import type { BiomeId, ModeId, QualityPreset } from '../../shared/types';
 import type { Pickup } from '../gameplay/pickups';
 import { ParticlePool } from '../effects/particles';
+import type { Obstacle } from '../terrain/obstacles';
 import { BIOMES } from '../terrain/biomes';
 import { buildChunkMesh } from '../terrain/mesh';
 import { hash2 } from '../terrain/rng';
@@ -15,6 +17,39 @@ interface ChunkView {
   extras: THREE.Group;
 }
 
+function makeCoinGeometry(): THREE.BufferGeometry {
+  const disc = new THREE.CylinderGeometry(0.34, 0.34, 0.07, 16);
+  const rim = new THREE.TorusGeometry(0.34, 0.035, 6, 16);
+  rim.rotateX(Math.PI / 2);
+  const mark = new THREE.BoxGeometry(0.08, 0.09, 0.18);
+  mark.translate(0, 0.05, 0);
+  const peak = new THREE.ConeGeometry(0.1, 0.12, 3);
+  peak.translate(0, 0.1, 0);
+  const merged = mergeGeometries([disc, rim, mark, peak], false);
+  disc.dispose();
+  rim.dispose();
+  mark.dispose();
+  peak.dispose();
+  return merged ?? new THREE.CylinderGeometry(0.34, 0.34, 0.07, 16);
+}
+
+function makeFuelGeometry(): THREE.BufferGeometry {
+  const body = new THREE.BoxGeometry(0.38, 0.52, 0.24);
+  const cap = new THREE.CylinderGeometry(0.07, 0.07, 0.1, 8);
+  cap.translate(0.1, 0.3, 0);
+  const handle = new THREE.TorusGeometry(0.1, 0.025, 5, 10, Math.PI);
+  handle.rotateY(Math.PI / 2);
+  handle.translate(-0.02, 0.28, 0);
+  const stripe = new THREE.BoxGeometry(0.4, 0.08, 0.25);
+  stripe.translate(0, 0.04, 0);
+  const merged = mergeGeometries([body, cap, handle, stripe], false);
+  body.dispose();
+  cap.dispose();
+  handle.dispose();
+  stripe.dispose();
+  return merged ?? new THREE.BoxGeometry(0.38, 0.52, 0.24);
+}
+
 export class WorldView {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -22,25 +57,36 @@ export class WorldView {
   readonly particles: ParticlePool;
   private readonly chunks = new Map<number, ChunkView>();
   private readonly pickupMeshes = new Map<string, THREE.Object3D>();
+  private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
   private readonly terrainMat: THREE.MeshLambertMaterial;
   private readonly dirtMat: THREE.MeshLambertMaterial;
-  private readonly coinGeo: THREE.CylinderGeometry;
+  private readonly coinGeo: THREE.BufferGeometry;
   private readonly coinMat: THREE.MeshLambertMaterial;
-  private readonly fuelGeo: THREE.BoxGeometry;
+  private readonly fuelGeo: THREE.BufferGeometry;
   private readonly fuelMat: THREE.MeshLambertMaterial;
   private readonly trunkGeo: THREE.CylinderGeometry;
   private readonly leafGeo: THREE.ConeGeometry;
   private readonly rockGeo: THREE.DodecahedronGeometry;
+  private readonly logGeo: THREE.CylinderGeometry;
+  private readonly rampGeo: THREE.BoxGeometry;
+  private readonly puddleGeo: THREE.CylinderGeometry;
   private readonly trunkMat: THREE.MeshLambertMaterial;
   private readonly leafMat: THREE.MeshLambertMaterial;
   private readonly rockMat: THREE.MeshLambertMaterial;
+  private readonly logMat: THREE.MeshLambertMaterial;
+  private readonly rampMat: THREE.MeshLambertMaterial;
+  private readonly puddleMat: THREE.MeshLambertMaterial;
+  private readonly waterMat: THREE.MeshLambertMaterial;
   private quality: QualityPreset;
   private biome: BiomeId;
+  private mode: ModeId = 'adventure';
   private sky: THREE.Mesh;
   private mountains: THREE.Group;
   private mountainMat: THREE.MeshLambertMaterial;
   private finishGate: THREE.Group | null = null;
+  private ghost: THREE.Mesh | null = null;
   private hemi: THREE.HemisphereLight;
+  private water: THREE.Mesh | null = null;
 
   constructor(canvas: HTMLCanvasElement, quality: QualityPreset, biome: BiomeId = 'countryside') {
     this.quality = quality;
@@ -78,16 +124,23 @@ export class WorldView {
 
     this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.dirtMat = new THREE.MeshLambertMaterial({ color: def.dirt });
-    this.coinGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.08, 12);
+    this.coinGeo = makeCoinGeometry();
     this.coinMat = new THREE.MeshLambertMaterial({ color: 0xf0c43a });
-    this.fuelGeo = new THREE.BoxGeometry(0.42, 0.55, 0.28);
+    this.fuelGeo = makeFuelGeometry();
     this.fuelMat = new THREE.MeshLambertMaterial({ color: 0xd6452f });
     this.trunkGeo = new THREE.CylinderGeometry(0.12, 0.16, 1.1, 5);
     this.leafGeo = new THREE.ConeGeometry(0.7, 1.5, 6);
     this.rockGeo = new THREE.DodecahedronGeometry(0.45, 0);
+    this.logGeo = new THREE.CylinderGeometry(0.18, 0.2, 1.8, 6);
+    this.rampGeo = new THREE.BoxGeometry(2.4, 0.28, 2.2);
+    this.puddleGeo = new THREE.CylinderGeometry(1.3, 1.3, 0.06, 10);
     this.trunkMat = new THREE.MeshLambertMaterial({ color: def.decorTrunk });
     this.leafMat = new THREE.MeshLambertMaterial({ color: def.decorLeaf });
     this.rockMat = new THREE.MeshLambertMaterial({ color: def.dirt });
+    this.logMat = new THREE.MeshLambertMaterial({ color: 0x6a4424 });
+    this.rampMat = new THREE.MeshLambertMaterial({ color: 0xc4a15a });
+    this.puddleMat = new THREE.MeshLambertMaterial({ color: 0x3d6a78, transparent: true, opacity: 0.72 });
+    this.waterMat = new THREE.MeshLambertMaterial({ color: 0x3a7a88, transparent: true, opacity: 0.55 });
 
     this.sky = this.buildSky(def.skyTop, def.skyBottom);
     this.scene.add(this.sky);
@@ -104,6 +157,7 @@ export class WorldView {
   }
 
   setQuality(quality: QualityPreset): void {
+    if (this.quality === quality) return;
     this.quality = quality;
     this.renderer.setPixelRatio(resolvePixelRatio(quality));
     this.renderer.shadowMap.enabled = QUALITY[quality].shadows;
@@ -126,8 +180,13 @@ export class WorldView {
     this.chunks.clear();
   }
 
-  syncChunks(active: number[], seed: number, biome: BiomeId = this.biome): void {
+  setMode(mode: ModeId): void {
+    this.mode = mode;
+  }
+
+  syncChunks(active: number[], seed: number, biome: BiomeId = this.biome, mode: ModeId = this.mode): void {
     if (biome !== this.biome) this.setBiome(biome);
+    this.mode = mode;
     const keep = new Set(active);
     for (const [index, chunk] of this.chunks) {
       if (!keep.has(index)) {
@@ -136,7 +195,12 @@ export class WorldView {
         chunk.mesh.geometry.dispose();
         chunk.extras.traverse((obj) => {
           if (obj instanceof THREE.InstancedMesh) obj.dispose();
-          if (obj instanceof THREE.Mesh && obj.geometry !== this.trunkGeo && obj.geometry !== this.leafGeo && obj.geometry !== this.rockGeo) {
+          if (
+            obj instanceof THREE.Mesh &&
+            obj.geometry !== this.trunkGeo &&
+            obj.geometry !== this.leafGeo &&
+            obj.geometry !== this.rockGeo
+          ) {
             obj.geometry.dispose();
           }
         });
@@ -145,7 +209,7 @@ export class WorldView {
     }
     for (const index of active) {
       if (this.chunks.has(index)) continue;
-      const data = buildChunkMesh(index, seed, biome);
+      const data = buildChunkMesh(index, seed, biome, mode);
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
       geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
@@ -153,7 +217,7 @@ export class WorldView {
       geometry.setIndex(new THREE.BufferAttribute(data.indices, 1));
       const mesh = new THREE.Mesh(geometry, this.terrainMat);
       mesh.receiveShadow = QUALITY[this.quality].shadows;
-      const extras = this.buildDecorations(index, seed, biome);
+      const extras = this.buildDecorations(index, seed, biome, mode);
       extras.add(this.buildSkirt(data.positions));
       this.scene.add(mesh, extras);
       this.chunks.set(index, { index, mesh, extras });
@@ -172,20 +236,45 @@ export class WorldView {
       if (pickup.collected) continue;
       let mesh = this.pickupMeshes.get(pickup.id);
       if (!mesh) {
-        mesh =
-          pickup.kind === 'coin'
-            ? new THREE.Mesh(this.coinGeo, this.coinMat)
-            : new THREE.Mesh(this.fuelGeo, this.fuelMat);
+        mesh = pickup.kind === 'coin' ? new THREE.Mesh(this.coinGeo, this.coinMat) : new THREE.Mesh(this.fuelGeo, this.fuelMat);
         this.scene.add(mesh);
         this.pickupMeshes.set(pickup.id, mesh);
       }
       mesh.position.set(pickup.x, pickup.y + Math.sin(time * 3 + pickup.x) * 0.12, pickup.z);
       mesh.rotation.y = time * 1.8;
-      if (pickup.kind === 'coin') mesh.rotation.x = Math.PI / 2;
+      if (pickup.kind === 'coin') mesh.rotation.x = Math.PI / 2.15;
     }
   }
 
-  setFinish(distance: number | null, seed: number, biome: BiomeId): void {
+  syncObstacles(obstacles: Obstacle[]): void {
+    const live = new Set(obstacles.map((item) => item.id));
+    for (const [id, mesh] of this.obstacleMeshes) {
+      if (!live.has(id)) {
+        this.scene.remove(mesh);
+        this.obstacleMeshes.delete(id);
+      }
+    }
+    for (const obstacle of obstacles) {
+      if (this.obstacleMeshes.has(obstacle.id)) continue;
+      let mesh: THREE.Mesh;
+      if (obstacle.kind === 'log') {
+        mesh = new THREE.Mesh(this.logGeo, this.logMat);
+        mesh.rotation.z = Math.PI / 2;
+      } else if (obstacle.kind === 'ramp') {
+        mesh = new THREE.Mesh(this.rampGeo, this.rampMat);
+        mesh.rotation.z = -0.28;
+      } else if (obstacle.kind === 'puddle') {
+        mesh = new THREE.Mesh(this.puddleGeo, this.puddleMat);
+      } else {
+        mesh = new THREE.Mesh(this.rockGeo, this.rockMat);
+      }
+      mesh.position.set(obstacle.x, obstacle.y, obstacle.z);
+      this.scene.add(mesh);
+      this.obstacleMeshes.set(obstacle.id, mesh);
+    }
+  }
+
+  setFinish(distance: number | null, seed: number, biome: BiomeId, mode: ModeId = this.mode): void {
     if (this.finishGate) {
       this.scene.remove(this.finishGate);
       this.finishGate.traverse((obj) => {
@@ -198,7 +287,7 @@ export class WorldView {
     }
     if (distance == null) return;
     const x = distance + 6;
-    const y = heightAt(x, seed, biome);
+    const y = heightAt(x, seed, biome, mode);
     const group = new THREE.Group();
     const postMat = new THREE.MeshLambertMaterial({ color: 0xf3ead7 });
     const bannerMat = new THREE.MeshLambertMaterial({ color: 0xe0a126 });
@@ -215,12 +304,35 @@ export class WorldView {
     this.scene.add(group);
   }
 
+  setGhost(visible: boolean): void {
+    if (!visible) {
+      if (this.ghost) this.ghost.visible = false;
+      return;
+    }
+    if (!this.ghost) {
+      this.ghost = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 0.5, 0.7),
+        new THREE.MeshLambertMaterial({ color: 0x9fd4ea, transparent: true, opacity: 0.38 }),
+      );
+      this.scene.add(this.ghost);
+    }
+    this.ghost.visible = true;
+  }
+
+  syncGhost(x: number, y: number, pitch: number): void {
+    if (!this.ghost) this.setGhost(true);
+    if (!this.ghost) return;
+    this.ghost.position.set(x, y, 0);
+    this.ghost.rotation.z = pitch;
+  }
+
   followSun(x: number, y: number): void {
     this.sun.position.set(x - 18, y + 24, 16);
     this.sun.target.position.set(x + 6, y, 0);
     this.sun.target.updateMatrixWorld();
     this.sky.position.set(x, y, 0);
     this.mountains.position.set(x * 0.35, 0, -18);
+    if (this.water) this.water.position.set(x + 10, 3.4, 0);
   }
 
   render(camera: THREE.Camera): void {
@@ -241,6 +353,7 @@ export class WorldView {
     }
     this.chunks.clear();
     this.pickupMeshes.clear();
+    this.obstacleMeshes.clear();
     this.particles.dispose();
     this.terrainMat.dispose();
     this.dirtMat.dispose();
@@ -251,9 +364,16 @@ export class WorldView {
     this.trunkGeo.dispose();
     this.leafGeo.dispose();
     this.rockGeo.dispose();
+    this.logGeo.dispose();
+    this.rampGeo.dispose();
+    this.puddleGeo.dispose();
     this.trunkMat.dispose();
     this.leafMat.dispose();
     this.rockMat.dispose();
+    this.logMat.dispose();
+    this.rampMat.dispose();
+    this.puddleMat.dispose();
+    this.waterMat.dispose();
     this.mountainMat.dispose();
     this.sky.geometry.dispose();
     (this.sky.material as THREE.Material).dispose();
@@ -267,13 +387,30 @@ export class WorldView {
     this.dirtMat.color.setHex(def.dirt);
     this.trunkMat.color.setHex(def.decorTrunk);
     this.leafMat.color.setHex(def.decorLeaf);
-    this.rockMat.color.setHex(def.dirt);
+    this.rockMat.color.setHex(biome === 'volcanic' ? 0x4a3c38 : def.dirt);
     this.hemi.color.setHex(def.skyBottom);
     this.hemi.groundColor.setHex(def.dirt);
-    this.mountainMat.color.setHex(biome === 'snow' ? 0xc5d4dc : biome === 'desert' ? 0xc4924a : def.decorLeaf);
-    this.particles.setColor(biome === 'snow' ? 0xe8f1f6 : biome === 'desert' ? 0xd8b06a : 0x8a6a3a);
+    this.mountainMat.color.setHex(
+      biome === 'snow' ? 0xc5d4dc : biome === 'desert' ? 0xc4924a : biome === 'volcanic' ? 0x6a4a42 : biome === 'jungle' ? 0x245c34 : def.decorLeaf,
+    );
+    this.particles.setColor(biome === 'snow' ? 0xe8f1f6 : biome === 'desert' ? 0xd8b06a : biome === 'jungle' ? 0x5a4a28 : biome === 'volcanic' ? 0x6a625c : 0x8a6a3a);
     const skyMat = this.sky.material as THREE.MeshBasicMaterial;
     skyMat.color.setHex(def.fog);
+    this.ensureWater(biome === 'jungle' || biome === 'volcanic');
+  }
+
+  private ensureWater(show: boolean): void {
+    if (!show) {
+      if (this.water) this.water.visible = false;
+      return;
+    }
+    if (!this.water) {
+      this.water = new THREE.Mesh(new THREE.PlaneGeometry(80, 10), this.waterMat);
+      this.water.rotation.x = -Math.PI / 2;
+      this.scene.add(this.water);
+    }
+    this.water.visible = true;
+    this.waterMat.color.setHex(this.biome === 'volcanic' ? 0x6a4038 : 0x2f6a58);
   }
 
   private buildSky(top: number, bottom: number): THREE.Mesh {
@@ -337,19 +474,19 @@ export class WorldView {
     return new THREE.Mesh(geometry, this.dirtMat);
   }
 
-  private buildDecorations(chunkIndex: number, seed: number, biome: BiomeId): THREE.Group {
+  private buildDecorations(chunkIndex: number, seed: number, biome: BiomeId, mode: ModeId): THREE.Group {
     const group = new THREE.Group();
     const density = QUALITY[this.quality].decorations;
-    const count = Math.max(1, Math.round((biome === 'desert' ? 4 : 5) * density));
+    const count = Math.max(1, Math.round((biome === 'desert' || biome === 'volcanic' ? 4 : 5) * density));
     const start = chunkIndex * 24;
     const dummy = new THREE.Object3D();
-    if (biome === 'desert') {
+    if (biome === 'desert' || biome === 'volcanic') {
       const rocks = new THREE.InstancedMesh(this.rockGeo, this.rockMat, count);
       for (let i = 0; i < count; i += 1) {
         const x = start + 2 + hash2(chunkIndex * 9 + i, seed + 60) * 20;
         const side = hash2(chunkIndex * 5 + i, seed + 61) > 0.5 ? 1 : -1;
         const z = side * (3.3 + hash2(chunkIndex + i, seed + 62) * 0.6);
-        const y = heightAt(x, seed, biome);
+        const y = heightAt(x, seed, biome, mode);
         const scale = 0.7 + hash2(i + chunkIndex, seed + 63) * 0.6;
         dummy.position.set(x, y + 0.25 * scale, z);
         dummy.scale.setScalar(scale);
@@ -367,10 +504,10 @@ export class WorldView {
       const x = start + 2 + hash2(chunkIndex * 9 + i, seed + 60) * 20;
       const side = hash2(chunkIndex * 5 + i, seed + 61) > 0.5 ? 1 : -1;
       const z = side * (3.3 + hash2(chunkIndex + i, seed + 62) * 0.6);
-      const y = heightAt(x, seed, biome);
-      const scale = (biome === 'snow' ? 0.95 : 0.8) + hash2(i + chunkIndex, seed + 63) * 0.5;
+      const y = heightAt(x, seed, biome, mode);
+      const scale = (biome === 'snow' ? 0.95 : biome === 'jungle' ? 1.15 : 0.8) + hash2(i + chunkIndex, seed + 63) * 0.5;
       dummy.position.set(x, y + 0.55 * scale, z);
-      dummy.scale.set(scale, biome === 'snow' ? scale * 1.25 : scale, scale);
+      dummy.scale.set(scale, biome === 'snow' || biome === 'jungle' ? scale * 1.25 : scale, scale);
       dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);

@@ -1,12 +1,12 @@
 import type { BiomeDefinition, BiomeId } from '../../shared/types';
 
-export const GENERATOR_VERSION = 2;
+export const GENERATOR_VERSION = 3;
 
 export const BIOMES: Record<BiomeId, BiomeDefinition> = {
   countryside: {
     id: 'countryside',
     name: 'Countryside',
-    blurb: 'Balanced hills, readable jumps, steady grip.',
+    blurb: 'Balanced hills, readable jumps, mixed grass and packed dirt.',
     seedSalt: 0,
     maxSlope: 0.92,
     hillAmp: 1,
@@ -57,12 +57,49 @@ export const BIOMES: Record<BiomeId, BiomeDefinition> = {
     decorTrunk: 0x4d5a48,
     decorLeaf: 0xdde7ea,
   },
+  jungle: {
+    id: 'jungle',
+    name: 'Jungle Trail',
+    blurb: 'Muddy ruts, roots, and humid climbs. Keep momentum without spinning out.',
+    seedSalt: 4111,
+    maxSlope: 0.86,
+    hillAmp: 1.05,
+    roughness: 1.22,
+    grip: 0.74,
+    unlockDistance: 280,
+    skyTop: 0x4f8f78,
+    skyBottom: 0xc5e0c8,
+    fog: 0x7eae90,
+    grass: [0.22, 0.42, 0.2],
+    dirt: 0x4a3a22,
+    decorTrunk: 0x3d2a18,
+    decorLeaf: 0x1f6a38,
+  },
+  volcanic: {
+    id: 'volcanic',
+    name: 'Volcanic Ridge',
+    blurb: 'Rocky slopes and marked hazards. Grip is high, landings are harsh.',
+    seedSalt: 5227,
+    maxSlope: 0.9,
+    hillAmp: 1.12,
+    roughness: 1.28,
+    grip: 1.04,
+    unlockDistance: 360,
+    skyTop: 0x6a4a52,
+    skyBottom: 0xe0b090,
+    fog: 0xb88870,
+    grass: [0.38, 0.3, 0.28],
+    dirt: 0x3a2a28,
+    decorTrunk: 0x2a2220,
+    decorLeaf: 0x5a4038,
+  },
 };
 
 export function biomeSeed(seed: number, biome: BiomeId): number {
   return (seed + BIOMES[biome].seedSalt) >>> 0;
 }
 
-export function recordKey(biome: BiomeId, mode: string): string {
-  return `${biome}:${mode}`;
+export function recordKey(biome: BiomeId, mode: string, vehicle?: string): string {
+  const base = `${biome}:${mode}:g${GENERATOR_VERSION}`;
+  return vehicle ? `${base}:${vehicle}` : base;
 }

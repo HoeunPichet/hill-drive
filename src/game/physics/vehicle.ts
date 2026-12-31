@@ -48,7 +48,12 @@ export function spawnVehicle(
     body,
   );
 
-  const inertiaZ = tuning.archetype === 'crawler' ? 20 : tuning.archetype === 'buggy' ? 13 : 16;
+  const inertiaZ =
+    tuning.archetype === 'crawler' || tuning.archetype === 'monster'
+      ? 22
+      : tuning.archetype === 'buggy' || tuning.archetype === 'rally'
+        ? 13
+        : 16;
   body.setAdditionalMassProperties(
     tuning.mass,
     { x: 0, y: tuning.comOffsetY, z: 0 },
@@ -108,13 +113,17 @@ export function destroyVehicle(world: RAPIER.World, vehicle: VehicleHandles): vo
 
 function torqueCurve(speed: number, maxSpeed: number, archetype: VehicleTuning['archetype']): number {
   const n = clamp(Math.abs(speed) / Math.max(1, maxSpeed), 0, 1.25);
-  if (archetype === 'crawler') {
+  if (archetype === 'crawler' || archetype === 'monster') {
     if (n < 0.35) return 1.18 - n * 0.2;
     return Math.max(0.22, 1.05 - (n - 0.35) * 1.15);
   }
   if (archetype === 'buggy') {
     if (n < 0.28) return 0.7 + n * 1.15;
     return Math.max(0.18, 1.08 - (n - 0.28) * 0.82);
+  }
+  if (archetype === 'rally') {
+    if (n < 0.22) return 0.92 + n * 0.9;
+    return Math.max(0.2, 1.12 - (n - 0.22) * 0.78);
   }
   if (n < 0.3) return 0.82 + n * 0.7;
   return Math.max(0.16, 1.02 - (n - 0.3) * 0.95);
@@ -126,6 +135,7 @@ export function applyDrive(
   brake: number,
   dt: number,
   surfaceGrip = 1,
+  rolling = 1,
 ): void {
   const speed = vehicle.controller.currentVehicleSpeed();
   const grounded = isGrounded(vehicle);
@@ -136,7 +146,7 @@ export function applyDrive(
   let engine = 0;
   let brakeForce = 0.7;
   if (throttle > 0.05) {
-    engine = tuning.engineForce * throttle * curve;
+    engine = (tuning.engineForce * throttle * curve) / Math.max(0.85, rolling);
     brakeForce = 0;
   } else if (brake > 0.05) {
     if (speed > 1.05) {

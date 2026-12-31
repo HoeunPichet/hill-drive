@@ -28,9 +28,24 @@ export const MODES: Record<ModeId, ModeDefinition> = {
     silverTime: 64,
     bronzeTime: 86,
   },
+  practice: {
+    id: 'practice',
+    name: 'Practice Course',
+    blurb: 'Learn throttle, brake, and landings. No rewards.',
+    finishDistance: null,
+    goldTime: null,
+    silverTime: null,
+    bronzeTime: null,
+  },
 };
 
-export function medalForTime(mode: ModeId, elapsed: number): Medal {
+export function medalForTime(mode: ModeId, elapsed: number, finishOverride?: { gold: number; silver: number; bronze: number } | null): Medal {
+  if (finishOverride) {
+    if (elapsed <= finishOverride.gold) return 'gold';
+    if (elapsed <= finishOverride.silver) return 'silver';
+    if (elapsed <= finishOverride.bronze) return 'bronze';
+    return 'none';
+  }
   const def = MODES[mode];
   if (def.goldTime == null || def.silverTime == null || def.bronzeTime == null) return 'none';
   if (elapsed <= def.goldTime) return 'gold';

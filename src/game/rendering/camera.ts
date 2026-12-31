@@ -46,12 +46,12 @@ export class FollowCamera {
 
   update(x: number, y: number, vx: number, dt: number): void {
     const lookScale = this.feel.reducedMotion ? 0.45 : 1;
-    const lookAhead = (3.4 + Math.max(0, vx) * 0.18) * lookScale;
+    const lookAhead = (3.6 + Math.max(0, vx) * 0.22) * lookScale;
     const follow = this.feel.reducedMotion ? 7.2 : 4.6;
     this.lookX = damp(this.lookX, x + lookAhead, follow + 0.2, dt);
     this.lookY = damp(this.lookY, y + 1.05, follow - 0.4, dt);
     this.camX = damp(this.camX, x - 5.6, follow - 0.2, dt);
-    this.camY = damp(this.camY, y + 2.85, follow - 0.8, dt);
+    this.camY = damp(this.camY, y + 2.85 + Math.min(0.7, Math.max(0, vx) * 0.03), follow - 0.8, dt);
     this.shake = Math.max(0, this.shake - dt * 1.8);
     const ox = this.shake * Math.sin(performance.now() * 0.04) * 0.35;
     const oy = this.shake * Math.cos(performance.now() * 0.05) * 0.28;

@@ -1,5 +1,5 @@
 import { CHUNK_LENGTH, FUEL_PICKUP_AMOUNT, PICKUP_MAX_SLOPE, PICKUP_RADIUS } from '../../shared/config';
-import type { BiomeId } from '../../shared/types';
+import type { BiomeId, ModeId } from '../../shared/types';
 import { heightAt, slopeAt } from '../terrain/height';
 import { hash2 } from '../terrain/rng';
 
@@ -14,22 +14,27 @@ export interface Pickup {
   collected: boolean;
 }
 
-function fairX(start: number, seed: number, salt: number, biome: BiomeId): number {
+function fairX(start: number, seed: number, salt: number, biome: BiomeId, mode: ModeId): number {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const x = start + 3 + hash2(salt + attempt * 13, seed + 11) * (CHUNK_LENGTH - 6);
-    if (Math.abs(slopeAt(x, seed, 0.4, biome)) <= PICKUP_MAX_SLOPE) return x;
+    if (Math.abs(slopeAt(x, seed, 0.4, biome, mode)) <= PICKUP_MAX_SLOPE) return x;
   }
   return start + CHUNK_LENGTH * 0.5;
 }
 
-export function pickupsForChunk(chunkIndex: number, seed: number, biome: BiomeId = 'countryside'): Pickup[] {
+export function pickupsForChunk(
+  chunkIndex: number,
+  seed: number,
+  biome: BiomeId = 'countryside',
+  mode: ModeId = 'adventure',
+): Pickup[] {
   if (chunkIndex < 1) return [];
   const start = chunkIndex * CHUNK_LENGTH;
   const items: Pickup[] = [];
   const coinCount = 2 + Math.floor(hash2(chunkIndex, seed + 3) * 3);
   for (let i = 0; i < coinCount; i += 1) {
-    const x = fairX(start, seed, chunkIndex * 17 + i, biome);
-    const y = heightAt(x, seed, biome) + 1.15 + hash2(chunkIndex * 31 + i, seed + 21) * 0.45;
+    const x = fairX(start, seed, chunkIndex * 17 + i, biome, mode);
+    const y = heightAt(x, seed, biome, mode) + 1.15 + hash2(chunkIndex * 31 + i, seed + 21) * 0.45;
     items.push({
       id: `c-${chunkIndex}-${i}`,
       kind: 'coin',
@@ -40,12 +45,12 @@ export function pickupsForChunk(chunkIndex: number, seed: number, biome: BiomeId
     });
   }
   if (hash2(chunkIndex, seed + 404) > 0.38) {
-    const x = fairX(start, seed, chunkIndex + 505, biome);
+    const x = fairX(start, seed, chunkIndex + 505, biome, mode);
     items.push({
       id: `f-${chunkIndex}`,
       kind: 'fuel',
       x,
-      y: heightAt(x, seed, biome) + 1.2,
+      y: heightAt(x, seed, biome, mode) + 1.2,
       z: 0,
       collected: false,
     });

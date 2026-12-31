@@ -38,6 +38,8 @@ export interface RunState {
   reason: RunEndReason | null;
   collectedIds: Set<string>;
   stuntLabel: string;
+  finishDistance: number | null;
+  practice: boolean;
 }
 
 export function createRun(
@@ -46,6 +48,7 @@ export function createRun(
   fuelCapacity: number,
   biome: BiomeId = 'countryside',
   mode: ModeId = 'adventure',
+  finishDistance: number | null = MODES[mode].finishDistance,
 ): RunState {
   return {
     runId,
@@ -73,6 +76,8 @@ export function createRun(
     reason: null,
     collectedIds: new Set(),
     stuntLabel: '',
+    finishDistance,
+    practice: mode === 'practice',
   };
 }
 
@@ -119,11 +124,11 @@ export function updateRunProgress(
 
     const impact = Math.abs(run.lastAirVy);
     const clean =
-      run.airTimer > 0.28 &&
+      run.airTimer > 0.22 &&
       groundedWheels >= 2 &&
-      Math.abs(pitch) < 0.55 &&
-      upY > 0.72 &&
-      impact < 9.5;
+      Math.abs(pitch) < 0.62 &&
+      upY > 0.68 &&
+      impact < 10.5;
     if (clean) {
       run.cleanLandings += 1;
       run.stuntLabel = 'Clean landing';
@@ -155,7 +160,7 @@ export function updateRunProgress(
     endRun(run, 'rollover');
     return;
   }
-  const finish = MODES[run.mode].finishDistance;
+  const finish = run.finishDistance;
   if (finish != null && run.distance >= finish) {
     endRun(run, 'finish');
     return;

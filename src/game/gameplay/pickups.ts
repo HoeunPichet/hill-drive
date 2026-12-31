@@ -19,7 +19,26 @@ function fairX(start: number, seed: number, salt: number, biome: BiomeId, mode: 
     const x = start + 3 + hash2(salt + attempt * 13, seed + 11) * (CHUNK_LENGTH - 6);
     if (Math.abs(slopeAt(x, seed, 0.4, biome, mode)) <= PICKUP_MAX_SLOPE) return x;
   }
-  return start + CHUNK_LENGTH * 0.5;
+  let bestX = start + CHUNK_LENGTH * 0.5;
+  let bestSlope = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < 8; i += 1) {
+    const x = start + 3 + i * ((CHUNK_LENGTH - 6) / 7);
+    const slope = Math.abs(slopeAt(x, seed, 0.4, biome, mode));
+    if (slope < bestSlope) {
+      bestSlope = slope;
+      bestX = x;
+    }
+  }
+  return bestX;
+}
+
+function chunkHasFuel(chunkIndex: number, seed: number): boolean {
+  if (chunkIndex < 1) return false;
+  if (hash2(chunkIndex, seed + 404) > 0.38) return true;
+  if (chunkIndex % 3 !== 0) return false;
+  const prev1 = chunkIndex - 1 >= 1 && hash2(chunkIndex - 1, seed + 404) > 0.38;
+  const prev2 = chunkIndex - 2 >= 1 && hash2(chunkIndex - 2, seed + 404) > 0.38;
+  return !prev1 && !prev2;
 }
 
 export function pickupsForChunk(
@@ -44,7 +63,7 @@ export function pickupsForChunk(
       collected: false,
     });
   }
-  if (hash2(chunkIndex, seed + 404) > 0.38) {
+  if (chunkHasFuel(chunkIndex, seed)) {
     const x = fairX(start, seed, chunkIndex + 505, biome, mode);
     items.push({
       id: `f-${chunkIndex}`,

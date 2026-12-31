@@ -1,6 +1,6 @@
 import type { BiomeDefinition, BiomeId } from '../../shared/types';
 
-export const GENERATOR_VERSION = 5;
+export const GENERATOR_VERSION = 6;
 
 export const BIOMES: Record<BiomeId, BiomeDefinition> = {
   countryside: {

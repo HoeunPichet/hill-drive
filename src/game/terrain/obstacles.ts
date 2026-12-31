@@ -1,5 +1,7 @@
 import { CHUNK_LENGTH } from '../../shared/config';
 import type { BiomeId, ModeId } from '../../shared/types';
+import { CAREER_CHALLENGES } from '../progression/career';
+import { courseEnvelope } from './envelopes';
 import { heightAt, slopeAt } from './height';
 import { hash2 } from './rng';
 
@@ -46,7 +48,7 @@ export const OBSTACLE_LIMITS = {
   ferryOmega: 1.55,
 };
 
-const CAREER_SEEDS = [101, 111, 121, 131, 211, 221, 231, 241, 311, 321, 331, 341];
+const CAREER_SEEDS = CAREER_CHALLENGES.map((item) => item.seed);
 
 export function rampRise(): number {
   return OBSTACLE_LIMITS.rampRise;
@@ -74,9 +76,15 @@ export function obstaclesForChunk(
   const x = start + 8 + hash2(chunkIndex, seed + 709) * 8;
   if (CAREER_SEEDS.includes(seed)) {
     const ferryChunk = seed === 231 ? 4 : seed === 111 ? 5 : -1;
-    if (chunkIndex !== ferryChunk) return [];
-    const ferry = placeFerry(chunkIndex, x, seed, biome, mode);
-    return ferry ? [ferry] : [];
+    if (chunkIndex === ferryChunk) {
+      const ferry = placeFerry(chunkIndex, x, seed, biome, mode);
+      return ferry ? [ferry] : [];
+    }
+    if (chunkIndex < 3 || hash2(chunkIndex, seed + 701) < 0.58) return [];
+    if (Math.abs(slopeAt(x, seed, 0.5, biome, mode)) > OBSTACLE_LIMITS.maxPlacementSlope) return [];
+    const kind = pickKind(biome, hash2(chunkIndex, seed + 719));
+    const placed = makeObstacle(chunkIndex, kind, x, seed, biome, mode);
+    return obstacleIsFair(placed, seed, biome, mode) ? [placed] : [];
   }
   const roll = hash2(chunkIndex, seed + 701);
   if (roll < 0.42) return [];
@@ -223,6 +231,7 @@ function pickKind(biome: BiomeId, roll: number): ObstacleKind {
 }
 
 export function obstacleIsFair(obstacle: Obstacle, seed: number, biome: BiomeId, mode: ModeId): boolean {
+  const envelope = courseEnvelope(seed, mode, biome);
   const ahead = heightAt(obstacle.x + 6, seed, biome, mode);
   const here = heightAt(obstacle.x, seed, biome, mode);
   const approach = Math.abs(slopeAt(obstacle.x - obstacle.hx - 1.4, seed, 0.5, biome, mode));
@@ -247,7 +256,8 @@ export function obstacleIsFair(obstacle: Obstacle, seed: number, biome: BiomeId,
     leave <= OBSTACLE_LIMITS.maxPlacementSlope + 0.06 &&
     local <= OBSTACLE_LIMITS.maxPlacementSlope &&
     combined <= OBSTACLE_LIMITS.maxCombinedSlope &&
-    obstacle.rise <= (obstacle.kind === 'ferry' ? 0.26 : 0.26) &&
+    obstacle.rise <= envelope.maxObstacleRise + 0.02 &&
+    local <= Math.min(OBSTACLE_LIMITS.maxPlacementSlope, envelope.maxGrade) &&
     chordError <= OBSTACLE_LIMITS.maxChordError
   );
 }

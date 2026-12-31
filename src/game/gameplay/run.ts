@@ -154,7 +154,7 @@ export function updateRunProgress(
   if (upY < ROLLOVER_DOT) run.rolloverTimer += dt;
   else run.rolloverTimer = Math.max(0, run.rolloverTimer - dt * 1.4);
 
-  const terrainY = heightAt(x, run.seed, run.biome);
+  const terrainY = heightAt(x, run.seed, run.biome, run.mode);
   if (y < terrainY - CRASH_BELOW_TERRAIN) {
     endRun(run, 'crash');
     return;

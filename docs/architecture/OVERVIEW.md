@@ -43,7 +43,7 @@ src/
 - Tuning lives in data files rather than UI code.
 - Existing vehicle IDs (`ridge-runner`, `summit-buggy`, `peak-hauler`) were kept so older saves still load. Display names are Trail Jeep, Dune Buggy, and Rock Crawler. V2 adds `rally-car` (Ridge Rally) and `monster-truck` (Crag Hauler).
 - Career is a progression layer over the existing modes. Practice awards no currency.
-- Save schema is version 6, with migrations from versions 0–5. Version 6 adds Bot Race configuration and local race records.
+- Save schema is version 7, with migrations from versions 0–6. Version 6 adds Bot Race configuration and local race records. Version 7 adds Quick Play memory, the last race seed, and named race presets.
 - Generator version is 6. Terrain envelopes, chunk validation, and a deterministic fallback keep mandatory routes within starter and rally limits.
 - Weekly challenges use local ISO week keys `YYYY-Www`.
 - Local challenges reuse validated seeds. They do not award career, daily, or weekly rewards.
@@ -55,6 +55,7 @@ src/
 - V8 keeps the V6/V7 interface and adds Terrain Director inspection, Apex Flow, deterministic weather, a readable personal-best ghost, and `?debug=1` diagnostics. Idle vehicles no longer burn fuel. WebGL probe contexts and disposed renderers release their contexts so repeated menu starts stay available.
 - V9 adds offline Bot Race. Racers share the adventure generator with a race seed salt, matched vehicle class, non-blocking lanes, and automatic revival. Low-quality race rendering merges vehicle bodies, instances wheels and pickups, and rebuilds vehicle views when adaptive quality changes.
 - The V9 UI overhaul replaces the earlier dashboard layout with the Ridge Plate identity, self-hosted fonts, illustrated environment art, and redesigned screens. See [VISUAL_IDENTITY.md](./VISUAL_IDENTITY.md).
+- V10 replaces separate Maps and Bot Race menu entries with a Play Hub. Play chooses a mode, then a context-aware configuration, then Start Game. Career stays a separate progression entry.
 
 ## Related documents
 

@@ -7,7 +7,7 @@ Progress is stored in one IndexedDB slot. There is no remote save service.
 - Database: `summit-rush`
 - Object store: `saves`
 - Key: `slot-1`
-- Current schema version: `6`
+- Current schema version: `7`
 
 If IndexedDB is unavailable, blocked, or throws on access, the game uses an in-memory fallback and shows a warning.
 
@@ -66,11 +66,21 @@ Version 6 keeps version 5 progress and adds:
 
 Version 5 saves migrate with Medium / 1,000 m / 3 opponents defaults and empty race records. Existing vehicle IDs, unlocks, career, and records stay intact.
 
+## Version 7 fields
+
+Version 7 keeps version 6 progress and adds:
+
+- `lastPlay`: last valid mode, biome, and vehicle for Quick Play
+- `lastRaceSeed`: seed used by Rematch
+- `racePresets`: up to five named Bot Race configurations
+
+Version 6 saves migrate with empty play memory and no presets. Existing race configuration, records, unlocks, and vehicle IDs stay intact.
+
 ## Validation and migration
 
 `src/storage/schema.ts`:
 
-- migrates version 0, 1, 2, 3, 4, and 5 payloads to version 6
+- migrates version 0, 1, 2, 3, 4, 5, and 6 payloads to version 7
 - clamps currency and upgrade levels
 - drops unknown vehicle, biome, paint, wheel, and achievement IDs
 - unlocks biomes from best distance when appropriate

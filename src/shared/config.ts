@@ -13,7 +13,7 @@ import type {
 } from './types';
 
 export const GAME_TITLE = 'Summit Rush';
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const SCORING_VERSION = 1;
 export const SAVE_DB_NAME = 'summit-rush';
 export const SAVE_STORE = 'saves';

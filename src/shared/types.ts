@@ -141,6 +141,16 @@ export interface SaveData {
   selectedWeeklyKey: string | null;
   weeklyClaimed: string[];
   stats: LocalStats;
+  customChallenges: CustomChallenge[];
+  selectedCustomId: string | null;
+}
+
+export interface CustomChallenge {
+  id: string;
+  name: string;
+  biome: BiomeId;
+  mode: ModeId;
+  seed: number;
 }
 
 export interface HudSnapshot {

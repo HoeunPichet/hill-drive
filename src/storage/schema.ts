@@ -16,6 +16,7 @@ import {
 import { BIOMES, GENERATOR_VERSION, recordKey } from '../game/terrain/biomes';
 import { ACHIEVEMENTS } from '../game/progression/achievements';
 import { CAREER_CHALLENGES } from '../game/progression/career';
+import { parseCustomChallenges } from '../game/progression/custom';
 import { trimGhosts } from '../game/progression/ghosts';
 import { isDateKey, isWeekKey, parseDateKeys, parseWeekKeys } from '../game/progression/rotation';
 import type {
@@ -29,6 +30,7 @@ import type {
   Medal,
   ModeId,
   LocalStats,
+  CustomChallenge,
   ModeRecord,
   PaintId,
   QualityPreset,
@@ -119,6 +121,8 @@ export function defaultSave(): SaveData {
     selectedWeeklyKey: null,
     weeklyClaimed: [],
     stats: defaultStats(),
+    customChallenges: [],
+    selectedCustomId: null,
   };
 }
 
@@ -395,6 +399,12 @@ export function migrateSave(raw: unknown): SaveData {
     }
   }
 
+  if (version < 5) {
+    migrated.version = 5;
+    if (!Array.isArray(migrated.customChallenges)) migrated.customChallenges = [];
+    if (migrated.selectedCustomId === undefined) migrated.selectedCustomId = null;
+  }
+
   return validateSave(migrated);
 }
 
@@ -460,5 +470,10 @@ export function validateSave(raw: unknown): SaveData {
     selectedWeeklyKey: typeof raw.selectedWeeklyKey === 'string' && isWeekKey(raw.selectedWeeklyKey) ? raw.selectedWeeklyKey : null,
     weeklyClaimed: parseWeekKeys(raw.weeklyClaimed, WEEKLY_CLAIM_CAP),
     stats: parseStats(raw.stats),
+    customChallenges: parseCustomChallenges(raw.customChallenges),
+    selectedCustomId:
+      typeof raw.selectedCustomId === 'string' && parseCustomChallenges(raw.customChallenges).some((item: CustomChallenge) => item.id === raw.selectedCustomId)
+        ? raw.selectedCustomId
+        : null,
   };
 }

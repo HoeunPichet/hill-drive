@@ -2,6 +2,8 @@ export type ScreenId =
   | 'boot'
   | 'menu'
   | 'maps'
+  | 'career'
+  | 'records'
   | 'loading'
   | 'playing'
   | 'paused'
@@ -12,17 +14,17 @@ export type ScreenId =
 
 export type QualityPreset = 'low' | 'medium' | 'high';
 
-export type VehicleId = 'ridge-runner' | 'summit-buggy' | 'peak-hauler';
+export type VehicleId = 'ridge-runner' | 'summit-buggy' | 'peak-hauler' | 'rally-car' | 'monster-truck';
 
-export type UpgradeId = 'engine' | 'grip' | 'suspension' | 'fuel';
+export type UpgradeId = 'engine' | 'grip' | 'suspension' | 'brakes' | 'fuel';
 
-export type BiomeId = 'countryside' | 'desert' | 'snow';
+export type BiomeId = 'countryside' | 'desert' | 'snow' | 'jungle' | 'volcanic';
 
-export type ModeId = 'adventure' | 'challenge' | 'time-trial';
+export type ModeId = 'adventure' | 'challenge' | 'time-trial' | 'practice';
 
-export type PaintId = 'stock' | 'ember' | 'tide' | 'moss';
+export type PaintId = 'stock' | 'ember' | 'tide' | 'moss' | 'sand' | 'night';
 
-export type WheelStyleId = 'stock' | 'rally' | 'heavy';
+export type WheelStyleId = 'stock' | 'rally' | 'heavy' | 'knobby';
 
 export type ControlLayout = 'standard' | 'arrows';
 
@@ -30,12 +32,21 @@ export type Medal = 'none' | 'bronze' | 'silver' | 'gold';
 
 export type RunEndReason = 'fuel' | 'rollover' | 'crash' | 'finish';
 
-export type VehicleArchetype = 'jeep' | 'buggy' | 'crawler';
+export type VehicleArchetype = 'jeep' | 'buggy' | 'crawler' | 'rally' | 'monster';
+
+export type TuningPreset = 'balanced' | 'climbing' | 'speed';
+
+export type SurfaceId = 'grass' | 'sand' | 'ice' | 'mud' | 'rock';
+
+export type CareerTier = 'introductory' | 'intermediate' | 'advanced';
+
+export type CareerObjective = 'finish' | 'distance' | 'landings' | 'fuel' | 'time';
 
 export interface UpgradeLevels {
   engine: number;
   grip: number;
   suspension: number;
+  brakes: number;
   fuel: number;
 }
 
@@ -45,9 +56,12 @@ export interface GameSettings {
   effectsVolume: number;
   mute: boolean;
   quality: QualityPreset;
+  adaptiveQuality: boolean;
   cameraShake: boolean;
   reducedMotion: boolean;
   controlLayout: ControlLayout;
+  touchScale: number;
+  tutorialSeen: boolean;
 }
 
 export interface CosmeticState {
@@ -61,6 +75,37 @@ export interface ModeRecord {
   bestDistance: number;
   bestTime: number | null;
   medal: Medal;
+}
+
+export interface CareerProgress {
+  completed: string[];
+  medals: Record<string, Medal>;
+  best: Record<string, { distance: number; time: number | null }>;
+  claimed: string[];
+}
+
+export interface VehicleMastery {
+  runs: number;
+  finishes: number;
+  bestDistance: number;
+}
+
+export interface GhostSample {
+  t: number;
+  x: number;
+  y: number;
+  pitch: number;
+}
+
+export interface GhostRecording {
+  version: number;
+  generatorVersion: number;
+  seed: number;
+  biome: BiomeId;
+  mode: ModeId;
+  vehicleId: VehicleId;
+  tuning: TuningPreset;
+  samples: GhostSample[];
 }
 
 export interface SaveData {
@@ -78,6 +123,13 @@ export interface SaveData {
   cosmetics: CosmeticState;
   records: Record<string, ModeRecord>;
   achievements: string[];
+  tuningPreset: TuningPreset;
+  selectedChallenge: string | null;
+  career: CareerProgress;
+  mastery: Record<string, VehicleMastery>;
+  ghosts: Record<string, GhostRecording>;
+  selectedRotationDate: string | null;
+  rotationClaimed: string[];
 }
 
 export interface HudSnapshot {
@@ -95,6 +147,10 @@ export interface HudSnapshot {
   stuntLabel: string;
   mode: ModeId;
   biome: BiomeId;
+  surface: SurfaceId;
+  objective: string;
+  hint: string;
+  quality: QualityPreset;
 }
 
 export interface RunResult {
@@ -107,6 +163,8 @@ export interface RunResult {
   distanceBonus: number;
   landingBonus: number;
   stuntBonus: number;
+  careerBonus: number;
+  rotationBonus: number;
   totalAward: number;
   bestDistance: number;
   newBest: boolean;
@@ -116,7 +174,11 @@ export interface RunResult {
   biome: BiomeId;
   cleanLandings: number;
   flips: number;
+  fuelLeft: number;
   newAchievements: string[];
+  challengeId: string | null;
+  challengeComplete: boolean;
+  practice: boolean;
 }
 
 export interface InputState {
@@ -131,6 +193,7 @@ export interface PerfSnapshot {
   triangles: number;
   chunks: number;
   bodies: number;
+  quality: QualityPreset;
 }
 
 export interface GameEvents {
@@ -138,6 +201,7 @@ export interface GameEvents {
   onRunEnd: (result: RunResult) => void;
   onPauseRequest: () => void;
   onPerf?: (perf: PerfSnapshot) => void;
+  onQuality?: (quality: QualityPreset) => void;
 }
 
 export interface VehicleTuning {
@@ -195,4 +259,31 @@ export interface ModeDefinition {
   goldTime: number | null;
   silverTime: number | null;
   bronzeTime: number | null;
+}
+
+export interface SurfaceProfile {
+  id: SurfaceId;
+  name: string;
+  grip: number;
+  rolling: number;
+  color: [number, number, number];
+  particle: number;
+}
+
+export interface CareerChallenge {
+  id: string;
+  name: string;
+  blurb: string;
+  tier: CareerTier;
+  biome: BiomeId;
+  mode: ModeId;
+  seed: number;
+  finishDistance: number | null;
+  objective: CareerObjective;
+  target: number;
+  bronze: number;
+  silver: number;
+  gold: number;
+  reward: number;
+  requires: string | null;
 }

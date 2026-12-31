@@ -4,6 +4,7 @@ import type {
   ModeId,
   PaintId,
   QualityPreset,
+  TuningPreset,
   UpgradeId,
   UpgradeLevels,
   VehicleId,
@@ -12,10 +13,17 @@ import type {
 } from './types';
 
 export const GAME_TITLE = 'Summit Rush';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const SAVE_DB_NAME = 'summit-rush';
 export const SAVE_STORE = 'saves';
 export const SAVE_SLOT = 'slot-1';
+export const GHOST_VERSION = 1;
+export const GHOST_SAMPLE_DT = 0.1;
+export const GHOST_MAX_SAMPLES = 480;
+export const GHOST_MAX_RECORDS = 12;
+export const ROTATION_REWARD = 16;
+export const ROTATION_CLAIM_CAP = 60;
+export const ROTATION_HISTORY_DAYS = 7;
 
 export const PHYSICS_HZ = 60;
 export const PHYSICS_DT = 1 / PHYSICS_HZ;
@@ -46,6 +54,7 @@ export const STUNT_CHAIN_CAP = 8;
 export const FUEL_PICKUP_AMOUNT = 32;
 export const PICKUP_RADIUS = 1.55;
 export const PICKUP_MAX_SLOPE = 0.72;
+export const PRACTICE_REWARD_CAP = 0;
 
 export const ROLLOVER_DOT = 0.12;
 export const ROLLOVER_SECONDS = 2.15;
@@ -57,6 +66,7 @@ export const UPGRADE_BASE_COST: Record<UpgradeId, number> = {
   engine: 40,
   grip: 35,
   suspension: 35,
+  brakes: 32,
   fuel: 30,
 };
 export const UPGRADE_COST_GROWTH = 1.55;
@@ -156,6 +166,60 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     color: 0x3d7ea6,
     accent: 0x243028,
   },
+  'rally-car': {
+    id: 'rally-car',
+    name: 'Ridge Rally',
+    archetype: 'rally',
+    blurb: 'Quick launch and smooth-course speed. Low clearance on rough ground.',
+    mass: 148,
+    engineForce: 530,
+    brakeForce: 40,
+    reverseForce: 260,
+    frictionSlip: 12.4,
+    suspensionStiffness: 40,
+    suspensionCompression: 2.9,
+    suspensionRelaxation: 3.6,
+    suspensionRest: 0.26,
+    maxSuspensionTravel: 0.16,
+    maxSuspensionForce: 6000,
+    airTorque: 12.6,
+    wheelRadius: 0.34,
+    halfExtents: { x: 1.12, y: 0.18, z: 0.4 },
+    comOffsetY: -0.14,
+    fuelCapacity: 92,
+    fuelBurnRate: 2.7,
+    unlockCost: 240,
+    maxSpeed: 23.2,
+    color: 0xf0d36a,
+    accent: 0x1c2830,
+  },
+  'monster-truck': {
+    id: 'monster-truck',
+    name: 'Crag Hauler',
+    archetype: 'monster',
+    blurb: 'Tall clearance and long travel. Higher center of mass and rollover risk.',
+    mass: 228,
+    engineForce: 575,
+    brakeForce: 48,
+    reverseForce: 300,
+    frictionSlip: 14.2,
+    suspensionStiffness: 30,
+    suspensionCompression: 2.4,
+    suspensionRelaxation: 3.2,
+    suspensionRest: 0.5,
+    maxSuspensionTravel: 0.38,
+    maxSuspensionForce: 8200,
+    airTorque: 9.2,
+    wheelRadius: 0.56,
+    halfExtents: { x: 1.22, y: 0.32, z: 0.54 },
+    comOffsetY: -0.04,
+    fuelCapacity: 118,
+    fuelBurnRate: 3.05,
+    unlockCost: 320,
+    maxSpeed: 16.8,
+    color: 0x6b3fa0,
+    accent: 0x22182c,
+  },
 };
 
 export const PAINTS: Record<PaintId, { id: PaintId; name: string; color: number; cost: number }> = {
@@ -163,18 +227,58 @@ export const PAINTS: Record<PaintId, { id: PaintId; name: string; color: number;
   ember: { id: 'ember', name: 'Ember', color: 0xc4452d, cost: 45 },
   tide: { id: 'tide', name: 'Tide', color: 0x2f7f9a, cost: 45 },
   moss: { id: 'moss', name: 'Moss', color: 0x3f8f4a, cost: 45 },
+  sand: { id: 'sand', name: 'Sand', color: 0xc4a15a, cost: 55 },
+  night: { id: 'night', name: 'Night', color: 0x2a3344, cost: 55 },
 };
 
 export const WHEEL_STYLES: Record<WheelStyleId, { id: WheelStyleId; name: string; width: number; hub: number; cost: number }> = {
   stock: { id: 'stock', name: 'Stock', width: 0.28, hub: 0.42, cost: 0 },
   rally: { id: 'rally', name: 'Rally', width: 0.24, hub: 0.5, cost: 40 },
   heavy: { id: 'heavy', name: 'Heavy', width: 0.34, hub: 0.36, cost: 40 },
+  knobby: { id: 'knobby', name: 'Knobby', width: 0.38, hub: 0.32, cost: 50 },
+};
+
+export const TUNING_PRESETS: Record<
+  TuningPreset,
+  { id: TuningPreset; name: string; blurb: string; engine: number; grip: number; suspension: number; brakes: number; maxSpeed: number }
+> = {
+  balanced: {
+    id: 'balanced',
+    name: 'Balanced',
+    blurb: 'Stock trade-offs. No hidden bonuses.',
+    engine: 1,
+    grip: 1,
+    suspension: 1,
+    brakes: 1,
+    maxSpeed: 1,
+  },
+  climbing: {
+    id: 'climbing',
+    name: 'Climbing',
+    blurb: 'More pull and bite. Slightly lower top speed.',
+    engine: 1.08,
+    grip: 1.06,
+    suspension: 1.04,
+    brakes: 1.02,
+    maxSpeed: 0.94,
+  },
+  speed: {
+    id: 'speed',
+    name: 'Speed',
+    blurb: 'Higher top speed. Softer climb and landing manners.',
+    engine: 1.02,
+    grip: 0.96,
+    suspension: 0.94,
+    brakes: 0.98,
+    maxSpeed: 1.08,
+  },
 };
 
 export const DEFAULT_UPGRADES: UpgradeLevels = {
   engine: 0,
   grip: 0,
   suspension: 0,
+  brakes: 0,
   fuel: 0,
 };
 
@@ -196,20 +300,37 @@ export function upgradeCost(id: UpgradeId, currentLevel: number): number {
   return Math.round(UPGRADE_BASE_COST[id] * UPGRADE_COST_GROWTH ** currentLevel);
 }
 
-export function applyUpgrades(base: VehicleTuning, upgrades: UpgradeLevels): VehicleTuning {
+export function applyTuningPreset(base: VehicleTuning, preset: TuningPreset): VehicleTuning {
+  const tune = TUNING_PRESETS[preset] ?? TUNING_PRESETS.balanced;
+  return {
+    ...base,
+    engineForce: base.engineForce * tune.engine,
+    reverseForce: base.reverseForce * tune.engine,
+    frictionSlip: base.frictionSlip * tune.grip,
+    suspensionStiffness: base.suspensionStiffness * tune.suspension,
+    maxSuspensionForce: base.maxSuspensionForce * tune.suspension,
+    brakeForce: base.brakeForce * tune.brakes,
+    maxSpeed: base.maxSpeed * tune.maxSpeed,
+  };
+}
+
+export function applyUpgrades(base: VehicleTuning, upgrades: UpgradeLevels, preset: TuningPreset = 'balanced'): VehicleTuning {
+  const tuned = applyTuningPreset(base, preset);
   const engine = 1 + upgrades.engine * 0.08;
   const grip = 1 + upgrades.grip * 0.07;
   const suspension = 1 + upgrades.suspension * 0.08;
+  const brakes = 1 + upgrades.brakes * 0.08;
   const fuel = 1 + upgrades.fuel * 0.1;
   return {
-    ...base,
-    engineForce: base.engineForce * engine,
-    reverseForce: base.reverseForce * engine,
-    frictionSlip: base.frictionSlip * grip,
-    suspensionStiffness: base.suspensionStiffness * suspension,
-    maxSuspensionForce: base.maxSuspensionForce * suspension,
-    fuelCapacity: base.fuelCapacity * fuel,
-    fuelBurnRate: base.fuelBurnRate * (1 - upgrades.fuel * 0.03),
+    ...tuned,
+    engineForce: tuned.engineForce * engine,
+    reverseForce: tuned.reverseForce * engine,
+    frictionSlip: tuned.frictionSlip * grip,
+    suspensionStiffness: tuned.suspensionStiffness * suspension,
+    maxSuspensionForce: tuned.maxSuspensionForce * suspension,
+    brakeForce: tuned.brakeForce * brakes,
+    fuelCapacity: tuned.fuelCapacity * fuel,
+    fuelBurnRate: tuned.fuelBurnRate * (1 - upgrades.fuel * 0.03),
   };
 }
 
@@ -229,4 +350,9 @@ export function defaultQuality(): QualityPreset {
 
 export function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+export function wantsPerfOverlay(): boolean {
+  if (typeof window === 'undefined') return false;
+  return import.meta.env.DEV || new URLSearchParams(window.location.search).has('perf');
 }

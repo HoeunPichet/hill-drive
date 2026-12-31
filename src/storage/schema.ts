@@ -1,5 +1,8 @@
 import {
   DEFAULT_UPGRADES,
+  GHOST_MAX_SAMPLES,
+  GHOST_VERSION,
+  ROTATION_CLAIM_CAP,
   SAVE_VERSION,
   STARTER_BIOME,
   STARTER_MODE,
@@ -9,32 +12,42 @@ import {
   defaultQuality,
   prefersReducedMotion,
 } from '../shared/config';
-import { BIOMES, recordKey } from '../game/terrain/biomes';
+import { BIOMES, GENERATOR_VERSION, recordKey } from '../game/terrain/biomes';
 import { ACHIEVEMENTS } from '../game/progression/achievements';
+import { CAREER_CHALLENGES } from '../game/progression/career';
+import { trimGhosts } from '../game/progression/ghosts';
+import { isDateKey, parseDateKeys } from '../game/progression/rotation';
 import type {
   BiomeId,
+  CareerProgress,
   ControlLayout,
   CosmeticState,
   GameSettings,
+  GhostRecording,
+  GhostSample,
   Medal,
   ModeId,
   ModeRecord,
   PaintId,
   QualityPreset,
   SaveData,
+  TuningPreset,
   UpgradeLevels,
   VehicleId,
+  VehicleMastery,
   WheelStyleId,
 } from '../shared/types';
 
 const VEHICLE_IDS = Object.keys(VEHICLES) as VehicleId[];
 const QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
 const BIOME_IDS = Object.keys(BIOMES) as BiomeId[];
-const MODE_IDS: ModeId[] = ['adventure', 'challenge', 'time-trial'];
-const PAINT_IDS: PaintId[] = ['stock', 'ember', 'tide', 'moss'];
-const WHEEL_IDS: WheelStyleId[] = ['stock', 'rally', 'heavy'];
+const MODE_IDS: ModeId[] = ['adventure', 'challenge', 'time-trial', 'practice'];
+const PAINT_IDS: PaintId[] = ['stock', 'ember', 'tide', 'moss', 'sand', 'night'];
+const WHEEL_IDS: WheelStyleId[] = ['stock', 'rally', 'heavy', 'knobby'];
 const LAYOUTS: ControlLayout[] = ['standard', 'arrows'];
 const MEDALS: Medal[] = ['none', 'bronze', 'silver', 'gold'];
+const PRESETS: TuningPreset[] = ['balanced', 'climbing', 'speed'];
+const CHALLENGE_IDS = new Set(CAREER_CHALLENGES.map((item) => item.id));
 
 export function defaultCosmetics(): CosmeticState {
   return {
@@ -49,6 +62,14 @@ export function defaultRecord(): ModeRecord {
   return { bestDistance: 0, bestTime: null, medal: 'none' };
 }
 
+export function defaultCareer(): CareerProgress {
+  return { completed: [], medals: {}, best: {}, claimed: [] };
+}
+
+export function defaultMastery(): Record<string, VehicleMastery> {
+  return { [STARTER_VEHICLE]: { runs: 0, finishes: 0, bestDistance: 0 } };
+}
+
 export function defaultSettings(): GameSettings {
   return {
     masterVolume: 0.7,
@@ -56,9 +77,12 @@ export function defaultSettings(): GameSettings {
     effectsVolume: 0.8,
     mute: false,
     quality: defaultQuality(),
+    adaptiveQuality: true,
     cameraShake: true,
     reducedMotion: prefersReducedMotion(),
     controlLayout: 'standard',
+    touchScale: 1,
+    tutorialSeen: false,
   };
 }
 
@@ -78,6 +102,13 @@ export function defaultSave(): SaveData {
     cosmetics: defaultCosmetics(),
     records: { [recordKey(STARTER_BIOME, STARTER_MODE)]: defaultRecord() },
     achievements: [],
+    tuningPreset: 'balanced',
+    selectedChallenge: null,
+    career: defaultCareer(),
+    mastery: defaultMastery(),
+    ghosts: {},
+    selectedRotationDate: null,
+    rotationClaimed: [],
   };
 }
 
@@ -100,6 +131,7 @@ function parseUpgrades(value: unknown): UpgradeLevels {
     engine: clampLevel(src.engine),
     grip: clampLevel(src.grip),
     suspension: clampLevel(src.suspension),
+    brakes: clampLevel(src.brakes),
     fuel: clampLevel(src.fuel),
   };
 }
@@ -126,6 +158,10 @@ function parseWheelId(value: unknown): WheelStyleId {
   return typeof value === 'string' && WHEEL_IDS.includes(value as WheelStyleId) ? (value as WheelStyleId) : 'stock';
 }
 
+function parsePreset(value: unknown): TuningPreset {
+  return typeof value === 'string' && PRESETS.includes(value as TuningPreset) ? (value as TuningPreset) : 'balanced';
+}
+
 function parseSettings(value: unknown): GameSettings {
   const src = isRecord(value) ? value : {};
   const fallback = defaultSettings();
@@ -141,9 +177,12 @@ function parseSettings(value: unknown): GameSettings {
     effectsVolume: Math.min(1, Math.max(0, asFiniteNumber(src.effectsVolume, fallback.effectsVolume))),
     mute: Boolean(src.mute),
     quality,
+    adaptiveQuality: src.adaptiveQuality === undefined ? fallback.adaptiveQuality : Boolean(src.adaptiveQuality),
     cameraShake: src.cameraShake === undefined ? fallback.cameraShake : Boolean(src.cameraShake),
     reducedMotion: src.reducedMotion === undefined ? fallback.reducedMotion : Boolean(src.reducedMotion),
     controlLayout,
+    touchScale: Math.min(1.3, Math.max(0.85, asFiniteNumber(src.touchScale, fallback.touchScale))),
+    tutorialSeen: Boolean(src.tutorialSeen),
   };
 }
 
@@ -179,15 +218,105 @@ function parseRecords(value: unknown, bestDistance: number): Record<string, Mode
         bestTime,
         medal,
       };
+      const legacy = key.match(/^(countryside|desert|snow):(adventure|challenge|time-trial)$/);
+      if (legacy) {
+        const migrated = recordKey(legacy[1] as BiomeId, legacy[2]!);
+        const current = records[migrated] ?? defaultRecord();
+        records[migrated] = {
+          bestDistance: Math.max(current.bestDistance, records[key]!.bestDistance),
+          bestTime:
+            current.bestTime == null
+              ? records[key]!.bestTime
+              : records[key]!.bestTime == null
+                ? current.bestTime
+                : Math.min(current.bestTime, records[key]!.bestTime),
+          medal: current.medal,
+        };
+      }
     }
   }
   const adventureKey = recordKey(STARTER_BIOME, STARTER_MODE);
-  const current = records[adventureKey] ?? defaultRecord();
+  const current = records[adventureKey] ?? records[`${STARTER_BIOME}:${STARTER_MODE}`] ?? defaultRecord();
   records[adventureKey] = {
     ...current,
     bestDistance: Math.max(current.bestDistance, bestDistance),
   };
   return records;
+}
+
+function parseCareer(value: unknown): CareerProgress {
+  const src = isRecord(value) ? value : {};
+  const completed = Array.isArray(src.completed)
+    ? src.completed.filter((id): id is string => typeof id === 'string' && CHALLENGE_IDS.has(id))
+    : [];
+  const claimed = Array.isArray(src.claimed)
+    ? src.claimed.filter((id): id is string => typeof id === 'string' && CHALLENGE_IDS.has(id))
+    : [];
+  const medals: Record<string, Medal> = {};
+  if (isRecord(src.medals)) {
+    for (const [id, medal] of Object.entries(src.medals)) {
+      if (CHALLENGE_IDS.has(id) && MEDALS.includes(medal as Medal)) medals[id] = medal as Medal;
+    }
+  }
+  const best: CareerProgress['best'] = {};
+  if (isRecord(src.best)) {
+    for (const [id, entry] of Object.entries(src.best)) {
+      if (!CHALLENGE_IDS.has(id) || !isRecord(entry)) continue;
+      best[id] = {
+        distance: Math.max(0, asFiniteNumber(entry.distance, 0)),
+        time: typeof entry.time === 'number' && Number.isFinite(entry.time) ? Math.max(0, entry.time) : null,
+      };
+    }
+  }
+  return { completed: [...new Set(completed)], medals, best, claimed: [...new Set(claimed)] };
+}
+
+function parseMastery(value: unknown): Record<string, VehicleMastery> {
+  const mastery = defaultMastery();
+  if (!isRecord(value)) return mastery;
+  for (const id of VEHICLE_IDS) {
+    const entry = value[id];
+    if (!isRecord(entry)) continue;
+    mastery[id] = {
+      runs: Math.max(0, Math.floor(asFiniteNumber(entry.runs, 0))),
+      finishes: Math.max(0, Math.floor(asFiniteNumber(entry.finishes, 0))),
+      bestDistance: Math.max(0, asFiniteNumber(entry.bestDistance, 0)),
+    };
+  }
+  return mastery;
+}
+
+function parseGhosts(value: unknown): Record<string, GhostRecording> {
+  if (!isRecord(value)) return {};
+  const ghosts: Record<string, GhostRecording> = {};
+  for (const [key, raw] of Object.entries(value)) {
+    if (!isRecord(raw) || !Array.isArray(raw.samples)) continue;
+    const samples: GhostSample[] = [];
+    for (const sample of raw.samples.slice(0, GHOST_MAX_SAMPLES)) {
+      if (!isRecord(sample)) continue;
+      samples.push({
+        t: Math.max(0, asFiniteNumber(sample.t, 0)),
+        x: asFiniteNumber(sample.x, 0),
+        y: asFiniteNumber(sample.y, 0),
+        pitch: asFiniteNumber(sample.pitch, 0),
+      });
+    }
+    if (samples.length < 2) continue;
+    ghosts[key] = {
+      version: Math.floor(asFiniteNumber(raw.version, 0)),
+      generatorVersion: Math.floor(asFiniteNumber(raw.generatorVersion, 0)),
+      seed: Math.floor(asFiniteNumber(raw.seed, 0)),
+      biome: parseBiomeId(raw.biome, STARTER_BIOME),
+      mode: parseModeId(raw.mode, STARTER_MODE),
+      vehicleId: parseVehicleId(raw.vehicleId, STARTER_VEHICLE),
+      tuning: parsePreset(raw.tuning),
+      samples,
+    };
+    if (ghosts[key]!.version !== GHOST_VERSION || ghosts[key]!.generatorVersion !== GENERATOR_VERSION) {
+      delete ghosts[key];
+    }
+  }
+  return trimGhosts(ghosts);
 }
 
 export function migrateSave(raw: unknown): SaveData {
@@ -215,6 +344,21 @@ export function migrateSave(raw: unknown): SaveData {
     if (!isRecord(migrated.cosmetics)) migrated.cosmetics = defaultCosmetics();
     if (!isRecord(migrated.records)) migrated.records = {};
     if (!Array.isArray(migrated.achievements)) migrated.achievements = [];
+    if (isRecord(migrated.settings)) {
+      migrated.settings = { ...fallback.settings, ...migrated.settings };
+    }
+  }
+
+  if (version < 3) {
+    migrated.version = 3;
+    if (isRecord(migrated.upgrades) && migrated.upgrades.brakes === undefined) migrated.upgrades.brakes = 0;
+    if (typeof migrated.tuningPreset !== 'string') migrated.tuningPreset = 'balanced';
+    if (migrated.selectedChallenge === undefined) migrated.selectedChallenge = null;
+    if (!isRecord(migrated.career)) migrated.career = defaultCareer();
+    if (!isRecord(migrated.mastery)) migrated.mastery = defaultMastery();
+    if (!isRecord(migrated.ghosts)) migrated.ghosts = {};
+    if (migrated.selectedRotationDate === undefined) migrated.selectedRotationDate = null;
+    if (!Array.isArray(migrated.rotationClaimed)) migrated.rotationClaimed = [];
     if (isRecord(migrated.settings)) {
       migrated.settings = { ...fallback.settings, ...migrated.settings };
     }
@@ -256,6 +400,10 @@ export function validateSave(raw: unknown): SaveData {
         .filter((id, index, arr) => arr.indexOf(id) === index)
     : [];
 
+  const selectedMode = parseModeId(raw.selectedMode, STARTER_MODE);
+  const selectedChallenge =
+    typeof raw.selectedChallenge === 'string' && CHALLENGE_IDS.has(raw.selectedChallenge) ? raw.selectedChallenge : null;
+
   return {
     version: SAVE_VERSION,
     currency: Math.max(0, Math.floor(asFiniteNumber(raw.currency, 0))),
@@ -266,10 +414,17 @@ export function validateSave(raw: unknown): SaveData {
     settings: parseSettings(raw.settings),
     lastSettledRunId: typeof raw.lastSettledRunId === 'string' ? raw.lastSettledRunId : null,
     selectedBiome: unlockedBiomes.includes(selectedBiome) ? selectedBiome : STARTER_BIOME,
-    selectedMode: parseModeId(raw.selectedMode, STARTER_MODE),
+    selectedMode: selectedMode === 'practice' ? 'adventure' : selectedMode,
     unlockedBiomes,
     cosmetics: parseCosmetics(raw.cosmetics),
     records: parseRecords(raw.records, bestDistance),
     achievements,
+    tuningPreset: parsePreset(raw.tuningPreset),
+    selectedChallenge,
+    career: parseCareer(raw.career),
+    mastery: parseMastery(raw.mastery),
+    ghosts: parseGhosts(raw.ghosts),
+    selectedRotationDate: typeof raw.selectedRotationDate === 'string' && isDateKey(raw.selectedRotationDate) ? raw.selectedRotationDate : null,
+    rotationClaimed: parseDateKeys(raw.rotationClaimed, ROTATION_CLAIM_CAP),
   };
 }

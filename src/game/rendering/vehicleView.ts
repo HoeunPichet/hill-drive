@@ -23,6 +23,8 @@ export class VehicleView {
   private readonly connectionY: number;
   private readonly contactMat: THREE.MeshBasicMaterial;
   private readonly airMat: THREE.MeshBasicMaterial;
+  private readonly wheelDummy = new THREE.Object3D();
+  private wheelInstances: THREE.InstancedMesh | null = null;
   private debug = false;
 
   constructor(
@@ -51,8 +53,8 @@ export class VehicleView {
     const strutMat = new THREE.MeshStandardMaterial({ color: 0x6a6e74, roughness: 0.4, metalness: 0.55 });
     this.disposables.push(paintMat, dark, glass, light, metal, rubber, rim, disc, strutMat);
 
-    const built = buildVehicleBody(tuning, { paint: paintMat, dark, glass, light, metal }, shadows);
-    this.disposables.push(...built.geometries);
+    const built = buildVehicleBody(tuning, { paint: paintMat, dark, glass, light, metal }, shadows, quality === 'low');
+    this.disposables.push(...built.geometries, ...built.materials);
     this.group.add(built.group);
 
     const style = WHEEL_STYLES[wheels];
@@ -63,20 +65,25 @@ export class VehicleView {
     const strutGeo = new THREE.CylinderGeometry(0.028, 0.028, 1, 5);
     this.disposables.push(strutGeo);
 
-    for (let i = 0; i < 4; i += 1) {
-      const assembly = createWheelAssembly(geometries, { rubber, rim, disc }, quality !== 'low');
-      const rest = restWheelPosition(tuning, layout, i);
-      assembly.mount.position.set(rest.x, rest.y, rest.z);
-      assembly.mount.traverse((node) => {
-        if (node instanceof THREE.Mesh) {
-          node.castShadow = shadows;
-          node.receiveShadow = shadows;
-        }
-      });
-      this.group.add(assembly.mount);
-      this.wheels.push(assembly);
+    if (quality === 'low') {
+      this.wheelInstances = new THREE.InstancedMesh(geometries.tire, rubber, 4);
+      this.wheelInstances.castShadow = false;
+      this.wheelInstances.receiveShadow = false;
+      this.group.add(this.wheelInstances);
+    } else {
+      for (let i = 0; i < 4; i += 1) {
+        const assembly = createWheelAssembly(geometries, { rubber, rim, disc }, true, true);
+        const rest = restWheelPosition(tuning, layout, i);
+        assembly.mount.position.set(rest.x, rest.y, rest.z);
+        assembly.mount.traverse((node) => {
+          if (node instanceof THREE.Mesh) {
+            node.castShadow = shadows;
+            node.receiveShadow = shadows;
+          }
+        });
+        this.group.add(assembly.mount);
+        this.wheels.push(assembly);
 
-      if (quality !== 'low') {
         const strut = new THREE.Mesh(strutGeo, strutMat);
         strut.castShadow = shadows;
         this.group.add(strut);
@@ -111,6 +118,7 @@ export class VehicleView {
   }
 
   dispose(): void {
+    this.wheelInstances?.dispose();
     for (const item of this.disposables) item.dispose();
     this.group.removeFromParent();
   }
@@ -120,6 +128,24 @@ export class VehicleView {
   }
 
   private applyWheels(visuals: WheelVisual[]): void {
+    if (this.wheelInstances) {
+      for (let i = 0; i < 4; i += 1) {
+        const visual = visuals[i];
+        if (!visual) continue;
+        this.wheelDummy.position.set(visual.x, visual.y, visual.z);
+        this.wheelDummy.rotation.set(0, 0, visual.spin);
+        this.wheelDummy.updateMatrix();
+        this.wheelInstances.setMatrixAt(i, this.wheelDummy.matrix);
+        const marker = this.markers[i];
+        if (marker) {
+          marker.position.set(visual.x, visual.y - this.tuning.wheelRadius, visual.z);
+          marker.material = visual.contact ? this.contactMat : this.airMat;
+          marker.visible = this.debug;
+        }
+      }
+      this.wheelInstances.instanceMatrix.needsUpdate = true;
+      return;
+    }
     for (let i = 0; i < this.wheels.length; i += 1) {
       const visual = visuals[i];
       const wheel = this.wheels[i];

@@ -143,8 +143,10 @@ export class WorldView {
   readonly sun: THREE.DirectionalLight;
   particles: ParticlePool;
   private readonly chunks = new Map<number, ChunkView>();
-  private readonly pickupMeshes = new Map<string, THREE.Object3D>();
   private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
+  private readonly pickupDummy = new THREE.Object3D();
+  private coinInstances: THREE.InstancedMesh;
+  private fuelInstances: THREE.InstancedMesh;
   private readonly terrainMat: THREE.MeshLambertMaterial;
   private readonly dirtMat: THREE.MeshLambertMaterial;
   private readonly coinGeo: THREE.BufferGeometry;
@@ -169,6 +171,7 @@ export class WorldView {
   private quality: QualityPreset;
   private biome: BiomeId;
   private mode: ModeId = 'adventure';
+  private chunkSeed = 0;
   private sky: THREE.Mesh;
   private mountains: THREE.Group;
   private mountainMat: THREE.MeshLambertMaterial;
@@ -227,6 +230,13 @@ export class WorldView {
     this.coinMat = new THREE.MeshLambertMaterial({ color: 0xf0c43a });
     this.fuelGeo = makeFuelGeometry();
     this.fuelMat = new THREE.MeshLambertMaterial({ color: 0xd6452f });
+    this.coinInstances = new THREE.InstancedMesh(this.coinGeo, this.coinMat, 48);
+    this.fuelInstances = new THREE.InstancedMesh(this.fuelGeo, this.fuelMat, 24);
+    this.coinInstances.count = 0;
+    this.fuelInstances.count = 0;
+    this.coinInstances.frustumCulled = false;
+    this.fuelInstances.frustumCulled = false;
+    this.scene.add(this.coinInstances, this.fuelInstances);
     this.trunkGeo = new THREE.CylinderGeometry(0.12, 0.16, 1.1, 5);
     this.leafGeo = new THREE.ConeGeometry(0.7, 1.5, 6);
     this.rockGeo = new THREE.DodecahedronGeometry(0.45, 0);
@@ -272,6 +282,7 @@ export class WorldView {
       this.particles = new ParticlePool(nextParticles, def.dirt);
       this.scene.add(this.particles.points);
     }
+    this.rebuildChunkExtras();
   }
 
   setBiome(biome: BiomeId): void {
@@ -302,6 +313,7 @@ export class WorldView {
   syncChunks(active: number[], seed: number, biome: BiomeId = this.biome, mode: ModeId = this.mode): void {
     if (biome !== this.biome) this.setBiome(biome);
     this.mode = mode;
+    this.chunkSeed = seed;
     const keep = new Set(active);
     for (const [index, chunk] of this.chunks) {
       if (!keep.has(index)) {
@@ -329,25 +341,27 @@ export class WorldView {
   }
 
   syncPickups(pickups: Pickup[], time: number): void {
-    const live = new Set(pickups.filter((p) => !p.collected).map((p) => p.id));
-    for (const [id, mesh] of this.pickupMeshes) {
-      if (!live.has(id)) {
-        this.scene.remove(mesh);
-        this.pickupMeshes.delete(id);
-      }
-    }
+    let coins = 0;
+    let fuels = 0;
     for (const pickup of pickups) {
       if (pickup.collected) continue;
-      let mesh = this.pickupMeshes.get(pickup.id);
-      if (!mesh) {
-        mesh = pickup.kind === 'coin' ? new THREE.Mesh(this.coinGeo, this.coinMat) : new THREE.Mesh(this.fuelGeo, this.fuelMat);
-        this.scene.add(mesh);
-        this.pickupMeshes.set(pickup.id, mesh);
+      this.pickupDummy.position.set(pickup.x, pickup.y + Math.sin(time * 3 + pickup.x) * 0.12, pickup.z);
+      this.pickupDummy.rotation.set(pickup.kind === 'coin' ? Math.PI / 2.15 : 0, time * 1.8, 0);
+      this.pickupDummy.updateMatrix();
+      if (pickup.kind === 'coin') {
+        this.ensurePickupCapacity('coin', coins + 1);
+        this.coinInstances.setMatrixAt(coins, this.pickupDummy.matrix);
+        coins += 1;
+      } else {
+        this.ensurePickupCapacity('fuel', fuels + 1);
+        this.fuelInstances.setMatrixAt(fuels, this.pickupDummy.matrix);
+        fuels += 1;
       }
-      mesh.position.set(pickup.x, pickup.y + Math.sin(time * 3 + pickup.x) * 0.12, pickup.z);
-      mesh.rotation.y = time * 1.8;
-      if (pickup.kind === 'coin') mesh.rotation.x = Math.PI / 2.15;
     }
+    this.coinInstances.count = coins;
+    this.fuelInstances.count = fuels;
+    this.coinInstances.instanceMatrix.needsUpdate = true;
+    this.fuelInstances.instanceMatrix.needsUpdate = true;
   }
 
   syncObstacles(obstacles: Obstacle[]): void {
@@ -396,7 +410,7 @@ export class WorldView {
     });
   }
 
-  setFinish(distance: number | null, seed: number, biome: BiomeId, mode: ModeId = this.mode): void {
+  setFinish(distance: number | null, seed: number, biome: BiomeId, mode: ModeId = this.mode, halfWidth = 1.6): void {
     if (this.finishGate) {
       this.scene.remove(this.finishGate);
       this.finishGate.traverse((obj) => {
@@ -411,17 +425,18 @@ export class WorldView {
     const x = distance + 6;
     const y = heightAt(x, seed, biome, mode);
     const group = new THREE.Group();
-    const postMat = new THREE.MeshLambertMaterial({ color: 0xf3ead7 });
-    const bannerMat = new THREE.MeshLambertMaterial({ color: 0xe0a126 });
-    const postGeo = new THREE.BoxGeometry(0.16, 2.4, 0.16);
-    const bannerGeo = new THREE.BoxGeometry(0.12, 0.45, 3.2);
-    const left = new THREE.Mesh(postGeo, postMat);
-    const right = new THREE.Mesh(postGeo, postMat);
-    const banner = new THREE.Mesh(bannerGeo, bannerMat);
-    left.position.set(x, y + 1.2, -1.6);
-    right.position.set(x, y + 1.2, 1.6);
-    banner.position.set(x, y + 2.2, 0);
-    group.add(left, right, banner);
+    const post = new THREE.Color(0xf3ead7);
+    const banner = new THREE.Color(0xe0a126);
+    const parts = [
+      this.coloredBox(0.16, 2.4, 0.16, 0, 1.2, -halfWidth, post),
+      this.coloredBox(0.16, 2.4, 0.16, 0, 1.2, halfWidth, post),
+      this.coloredBox(0.12, 0.45, halfWidth * 2, 0, 2.2, 0, banner),
+    ];
+    const geometry = mergeGeometries(parts, false);
+    for (const part of parts) part.dispose();
+    const mesh = new THREE.Mesh(geometry ?? new THREE.BoxGeometry(0.16, 2.4, 0.16), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    group.add(mesh);
+    group.position.set(x, y, 0);
     this.finishGate = group;
     this.scene.add(group);
   }
@@ -497,7 +512,9 @@ export class WorldView {
       this.releaseChunk(chunk);
     }
     this.chunks.clear();
-    this.pickupMeshes.clear();
+    this.scene.remove(this.coinInstances, this.fuelInstances);
+    this.coinInstances.dispose();
+    this.fuelInstances.dispose();
     for (const mesh of this.obstacleMeshes.values()) {
       this.disposeObstacleView(mesh);
     }
@@ -645,13 +662,77 @@ export class WorldView {
 
   private buildMountains(): THREE.Group {
     const group = new THREE.Group();
+    const parts: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 6; i += 1) {
       const geo = new THREE.ConeGeometry(8 + i, 10 + (i % 3) * 3, 5);
-      const mesh = new THREE.Mesh(geo, this.mountainMat);
-      mesh.position.set(i * 22 - 20, 4, 0);
-      group.add(mesh);
+      geo.translate(i * 22 - 20, 4, 0);
+      parts.push(geo);
     }
+    const merged = mergeGeometries(parts, false);
+    for (const part of parts) part.dispose();
+    group.add(new THREE.Mesh(merged ?? new THREE.ConeGeometry(8, 10, 5), this.mountainMat));
     return group;
+  }
+
+  private coloredBox(
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    color: THREE.Color,
+  ): THREE.BufferGeometry {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    geo.translate(x, y, z);
+    const prepared = geo.index ? geo.toNonIndexed() : geo;
+    if (prepared !== geo) geo.dispose();
+    const count = prepared.getAttribute('position').count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      colors[i * 3] = color.r;
+      colors[i * 3 + 1] = color.g;
+      colors[i * 3 + 2] = color.b;
+    }
+    prepared.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    if (!prepared.getAttribute('uv')) {
+      prepared.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    return prepared;
+  }
+
+  private ensurePickupCapacity(kind: 'coin' | 'fuel', needed: number): void {
+    const current = kind === 'coin' ? this.coinInstances : this.fuelInstances;
+    if (needed <= current.instanceMatrix.count) return;
+    const next = new THREE.InstancedMesh(kind === 'coin' ? this.coinGeo : this.fuelGeo, kind === 'coin' ? this.coinMat : this.fuelMat, needed + 8);
+    next.frustumCulled = false;
+    this.scene.remove(current);
+    current.dispose();
+    this.scene.add(next);
+    if (kind === 'coin') this.coinInstances = next;
+    else this.fuelInstances = next;
+  }
+
+  private rebuildChunkExtras(): void {
+    for (const chunk of this.chunks.values()) {
+      this.scene.remove(chunk.extras);
+      chunk.extras.traverse((obj) => {
+        if (obj instanceof THREE.InstancedMesh) obj.dispose();
+        if (
+          obj instanceof THREE.Mesh &&
+          obj.geometry !== this.trunkGeo &&
+          obj.geometry !== this.leafGeo &&
+          obj.geometry !== this.rockGeo
+        ) {
+          obj.geometry.dispose();
+        }
+      });
+      const extras = this.buildDecorations(chunk.index, this.chunkSeed, this.biome, this.mode);
+      const positions = chunk.mesh.geometry.getAttribute('position');
+      extras.add(this.buildSkirt(positions.array as Float32Array));
+      this.scene.add(extras);
+      chunk.extras = extras;
+    }
   }
 
   private buildSkirt(positions: Float32Array): THREE.Mesh {

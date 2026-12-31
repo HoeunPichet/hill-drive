@@ -142,11 +142,25 @@ function addGrille(hx: number, y: number, dark: THREE.BufferGeometry[], slots = 
   }
 }
 
+function colorize(geo: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry {
+  const prepared = prepare(geo);
+  const count = prepared.getAttribute('position').count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i += 1) {
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
+  }
+  prepared.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return prepared;
+}
+
 export function buildVehicleBody(
   tuning: VehicleTuning,
   materials: VehicleMaterials,
   shadows: boolean,
-): { group: THREE.Group; geometries: THREE.BufferGeometry[] } {
+  compact = false,
+): { group: THREE.Group; geometries: THREE.BufferGeometry[]; materials: THREE.Material[] } {
   const group = new THREE.Group();
   const geometries: THREE.BufferGeometry[] = [];
   const hx = tuning.halfExtents.x;
@@ -242,10 +256,34 @@ export function buildVehicleBody(
     addLamps(hx, hz, 0.28, lamp, dark, true);
   }
 
+  if (compact) {
+    const paintColor = (materials.paint as THREE.MeshStandardMaterial).color;
+    const darkColor = (materials.dark as THREE.MeshStandardMaterial).color;
+    const glassColor = (materials.glass as THREE.MeshStandardMaterial).color;
+    const lampColor = (materials.light as THREE.MeshStandardMaterial).color;
+    const metalColor = (materials.metal as THREE.MeshStandardMaterial).color;
+    const parts = [
+      ...paint.map((part) => colorize(part, paintColor)),
+      ...dark.map((part) => colorize(part, darkColor)),
+      ...glass.map((part) => colorize(part, glassColor)),
+      ...lamp.map((part) => colorize(part, lampColor)),
+      ...metal.map((part) => colorize(part, metalColor)),
+    ];
+    const geo = mergeGeometries(parts, false);
+    for (const part of parts) part.dispose();
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const mesh = new THREE.Mesh(geo ?? new THREE.BoxGeometry(0.2, 0.2, 0.2), material);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    group.add(mesh);
+    geometries.push(mesh.geometry);
+    return { group, geometries, materials: [material] };
+  }
+
   geometries.push(addMerged(group, paint, materials.paint, shadows));
   geometries.push(addMerged(group, dark, materials.dark, shadows));
   geometries.push(addMerged(group, glass, materials.glass, false));
   geometries.push(addMerged(group, lamp, materials.light, false));
   geometries.push(addMerged(group, metal, materials.metal, shadows));
-  return { group, geometries };
+  return { group, geometries, materials: [] };
 }

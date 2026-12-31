@@ -14,6 +14,7 @@ export class FollowCamera {
   private camY = 9;
   private shake = 0;
   private camZ = 10.4;
+  private raceView = false;
   private feel: CameraFeel = { shake: true, reducedMotion: false };
 
   constructor(aspect: number) {
@@ -26,20 +27,25 @@ export class FollowCamera {
     this.feel = feel;
   }
 
+  setRaceView(enabled: boolean): void {
+    this.raceView = enabled;
+    this.resize(this.camera.aspect);
+  }
+
   resize(aspect: number): void {
     this.camera.aspect = aspect;
     const portrait = aspect < 0.75;
     this.camera.fov = portrait ? 70 : 50;
-    this.camZ = portrait ? 16.2 : 10.4;
+    this.camZ = portrait ? (this.raceView ? 21.4 : 16.2) : this.raceView ? 16.8 : 10.4;
     this.camera.updateProjectionMatrix();
   }
 
   snap(x: number, y: number): void {
     const portrait = this.camera.aspect < 0.75;
-    this.lookX = x + (portrait ? 2.4 : 5.1);
-    this.lookY = y + 1.15;
-    this.camX = x - (portrait ? 3.4 : 5.8);
-    this.camY = y + 3.15;
+    this.lookX = x + (portrait ? (this.raceView ? 5.4 : 2.4) : this.raceView ? 3.2 : 5.1);
+    this.lookY = y + (this.raceView ? 0.72 : 1.15);
+    this.camX = x - (portrait ? (this.raceView ? 7.4 : 3.4) : this.raceView ? 10.4 : 5.8);
+    this.camY = y + (this.raceView ? 5.35 : 3.15);
     this.shake = 0;
     this.camera.position.set(this.camX, this.camY, this.camZ);
     this.camera.lookAt(this.lookX, this.lookY, 0);
@@ -53,13 +59,16 @@ export class FollowCamera {
   update(x: number, y: number, vx: number, dt: number, aheadY = y): void {
     const lookScale = this.feel.reducedMotion ? 0.45 : 1;
     const portrait = this.camera.aspect < 0.75;
-    const lookAhead = ((portrait ? 2.4 : 5.3) + Math.max(0, vx) * 0.32) * lookScale;
+    const lookAhead = this.raceView
+      ? ((portrait ? 5.2 : 2.2) + Math.max(0, vx) * 0.1) * lookScale
+      : ((portrait ? 2.4 : 5.3) + Math.max(0, vx) * 0.32) * lookScale;
     const follow = this.feel.reducedMotion ? 7.2 : 4.6;
     const crest = Math.max(0, aheadY - y) * (this.feel.reducedMotion ? 0.18 : 0.38);
+    const back = portrait ? (this.raceView ? 7.4 : 3.4) : this.raceView ? 10.4 : 5.8;
     this.lookX = damp(this.lookX, x + lookAhead, follow + 0.2, dt);
-    this.lookY = damp(this.lookY, y + 1.22 + crest, follow - 0.4, dt);
-    this.camX = damp(this.camX, x - (portrait ? 3.4 : 5.8), follow - 0.2, dt);
-    this.camY = damp(this.camY, y + 3.28 + Math.min(0.7, Math.max(0, vx) * 0.03) + crest * 0.35, follow - 0.8, dt);
+    this.lookY = damp(this.lookY, y + (this.raceView ? 0.78 : 1.22) + crest, follow - 0.4, dt);
+    this.camX = damp(this.camX, x - back, follow - 0.2, dt);
+    this.camY = damp(this.camY, y + (this.raceView ? 5.35 : 3.28) + Math.min(0.7, Math.max(0, vx) * 0.03) + crest * 0.35, follow - 0.8, dt);
     this.shake = Math.max(0, this.shake - dt * 1.8);
     const ox = this.shake * Math.sin(performance.now() * 0.04) * 0.35;
     const oy = this.shake * Math.cos(performance.now() * 0.05) * 0.28;

@@ -104,10 +104,16 @@ export function createSharedWheelGeometries(
   return { tire, rim: rimGeometry(radius, width, spokes), disc };
 }
 
-export function createWheelAssembly(geometries: SharedWheelGeometries, materials: WheelMaterials, showDisc: boolean): WheelAssembly {
+export function createWheelAssembly(
+  geometries: SharedWheelGeometries,
+  materials: WheelMaterials,
+  showDisc: boolean,
+  showRim = true,
+): WheelAssembly {
   const mount = new THREE.Group();
   const spin = new THREE.Group();
-  spin.add(new THREE.Mesh(geometries.tire, materials.rubber), new THREE.Mesh(geometries.rim, materials.rim));
+  spin.add(new THREE.Mesh(geometries.tire, materials.rubber));
+  if (showRim) spin.add(new THREE.Mesh(geometries.rim, materials.rim));
   if (showDisc) spin.add(new THREE.Mesh(geometries.disc, materials.disc));
   mount.add(spin);
   return { mount, spin };

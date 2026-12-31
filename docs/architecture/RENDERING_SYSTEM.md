@@ -4,7 +4,7 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 
 ## Scene
 
-`WorldView` owns the gameplay renderer, lights, sky, distant mountains, terrain chunks, pickups, finish gate, and particles.
+`WorldView` owns the gameplay renderer, lights, sky, distant mountains, terrain chunks, pickups, finish gate, and particles. Disposing a run releases chunk extras, the finish gate, ghost mesh, water, mountains, and the shadow map along with the shared materials.
 
 - Terrain uses vertex colors from the active biome and surface profile.
 - Decorations are instanced and recycled with chunks.
@@ -13,11 +13,11 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 - Logs, rocks, and puddles reuse shared geometry. Ramps build a wedge from the same terrain-following profile as the physics hull.
 - Ferries use a deck, rails, amber stripe, posts, and a small flag. The deck follows the kinematic physics height; posts stay near the rest height so the lift reads clearly.
 - A sky sphere uses a simple top/bottom gradient.
-- Particles are pooled and disabled on the low preset.
+- Particles are pooled. The low preset keeps a small pool of 10 so landing and slip dust still appear.
 
 ## Camera
 
-`FollowCamera` uses a 50° FOV and a 10.4 side offset in landscape so the vehicle and upcoming terrain stay readable. Portrait aspects below 0.75 use FOV 70 and a 16.2 side offset, with a shorter look-ahead, so the vehicle stays in frame on narrow phones. Speed-dependent look-ahead remains bounded. Landing shake is capped at 0.2. Settings can disable shake and enable reduced motion. Camera-side decorations sit farther from the driving line so trees and rocks are less likely to hide the vehicle.
+`FollowCamera` uses a 50° FOV and a 10.4 side offset in landscape so the vehicle and upcoming terrain stay readable. Portrait aspects below 0.75 use FOV 70 and a 16.2 side offset, with a shorter look-ahead, so the vehicle stays in frame on narrow phones. Speed-dependent look-ahead remains bounded. The camera also lifts toward upcoming crest height so the next hill stays visible. Landing shake is capped at 0.2. Settings can disable shake and enable reduced motion. Camera-side decorations sit farther from the driving line so trees and rocks are less likely to hide the vehicle.
 
 ## Vehicles
 
@@ -40,7 +40,7 @@ Adaptive quality can change pixel ratio, shadows, and decorative cost with hyste
 
 | Preset | Pixel ratio cap | Shadows | Particles | Tire marks flag |
 | --- | --- | --- | --- | --- |
-| Low | 1.15 | off | 0 | off |
+| Low | 1.15 | off | 10 | off |
 | Medium | 1.5 | on | 28 | off |
 | High | 2.0 | on | 48 | on |
 

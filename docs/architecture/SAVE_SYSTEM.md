@@ -9,7 +9,7 @@ Progress is stored in one IndexedDB slot. There is no remote save service.
 - Key: `slot-1`
 - Current schema version: `5`
 
-If IndexedDB is unavailable, the game uses an in-memory fallback and shows a warning.
+If IndexedDB is unavailable, blocked, or throws on access, the game uses an in-memory fallback and shows a warning.
 
 ## Version 2 fields
 

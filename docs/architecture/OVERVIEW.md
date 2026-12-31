@@ -48,6 +48,9 @@ src/
 - Local challenges reuse validated seeds. They do not award career, daily, or weekly rewards.
 - V6 player-facing screens share semantic CSS tokens and racing layouts in `src/app.css`. The menu lazy-loads the same vehicle preview used by the garage and disposes it on leave.
 - Pause restart and garage spending ask for confirmation. R still requests restart through the existing game event path.
+- V7 keeps the V6 interface and adds throttle/brake ramping, landing stability, crest camera look-ahead, combo feedback, and a small low-quality particle pool. Engine force values were not raised to hide terrain problems.
+- Hidden tabs pause a running session and resume it when the tab is visible again, unless the player had already paused. WebGL context loss opens the pause menu. IndexedDB access failures fall back to memory storage.
+- Leaving gameplay disposes the engine. Career starts do not unlock a biome early. Free play never keeps a locked biome selected.
 
 ## Related documents
 

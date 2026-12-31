@@ -21,9 +21,9 @@ pnpm test:all
 | --- | --- |
 | `tests/unit/terrain.test.ts` | Deterministic countryside height, seams, slope bound, chunk budget |
 | `tests/unit/physics-smoke.test.ts` | Vehicle stays on generated trimesh collision |
-| `tests/unit/gameplay.test.ts` | Scoring, settlement once, fuel, pickups, landed flips |
-| `tests/unit/save.test.ts` | Corruption fallback, v0/v1 migration, clamping, memory store |
-| `tests/unit/lifecycle.test.ts` | Fixed timestep, catch-up bound, pause/hidden lifecycle |
+| `tests/unit/gameplay.test.ts` | Scoring, settlement once, fuel, pickups, landed flips, career biome sanitize |
+| `tests/unit/save.test.ts` | Corruption fallback, v0/v1 migration, clamping, memory store, IndexedDB access failure |
+| `tests/unit/lifecycle.test.ts` | Fixed timestep, catch-up bound, pause/hidden lifecycle, resume after visibility returns |
 | `tests/unit/evolution.test.ts` | Vehicle identity, biome seams, medals, achievements, input mapping, cosmetics |
 | `tests/unit/v2.test.ts` | Surfaces, practice, tuning, career, obstacles, ghosts, adaptive quality, v2 migration, rotation, icon coverage |
 | `tests/unit/vehicle-v3.test.ts` | Vehicle catalog mounts, cosmetic radius lock, wheel spin wrap and interpolation |
@@ -32,17 +32,23 @@ pnpm test:all
 | `tests/unit/v4.test.ts` | Save v4 migration, weekly once-only reward, bronze-none, tutorial steps, ferry placement, jitter landing, ghost generator bump |
 | `tests/unit/v5.test.ts` | Envelopes, 100 seeds per biome, career validation, fuel spacing, cache bound, career and biome traversal, save v5, local challenges |
 | `tests/unit/driving-v5.test.ts` | Starter acceleration, braking, and vehicle distinction |
+| `tests/unit/driving-v7.test.ts` | Stock accel/brake distinction and stunt-chain credit |
 
 ## Browser coverage
 
 `tests/e2e/game.spec.ts` currently checks:
 
 - menu start and keyboard driving
+- leaving a run disposes the gameplay engine
 - pause, resume, restart confirmation
 - garage purchase confirmation and settings persistence, including a version 1 save fixture
 - map select and expanded settings controls
+- results Garage returns to the same settled run
+- starting Dune Gate does not unlock Desert for free play
 - career start, daily rotation panel, weekly challenge button, local challenge panel, practice HUD, records
 - mobile viewport pedals and rotate hint
+
+`tests/e2e/resilience-v7.mjs` checks tab visibility, resize, WebGL context loss/restore, corrupt saves, and unavailable IndexedDB.
 
 ## Manual and device checks
 

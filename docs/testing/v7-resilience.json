@@ -1,0 +1,55 @@
+{
+  "base": "http://127.0.0.1:4173",
+  "visibility": {
+    "beforeHide": "6 m",
+    "hiddenDistance": "6 m",
+    "hiddenDistanceLater": "6 m",
+    "afterShow": "18 m",
+    "pausedWhileHidden": true,
+    "resumedAfterShow": true
+  },
+  "resize": {
+    "portraitHud": true,
+    "portraitPedals": true,
+    "landscapeHud": true
+  },
+  "contextLoss": {
+    "lost": {
+      "supported": true
+    },
+    "pauseAfterLoss": true,
+    "restored": {
+      "supported": true
+    },
+    "hudAfterRestore": true,
+    "pauseAfterRestore": true
+  },
+  "corruptSave": {
+    "corruptMenu": true,
+    "corruptCurrency": "0"
+  },
+  "unavailableStorage": {
+    "missing": {
+      "label": "missing",
+      "menu": true,
+      "warning": true,
+      "hud": true,
+      "pageErrors": []
+    },
+    "openThrows": {
+      "label": "openThrows",
+      "menu": true,
+      "warning": true,
+      "hud": true,
+      "pageErrors": []
+    },
+    "accessThrows": {
+      "label": "accessThrows",
+      "menu": true,
+      "warning": true,
+      "hud": true,
+      "pageErrors": []
+    }
+  },
+  "errors": []
+}

@@ -7,16 +7,23 @@ Status date: 2026-12-31.
 | Item | Status | Evidence |
 | --- | --- | --- |
 | `pnpm check` | VERIFIED | 0 errors, 0 warnings |
-| Unit tests | VERIFIED | 77 passed |
+| Unit tests | VERIFIED | 82 passed |
 | Production build | VERIFIED | `pnpm build` succeeded |
 | Browser startup and drive | VERIFIED | Playwright |
 | Pause, resume, restart confirmation | VERIFIED | Playwright |
 | Garage purchase confirmation and mute persistence | VERIFIED | Playwright, including v1 fixture load |
-| Map select and extra settings | VERIFIED | Playwright |
+| Map select and extra settings | VERIFIED | Playwright, including Endless Adventure select |
+| V7 driving distinction and stunt chains | VERIFIED | `tests/unit/driving-v7.test.ts` |
+| Stock Hill Challenge and adventure drives | VERIFIED | Headed Playwright hold-gas sessions |
 | Career start, practice, records, rotation panel, weekly button, local challenge panel | VERIFIED | Playwright |
 | Mobile viewport pedals and rotate hint | VERIFIED | Playwright 390×844 |
 | Vehicle catalog and wheel interpolation | VERIFIED | `tests/unit/vehicle-v3.test.ts` |
 | Terrain envelopes, 100 seeds per biome, career traversal | VERIFIED | `tests/unit/v5.test.ts` |
+| Hidden-tab pause and resume after visibility returns | VERIFIED | `tests/unit/lifecycle.test.ts`, `docs/testing/v7-resilience.json` |
+| Corrupt and unavailable local storage | VERIFIED | Unit save tests and `docs/testing/v7-resilience.json` |
+| Leaving a run disposes the engine | VERIFIED | Playwright `data-engine-live` |
+| Results Garage returns to the same award | VERIFIED | Playwright First Gate finish, Garage, Back, Drive again |
+| Dune Gate start does not unlock Desert | VERIFIED | Playwright locked Desert and free-play Countryside adventure |
 
 ## Implemented features
 
@@ -39,6 +46,7 @@ Status date: 2026-12-31.
 | Terrain envelopes, fallback, fuel spacing | Implemented | 100-seed generator suite and career validation |
 | Local challenges | Implemented | Unit cap/validation tests; browser save-and-drive of seed 42 |
 | V6 racing UI | Implemented | Browser screenshots in `docs/testing/v6-after/` |
+| V7 driving, camera, combo, audio, maps, and lifecycle polish | Implemented | `docs/roadmap/GAME_EVOLUTION_PROGRESS_V7.md` |
 | Gamepad | Implemented | Hardware test NOT RUN |
 | Tire marks | Not implemented | Config flag only |
 | Momentum Mastery | Not implemented | Deferred optional metric |
@@ -50,14 +58,15 @@ Status date: 2026-12-31.
 
 | Item | Status |
 | --- | --- |
-| Low-quality draw calls under 100 | VERIFIED | V6 portrait sample: Draws 25, Tris 3748, Quality low |
+| Low-quality draw calls under 100 | VERIFIED | V7 low sample: Draws 98 then 96, Tris 15600 then 15312, Quality low |
 | 30 garage/career/restart cycles | VERIFIED | 30 cycles completed, errors `[]` |
 | 30 restart cycles | VERIFIED | 30 restarts completed, errors `[]` |
-| 30-minute soak | VERIFIED | Final-build soak completed, errors `[]`; overlay samples FPS 48–100, Quality high |
-| 60 FPS at 1080p | UNVERIFIED | Overlay samples reported FPS 50 / 20.0 ms on this host; this is not a separate 60 Hz panel certification |
+| 30-minute soak | VERIFIED | Final soak before later lifecycle fixes completed, errors `[]`; overlay samples FPS 25–100 |
+| Tab visibility, resize, context loss/restore | VERIFIED | `docs/testing/v7-resilience.json` |
+| 60 FPS at 1080p | UNVERIFIED | Play sample mean FPS 100 / p95 10.1 ms on this host; this is not a separate 60 Hz panel certification |
 | Mid-range mobile 30 FPS | NOT RUN |
 | Real touch device | NOT RUN |
 
 ## Manual notes
 
-Browser checks on the production preview confirmed the redesigned menu, garage, maps, career, settings, records, compact HUD, pause confirmation, and portrait framing at 360×800 and 390×844. Before screenshots are in `docs/testing/v6-before/`. After screenshots are in `docs/testing/v6-after/`. Those checks are observational, not device benchmarks.
+Browser checks on the production preview confirmed the V6 menu, garage, maps, career, settings, records, compact HUD, pause confirmation, and portrait framing. V7 after screenshots are in `docs/testing/v7-after/`. Live play finished Hill Challenge, selected Endless Adventure from Maps, and settled rewards. A later bug-pass drive reached 404 m with 50 coins, crossed a ferry, paused, opened Settings, resumed, and left to the menu. Screenshots are in `docs/testing/v7-bugpass/`. Those checks are observational, not device benchmarks.

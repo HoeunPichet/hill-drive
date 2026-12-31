@@ -1,0 +1,37 @@
+[
+  {
+    "vehicleId": "ridge-runner",
+    "accelSteps": 67,
+    "cruise": 10.061915397644043,
+    "brakeSteps": 75,
+    "brakeDistance": 5.399500846862793
+  },
+  {
+    "vehicleId": "summit-buggy",
+    "accelSteps": 51,
+    "cruise": 10.077427864074707,
+    "brakeSteps": 66,
+    "brakeDistance": 4.840176582336426
+  },
+  {
+    "vehicleId": "peak-hauler",
+    "accelSteps": 81,
+    "cruise": 10.019087791442871,
+    "brakeSteps": 94,
+    "brakeDistance": 6.649269104003906
+  },
+  {
+    "vehicleId": "rally-car",
+    "accelSteps": 45,
+    "cruise": 10.171491622924805,
+    "brakeSteps": 70,
+    "brakeDistance": 5.065959930419922
+  },
+  {
+    "vehicleId": "monster-truck",
+    "accelSteps": 94,
+    "cruise": 10.002406120300293,
+    "brakeSteps": 104,
+    "brakeDistance": 7.230978012084961
+  }
+]

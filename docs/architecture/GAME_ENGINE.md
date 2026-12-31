@@ -10,11 +10,15 @@
 - Frame delta is clamped to 0.1 s.
 - Rendering interpolates between the previous and current physics poses and wheel states.
 - Pause, hidden tabs, and WebGL context loss stop simulation and clear held input.
+- Returning to a visible tab resumes a run that was paused only because the tab was hidden. A player pause stays paused.
+- WebGL context loss opens the pause menu. Context restore resizes the renderer and leaves the run paused until the player resumes.
 - Resume restores keyboard keys that are still physically held.
 
 ## Lifecycle
 
 `src/game/core/lifecycle.ts` tracks `idle`, `running`, `paused`, and `disposed`. Hidden tabs pause simulation. Restart rebuilds the vehicle, chunks, pickups, and run state without creating a second loop.
+
+Leaving a run for the menu or career disposes the gameplay engine, renderer, input, physics world, and audio. Results Garage and pause Settings suspend the loop instead, so Back can restore the same session. Returning to the menu also clears career, daily, weekly, and local-challenge selection. If that leaves a locked biome selected, free play falls back to Countryside Endless Adventure. Starting a career challenge does not unlock its biome; settlement still unlocks the biome when the challenge is completed.
 
 ## Input
 
@@ -31,6 +35,8 @@ Touch pedals capture the pointer and release on pointer up, cancel, lost capture
 ## Run rules
 
 A run tracks distance, fuel, coins, airtime, flips, clean landings, stunt chains, and elapsed simulation time. Pause does not advance elapsed time because physics steps stop.
+
+A clean landing or landed flip can start a stunt chain if the vehicle has traveled more than 2.4 m since the previous credited landing. A later skill within 3.2 s continues the chain. Nearby bounce landings do not add chain credit. Adventure HUD shows clean-landing and combo counts.
 
 End conditions:
 
@@ -59,7 +65,8 @@ Career challenges reuse these modes with authored seeds, finish distances, and o
 Implemented:
 
 - Clean landing bonus from grounded contact, pitch, and impact
-- Stunt chains within a bounded window, with a reward cap
+- Stunt chains within a 3.2 s window and 2.4 m travel gate, with a reward cap
+- Adventure skill counts on the HUD and results skill line
 
 Also implemented in V2:
 

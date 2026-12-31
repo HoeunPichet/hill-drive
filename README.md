@@ -6,7 +6,7 @@ The game is fully client-side. It has no backend and no database server. Progres
 
 Documentation index: [`docs/README.md`](docs/README.md)
 
-Current development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V4.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V4.md)
+Current development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V7.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V7.md)
 
 ## Setup
 
@@ -49,17 +49,19 @@ Implemented:
 - Countryside, Desert, Snow Highlands, Jungle Trail, and Volcanic Ridge
 - Endless Adventure, Hill Challenge, Time Trial, Practice, and a 12-challenge career
 - Trail Jeep, Dune Buggy, Rock Crawler, Ridge Rally, and Crag Hauler, plus upgrades, brakes, tuning, and cosmetics
-- Local save schema v3 with migration from versions 1 and 2
-- Personal-best ghosts, records, and an offline daily rotation
+- Local save schema v5 with migration from earlier versions
+- Personal-best ghosts, records, daily rotation, weekly challenge, and local challenges
+- V6 racing interface and V7 driving, camera, combo, and lifecycle polish
 
 Unverified or incomplete:
 
-- 60 FPS desktop target is unconfirmed on the current ~32 Hz host
+- 60 FPS desktop confirmation on a dedicated 60 Hz panel
 - Mid-range mobile performance and real-device touch testing were not run
+- Gamepad hardware testing was not run
 - Tire marks and Momentum Mastery are not implemented
 - Branching routes, PWA, weather, photo mode, and save export remain deferred
 
-Details: [`docs/roadmap/GAME_EVOLUTION_PROGRESS_V2.md`](docs/roadmap/GAME_EVOLUTION_PROGRESS_V2.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
+Details: [`docs/roadmap/GAME_EVOLUTION_PROGRESS_V7.md`](docs/roadmap/GAME_EVOLUTION_PROGRESS_V7.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
 
 ## Documentation
 

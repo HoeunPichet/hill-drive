@@ -17,8 +17,10 @@ This folder is the source of truth for specifications, architecture, testing, an
 | [roadmap/GAME_EVOLUTION_PROGRESS_V4.md](./roadmap/GAME_EVOLUTION_PROGRESS_V4.md) | V4 phase tracker, verification evidence, and known issues. |
 | [roadmap/GAME_EVOLUTION_PLAN_V5.md](./roadmap/GAME_EVOLUTION_PLAN_V5.md) | Completed V5 terrain fairness, driving, and performance specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V5.md](./roadmap/GAME_EVOLUTION_PROGRESS_V5.md) | V5 phase tracker, verification evidence, and known issues. |
-| [roadmap/GAME_EVOLUTION_PLAN_V6.md](./roadmap/GAME_EVOLUTION_PLAN_V6.md) | Current V6 player-facing interface redesign specification. |
+| [roadmap/GAME_EVOLUTION_PLAN_V6.md](./roadmap/GAME_EVOLUTION_PLAN_V6.md) | Completed V6 player-facing interface redesign specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V6.md](./roadmap/GAME_EVOLUTION_PROGRESS_V6.md) | V6 phase tracker, verification evidence, and known issues. |
+| [roadmap/GAME_EVOLUTION_PLAN_V7.md](./roadmap/GAME_EVOLUTION_PLAN_V7.md) | Current V7 driving, fairness, feel, and performance specification. |
+| [roadmap/GAME_EVOLUTION_PROGRESS_V7.md](./roadmap/GAME_EVOLUTION_PROGRESS_V7.md) | V7 phase tracker, verification evidence, and known issues. |
 | [assets/ASSET_INVENTORY.md](./assets/ASSET_INVENTORY.md) | Original asset inventory, licenses, and visual coverage. |
 | [architecture/OVERVIEW.md](./architecture/OVERVIEW.md) | Runtime structure, module map, and implementation decisions. |
 | [architecture/TECH_STACK.md](./architecture/TECH_STACK.md) | Actual packages, versions, and stack constraints. |

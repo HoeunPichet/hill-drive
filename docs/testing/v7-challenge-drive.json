@@ -1,0 +1,41 @@
+{
+  "startHud": "DIST 0 m\n\n6 km/h\n\n0\n\n0.1 s\n\nFinish 320 m\n\nFuel\n\n100 / 100",
+  "samples": [
+    {
+      "t": 1,
+      "hud": "DIST 28 m\n\n51 km/h\n\n2\n\n2.9 s\n\nFinish 320 m\n\nFuel\n\n93 / 100",
+      "overlay": "FPS 68\nFrame 22.1 ms\nDraws 122\nTris 20410\nChunks 10\nBodies 13\nQuality medium"
+    },
+    {
+      "t": 2,
+      "hud": "DIST 69 m\n\n67 km/h\n\n5\n\n5.4 s\n\nFinish 320 m\n\nFuel\n\n98 / 100",
+      "overlay": "FPS 54\nFrame 21.3 ms\nDraws 124\nTris 20936\nChunks 12\nBodies 16\nQuality medium"
+    },
+    {
+      "t": 3,
+      "hud": "DIST 122 m\n\n67 km/h\n\n13\n\n8.4 s\n\nFinish 320 m\n\nFuel\n\n94 / 100",
+      "overlay": "FPS 46\nFrame 33.3 ms\nDraws 124\nTris 20036\nChunks 12\nBodies 17\nQuality medium"
+    },
+    {
+      "t": 4,
+      "hud": "DIST 176 m\n\n59 km/h\n\n22\n\n11.4 s\n\nFinish 320 m\n\nFuel\n\n97 / 100",
+      "overlay": "FPS 100\nFrame 10.0 ms\nDraws 118\nTris 19574\nChunks 12\nBodies 17\nQuality medium"
+    },
+    {
+      "t": 5,
+      "hud": "DIST 229 m\n\n70 km/h\n\n31\n\n14.4 s\n\nFinish 320 m\n\nClean landing\n\nFuel\n\n96 / 100",
+      "overlay": "FPS 100\nFrame 10.0 ms\nDraws 113\nTris 18486\nChunks 12\nBodies 17\nQuality high"
+    },
+    {
+      "t": 6,
+      "hud": "DIST 286 m\n\n65 km/h\n\n37\n\n17.4 s\n\nFinish 320 m\n\nFuel\n\n89 / 100",
+      "overlay": "FPS 100\nFrame 10.0 ms\nDraws 118\nTris 19936\nChunks 12\nBodies 16\nQuality high"
+    },
+    {
+      "t": 7,
+      "hud": "",
+      "overlay": ""
+    }
+  ],
+  "resultsText": "FINISH\n\nCOURSE COMPLETE\n\nYou reached the finish gate.\n\n320 m · New best\n\nBest: 320 m\nTime: 20.0 s · Medal: gold\nCoins collected: 41\nDistance bonus: 112\nAirtime bonus: 8\nFlip bonus: 0\nClean landing bonus: 18\nStunt chain bonus: 0\nSkill: 1 clean landing · 0 flips · 0 combos · 95 fuel left\nAwarded: 466\nCurrency: 466\nAchievements: First Ride, Century Ridge, Clean Landing, Trail Regular, Dune Crosser, Snow Line, Jungle Trail\nDRIVE AGAIN\nGARAGE\nNEXT: FIRST GATE\nMAIN MENU"
+}

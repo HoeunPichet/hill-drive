@@ -162,6 +162,41 @@ Raw soak output: `docs/testing/v6-measure.json`.
 
 These heap values are `performance.memory.usedJSHeapSize` snapshots. They are not a proof of zero leaks. Overlay FPS 50 / 20.0 ms is a host cadence sample; it is not a separate 60 Hz panel certification.
 
+## V7 baseline, 2026-12-31, before V7 code changes
+
+| Check | Result |
+| --- | --- |
+| `pnpm check` | Passed, 0 errors, 0 warnings |
+| `pnpm test` | 77 unit tests passed |
+| Build | Menu JS 51.31 KB gzip, CSS 4.92 KB gzip, garage 1.13 KB, vehicle view 152.52 KB, game 1,683.73 KB |
+| IDE overlay during climb | FPS 49, Frame 20.7 ms, Draws 101, Tris 16818, Quality low, `?debug=1` |
+
+## V7 after implementation, 2026-12-31
+
+Build: menu JS 51.43 KB gzip, CSS 4.94 KB gzip, garage 1.13 KB, vehicle view 152.57 KB, game 1,684.29 KB. Menu transfer remains under 300 KB compressed. First-play transfer remains under 5 MB compressed.
+
+## V7 bug-pass rebuild, 2026-12-31
+
+Build after lifecycle, career-unlock, and dispose fixes: menu JS 51.54 KB gzip, CSS 4.95 KB gzip, garage 1.17 KB, vehicle view 152.57 KB, game 1,684.46 KB. Live IDE overlay during a 367 m adventure sample: FPS 50, Frame 20.0 ms, Draws 89, Tris 15500, Chunks 12, Quality medium. Host cadence remains about 50 Hz on this machine.
+
+| Check | Result |
+| --- | --- |
+| Low-quality sample, no debug markers | After 4 s gas: 48 m, overlay FPS 100, Frame 10.0 ms, Draws 98, Tris 15600, Chunks 11, Bodies 16, Quality low |
+| Later low-quality overlay | Draws 96, Tris 15312, Quality low |
+| Stock challenge drive | Overlay FPS 46–100, Quality medium then high, Draws 113–124 |
+| 30 garage/career/restart cycles | Completed, errors `[]`. Heap 22,849,953–50,429,777 bytes |
+| 1920×1080 play sample | 400 frames, mean FPS 100.00, p50 10.0 ms, p95 10.1 ms, p99 10.1 ms, distance 77 m, overlay Draws 121, Tris 20348, Quality high |
+| 30 pause/restart cycles | Completed, errors `[]`. Restart heap 23,779,087–37,746,751 bytes |
+| 30-minute soak | Completed, errors `[]`. Heap 15,798,639–36,130,910 bytes, last sample 35,407,626. Overlay FPS 25–100, Draws 92–119, Tris 14944–20708, Chunks 12. Quality high on 51 overlay samples, medium on 8, low on 1. Empty HUD samples occurred on results screens between retries |
+
+The V7 1080p play sample kept p50 at 10.0 ms and p95/p99 at 10.1 ms. The V6 after-build sample had p95 20.0 ms and p99 20.1 ms. Soak overlay later included one FPS 25 / 45.1 ms / Quality low sample, then recovered. These host-cadence changes are recorded rather than treated as a 60 Hz panel pass.
+
+The soak ran before later visibility-resume, context-loss pause, and IndexedDB fallback fixes. Those fixes were verified separately and did not get a second 30-minute soak.
+
+Raw soak output: `docs/testing/v7-measure.json`.
+
+These heap values are `performance.memory.usedJSHeapSize` snapshots. They are not a proof of zero leaks. Overlay FPS 100 / 10.0 ms is the host cadence on this machine; it is not a separate 60 Hz panel certification.
+
 ## Not measured
 
 | Check | Status |

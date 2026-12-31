@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { quatFromAxisAngle, rampWorldProfile, type Obstacle } from '../terrain/obstacles';
+import { ferryHeight, quatFromAxisAngle, rampWorldProfile, type Obstacle } from '../terrain/obstacles';
 import type { RapierModule } from './rapier';
 
 export function spawnObstacleBody(rapier: RapierModule, world: RAPIER.World, obstacle: Obstacle): RAPIER.RigidBody {
@@ -24,6 +24,17 @@ export function spawnObstacleBody(rapier: RapierModule, world: RAPIER.World, obs
     return body;
   }
 
+  if (obstacle.kind === 'ferry') {
+    const body = world.createRigidBody(
+      rapier.RigidBodyDesc.kinematicPositionBased().setTranslation(obstacle.x, ferryHeight(obstacle, 0), obstacle.z),
+    );
+    world.createCollider(
+      rapier.ColliderDesc.cuboid(obstacle.hx, obstacle.hy, obstacle.hz).setFriction(1.04).setRestitution(0.01),
+      body,
+    );
+    return body;
+  }
+
   const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(obstacle.x, obstacle.y, obstacle.z));
   if (obstacle.kind === 'log') {
     world.createCollider(
@@ -37,4 +48,9 @@ export function spawnObstacleBody(rapier: RapierModule, world: RAPIER.World, obs
     world.createCollider(rapier.ColliderDesc.ball(obstacle.radius).setFriction(0.9).setRestitution(0.01), body);
   }
   return body;
+}
+
+export function stepFerryBody(body: RAPIER.RigidBody, obstacle: Obstacle, elapsed: number): void {
+  if (obstacle.kind !== 'ferry') return;
+  body.setNextKinematicTranslation({ x: obstacle.x, y: ferryHeight(obstacle, elapsed), z: obstacle.z });
 }

@@ -3,7 +3,7 @@ import type { BiomeId, ModeId } from '../../shared/types';
 import { heightAt, slopeAt } from './height';
 import { hash2 } from './rng';
 
-export type ObstacleKind = 'log' | 'rock' | 'ramp' | 'puddle';
+export type ObstacleKind = 'log' | 'rock' | 'ramp' | 'puddle' | 'ferry';
 
 export interface Obstacle {
   id: string;
@@ -39,7 +39,14 @@ export const OBSTACLE_LIMITS = {
   maxCombinedSlope: 0.46,
   maxHeightDelta: 1.6,
   maxChordError: 0.1,
+  ferryHalfLength: 1.85,
+  ferryHalfHeight: 0.07,
+  ferryHalfWidth: 1.28,
+  ferryAmplitude: 0.12,
+  ferryOmega: 1.55,
 };
+
+const CAREER_SEEDS = [101, 111, 121, 131, 211, 221, 231, 241, 311, 321, 331, 341];
 
 export function rampRise(): number {
   return OBSTACLE_LIMITS.rampRise;
@@ -63,15 +70,39 @@ export function obstaclesForChunk(
   mode: ModeId = 'adventure',
 ): Obstacle[] {
   if (chunkIndex < 2 || mode === 'practice') return [];
-  if ([101, 111, 121, 131, 211, 221, 231, 241, 311, 321, 331, 341].includes(seed)) return [];
   const start = chunkIndex * CHUNK_LENGTH;
+  const x = start + 8 + hash2(chunkIndex, seed + 709) * 8;
+  if (CAREER_SEEDS.includes(seed)) {
+    const ferryChunk = seed === 231 ? 4 : seed === 111 ? 5 : -1;
+    if (chunkIndex !== ferryChunk) return [];
+    const ferry = placeFerry(chunkIndex, x, seed, biome, mode);
+    return ferry ? [ferry] : [];
+  }
   const roll = hash2(chunkIndex, seed + 701);
   if (roll < 0.42) return [];
-  const x = start + 8 + hash2(chunkIndex, seed + 709) * 8;
+  const wantsFerry = chunkIndex >= 4 && hash2(chunkIndex, seed + 733) > 0.64;
+  if (wantsFerry) {
+    const ferry = placeFerry(chunkIndex, x, seed, biome, mode);
+    if (ferry) return [ferry];
+  }
   if (Math.abs(slopeAt(x, seed, 0.5, biome, mode)) > OBSTACLE_LIMITS.maxPlacementSlope) return [];
   const kind = pickKind(biome, hash2(chunkIndex, seed + 719));
   const placed = makeObstacle(chunkIndex, kind, x, seed, biome, mode);
   return obstacleIsFair(placed, seed, biome, mode) ? [placed] : [];
+}
+
+function placeFerry(
+  chunkIndex: number,
+  x: number,
+  seed: number,
+  biome: BiomeId,
+  mode: ModeId,
+): Obstacle | null {
+  for (const dx of [0, -2.4, 2.4, -4.2, 4.2]) {
+    const ferry = makeObstacle(chunkIndex, 'ferry', x + dx, seed, biome, mode);
+    if (obstacleIsFair(ferry, seed, biome, mode)) return ferry;
+  }
+  return null;
 }
 
 function makeObstacle(
@@ -120,6 +151,28 @@ function makeObstacle(
       rise,
       startY,
       endY,
+      solid: true,
+    };
+  }
+  if (kind === 'ferry') {
+    const phase = hash2(chunkIndex, seed + 741) * Math.PI * 2;
+    const left = heightAt(x - OBSTACLE_LIMITS.ferryHalfLength, seed, biome, mode);
+    const right = heightAt(x + OBSTACLE_LIMITS.ferryHalfLength, seed, biome, mode);
+    const deckY = Math.max(ground, left, right) + 0.06;
+    return {
+      id: `o-${chunkIndex}`,
+      kind,
+      x,
+      y: deckY,
+      z: 0,
+      hx: OBSTACLE_LIMITS.ferryHalfLength,
+      hy: OBSTACLE_LIMITS.ferryHalfHeight,
+      hz: OBSTACLE_LIMITS.ferryHalfWidth,
+      angle: OBSTACLE_LIMITS.ferryOmega,
+      radius: phase,
+      rise: OBSTACLE_LIMITS.ferryAmplitude,
+      startY: deckY,
+      endY: deckY,
       solid: true,
     };
   }
@@ -177,6 +230,11 @@ export function obstacleIsFair(obstacle: Obstacle, seed: number, biome: BiomeId,
   const local = Math.abs(slopeAt(obstacle.x, seed, 0.5, biome, mode));
   const combined =
     obstacle.kind === 'ramp' ? Math.abs(Math.tan(obstacle.angle)) : local + obstacle.rise / Math.max(0.4, obstacle.hx * 2);
+  if (obstacle.kind === 'ferry') {
+    const left = heightAt(obstacle.x - obstacle.hx, seed, biome, mode);
+    const right = heightAt(obstacle.x + obstacle.hx, seed, biome, mode);
+    if (Math.abs(right - left) > 0.34 || local > 0.12) return false;
+  }
   let chordError = 0;
   if (obstacle.kind === 'ramp') {
     const mid = heightAt(obstacle.x, seed, biome, mode);
@@ -189,9 +247,13 @@ export function obstacleIsFair(obstacle: Obstacle, seed: number, biome: BiomeId,
     leave <= OBSTACLE_LIMITS.maxPlacementSlope + 0.06 &&
     local <= OBSTACLE_LIMITS.maxPlacementSlope &&
     combined <= OBSTACLE_LIMITS.maxCombinedSlope &&
-    obstacle.rise <= 0.26 &&
+    obstacle.rise <= (obstacle.kind === 'ferry' ? 0.26 : 0.26) &&
     chordError <= OBSTACLE_LIMITS.maxChordError
   );
+}
+
+export function ferryHeight(obstacle: Obstacle, elapsed: number): number {
+  return obstacle.startY + obstacle.rise * Math.sin(elapsed * obstacle.angle + obstacle.radius);
 }
 
 export function quatFromAxisAngle(ax: number, ay: number, az: number, angle: number): { x: number; y: number; z: number; w: number } {

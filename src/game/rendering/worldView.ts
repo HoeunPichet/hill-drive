@@ -58,6 +58,51 @@ function makeRampGeometry(obstacle: Obstacle): THREE.BufferGeometry {
   return geometry;
 }
 
+function makeFerryWoodGeometry(obstacle: Obstacle): THREE.BufferGeometry {
+  const deck = new THREE.BoxGeometry(obstacle.hx * 2, obstacle.hy * 2, obstacle.hz * 2);
+  const railL = new THREE.BoxGeometry(obstacle.hx * 2, 0.16, 0.08);
+  const railR = railL.clone();
+  railL.translate(0, 0.16, obstacle.hz - 0.04);
+  railR.translate(0, 0.16, -obstacle.hz + 0.04);
+  const postL = new THREE.BoxGeometry(0.16, 0.72, 0.16);
+  const postR = postL.clone();
+  postL.translate(-obstacle.hx + 0.28, -0.42, obstacle.hz - 0.18);
+  postR.translate(obstacle.hx - 0.28, -0.42, -obstacle.hz + 0.18);
+  const mast = new THREE.BoxGeometry(0.07, 0.7, 0.07);
+  mast.translate(obstacle.hx - 0.35, 0.42, 0);
+  const merged = mergeGeometries([deck, railL, railR, postL, postR, mast], false);
+  deck.dispose();
+  railL.dispose();
+  railR.dispose();
+  postL.dispose();
+  postR.dispose();
+  mast.dispose();
+  return merged ?? new THREE.BoxGeometry(obstacle.hx * 2, obstacle.hy * 2, obstacle.hz * 2);
+}
+
+function makeFerryAccentGeometry(obstacle: Obstacle): THREE.BufferGeometry {
+  const stripe = new THREE.BoxGeometry(0.22, 0.035, obstacle.hz * 1.45);
+  stripe.translate(0, obstacle.hy + 0.02, 0);
+  const flag = new THREE.BoxGeometry(0.34, 0.18, 0.04);
+  flag.translate(obstacle.hx - 0.16, 0.68, 0);
+  const merged = mergeGeometries([stripe, flag], false);
+  stripe.dispose();
+  flag.dispose();
+  return merged ?? new THREE.BoxGeometry(0.22, 0.035, obstacle.hz * 1.45);
+}
+
+function makeFerryView(
+  obstacle: Obstacle,
+  deckMat: THREE.Material,
+  stripeMat: THREE.Material,
+): THREE.Group {
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(makeFerryWoodGeometry(obstacle), deckMat));
+  group.add(new THREE.Mesh(makeFerryAccentGeometry(obstacle), stripeMat));
+  group.userData.ferry = true;
+  return group;
+}
+
 function makeCoinGeometry(): THREE.BufferGeometry {
   const disc = new THREE.CylinderGeometry(0.34, 0.34, 0.07, 16);
   const rim = new THREE.TorusGeometry(0.34, 0.035, 6, 16);
@@ -98,7 +143,7 @@ export class WorldView {
   readonly particles: ParticlePool;
   private readonly chunks = new Map<number, ChunkView>();
   private readonly pickupMeshes = new Map<string, THREE.Object3D>();
-  private readonly obstacleMeshes = new Map<string, THREE.Mesh>();
+  private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
   private readonly terrainMat: THREE.MeshLambertMaterial;
   private readonly dirtMat: THREE.MeshLambertMaterial;
   private readonly coinGeo: THREE.BufferGeometry;
@@ -116,6 +161,8 @@ export class WorldView {
   private readonly rockMat: THREE.MeshLambertMaterial;
   private readonly logMat: THREE.MeshLambertMaterial;
   private readonly rampMat: THREE.MeshLambertMaterial;
+  private readonly ferryMat: THREE.MeshLambertMaterial;
+  private readonly ferryStripeMat: THREE.MeshLambertMaterial;
   private readonly puddleMat: THREE.MeshLambertMaterial;
   private readonly waterMat: THREE.MeshLambertMaterial;
   private quality: QualityPreset;
@@ -180,6 +227,8 @@ export class WorldView {
     this.rockMat = new THREE.MeshLambertMaterial({ color: def.dirt });
     this.logMat = new THREE.MeshLambertMaterial({ color: 0x6a4424 });
     this.rampMat = new THREE.MeshLambertMaterial({ color: 0xc4a15a });
+    this.ferryMat = new THREE.MeshLambertMaterial({ color: 0x8a6232 });
+    this.ferryStripeMat = new THREE.MeshLambertMaterial({ color: 0xe0a126 });
     this.puddleMat = new THREE.MeshLambertMaterial({ color: 0x3d6a78, transparent: true, opacity: 0.72 });
     this.waterMat = new THREE.MeshLambertMaterial({ color: 0x3a7a88, transparent: true, opacity: 0.55 });
 
@@ -292,31 +341,45 @@ export class WorldView {
     for (const [id, mesh] of this.obstacleMeshes) {
       if (!live.has(id)) {
         this.scene.remove(mesh);
-        if (mesh.geometry !== this.logGeo && mesh.geometry !== this.rockGeo && mesh.geometry !== this.puddleGeo) {
-          mesh.geometry.dispose();
-        }
+        this.disposeObstacleView(mesh);
         this.obstacleMeshes.delete(id);
       }
     }
     for (const obstacle of obstacles) {
-      if (this.obstacleMeshes.has(obstacle.id)) continue;
-      let mesh: THREE.Mesh;
-      if (obstacle.kind === 'log') {
-        mesh = new THREE.Mesh(this.logGeo, this.logMat);
-        mesh.rotation.x = Math.PI / 2;
-        mesh.scale.set(obstacle.radius, obstacle.hz * 2, obstacle.radius);
-      } else if (obstacle.kind === 'ramp') {
-        mesh = new THREE.Mesh(makeRampGeometry(obstacle), this.rampMat);
-      } else if (obstacle.kind === 'puddle') {
-        mesh = new THREE.Mesh(this.puddleGeo, this.puddleMat);
-      } else {
-        mesh = new THREE.Mesh(this.rockGeo, this.rockMat);
-        mesh.scale.setScalar(obstacle.radius / 0.45);
+      let mesh = this.obstacleMeshes.get(obstacle.id);
+      if (!mesh) {
+        if (obstacle.kind === 'log') {
+          const log = new THREE.Mesh(this.logGeo, this.logMat);
+          log.rotation.x = Math.PI / 2;
+          log.scale.set(obstacle.radius, obstacle.hz * 2, obstacle.radius);
+          mesh = log;
+        } else if (obstacle.kind === 'ramp') {
+          mesh = new THREE.Mesh(makeRampGeometry(obstacle), this.rampMat);
+        } else if (obstacle.kind === 'ferry') {
+          mesh = makeFerryView(obstacle, this.ferryMat, this.ferryStripeMat);
+        } else if (obstacle.kind === 'puddle') {
+          mesh = new THREE.Mesh(this.puddleGeo, this.puddleMat);
+        } else {
+          const rock = new THREE.Mesh(this.rockGeo, this.rockMat);
+          rock.scale.setScalar(obstacle.radius / 0.45);
+          mesh = rock;
+        }
+        this.scene.add(mesh);
+        this.obstacleMeshes.set(obstacle.id, mesh);
       }
-      if (obstacle.kind !== 'ramp') mesh.position.set(obstacle.x, obstacle.y, obstacle.z);
-      this.scene.add(mesh);
-      this.obstacleMeshes.set(obstacle.id, mesh);
+      if (obstacle.kind !== 'ramp') {
+        mesh.position.set(obstacle.x, obstacle.y, obstacle.z);
+      }
     }
+  }
+
+  private disposeObstacleView(obj: THREE.Object3D): void {
+    obj.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      if (child.geometry !== this.logGeo && child.geometry !== this.rockGeo && child.geometry !== this.puddleGeo) {
+        child.geometry.dispose();
+      }
+    });
   }
 
   setFinish(distance: number | null, seed: number, biome: BiomeId, mode: ModeId = this.mode): void {
@@ -399,9 +462,7 @@ export class WorldView {
     this.chunks.clear();
     this.pickupMeshes.clear();
     for (const mesh of this.obstacleMeshes.values()) {
-      if (mesh.geometry !== this.logGeo && mesh.geometry !== this.rockGeo && mesh.geometry !== this.puddleGeo) {
-        mesh.geometry.dispose();
-      }
+      this.disposeObstacleView(mesh);
     }
     this.obstacleMeshes.clear();
     this.particles.dispose();
@@ -422,6 +483,8 @@ export class WorldView {
     this.rockMat.dispose();
     this.logMat.dispose();
     this.rampMat.dispose();
+    this.ferryMat.dispose();
+    this.ferryStripeMat.dispose();
     this.puddleMat.dispose();
     this.waterMat.dispose();
     this.mountainMat.dispose();

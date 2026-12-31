@@ -132,7 +132,7 @@ describe('obstacles, ghosts, adaptive quality, migration', () => {
     expect(save.cosmetics.paint).toBe('ember');
     expect(save.selectedBiome).toBe('desert');
     expect(save.bestDistance).toBe(260);
-    expect(save.records['desert:challenge:g3']?.bestDistance).toBe(320);
+    expect(save.records['desert:challenge:g4']?.bestDistance).toBe(320);
   });
 });
 

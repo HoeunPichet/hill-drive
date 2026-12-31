@@ -182,6 +182,82 @@ export function updateRunProgress(
   }
 }
 
+export function updateRaceRunProgress(
+  run: RunState,
+  x: number,
+  pitch: number,
+  upY: number,
+  speed: number,
+  grounded: boolean,
+  throttle: number,
+  dt: number,
+  burnRate: number,
+  groundedWheels = grounded ? 2 : 0,
+  vy = 0,
+  advanceClock = true,
+): void {
+  if (run.ended) return;
+  if (advanceClock) run.elapsed += dt;
+  run.distance = Math.max(run.distance, Math.max(0, x - 6));
+  consumeFuel(run.fuel, throttle, dt, burnRate, speed);
+
+  if (run.stuntTimer > 0) {
+    run.stuntTimer = Math.max(0, run.stuntTimer - dt);
+    if (run.stuntTimer === 0) {
+      run.pendingStunts = 0;
+      run.stuntLabel = '';
+    }
+  }
+
+  if (!grounded) {
+    if (!run.airborne) {
+      run.airborne = true;
+      run.airTimer = 0;
+      run.pitchAccum = 0;
+      run.lastPitch = pitch;
+    }
+    run.airTimer += dt;
+    run.pitchAccum += wrapAngle(pitch - run.lastPitch);
+    run.lastPitch = pitch;
+    run.lastAirVy = vy;
+  } else if (run.airborne) {
+    run.airtime += run.airTimer;
+    const completed = Math.floor(Math.abs(run.pitchAccum) / (Math.PI * 2) + 0.12);
+    const landedFlips = completed > 0 && run.airTimer > 0.45 ? completed : 0;
+    if (landedFlips > 0) run.flips += landedFlips;
+
+    const impact = Math.abs(run.lastAirVy);
+    const clean =
+      run.airTimer > 0.28 &&
+      groundedWheels >= 2 &&
+      Math.abs(pitch) < 0.58 &&
+      upY > 0.72 &&
+      impact < 10.2;
+    if (clean) {
+      run.cleanLandings += 1;
+      run.stuntLabel = 'Clean landing';
+    }
+
+    const gained = landedFlips + (clean ? 1 : 0);
+    if (gained > 0 && Math.abs(x - run.lastLandingX) > STUNT_CHAIN_DISTANCE) {
+      if (run.stuntTimer > 0) {
+        run.stuntChains += 1;
+        run.stuntLabel = `Combo x${run.stuntChains + 1}`;
+      }
+      run.pendingStunts += gained;
+      run.stuntTimer = STUNT_CHAIN_WINDOW;
+      run.lastLandingX = x;
+      if (landedFlips > 0 && run.stuntChains === 0) {
+        run.stuntLabel = landedFlips > 1 ? `${landedFlips} flips` : 'Flip landed';
+      }
+    }
+
+    run.airborne = false;
+    run.airTimer = 0;
+    run.pitchAccum = 0;
+  }
+}
+
 export function noteAirVelocity(run: RunState, vy: number): void {
   if (run.airborne) run.lastAirVy = vy;
 }

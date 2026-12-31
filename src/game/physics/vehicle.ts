@@ -39,16 +39,20 @@ export function wheelLayout(tuning: VehicleTuning): { wheelX: number; wheelZ: nu
   };
 }
 
+export const RACER_COLLISION_GROUPS = (0x0002 << 16) | 0x0001;
+
 export function spawnVehicle(
   rapier: RapierModule,
   world: RAPIER.World,
   tuning: VehicleTuning,
   x: number,
   y: number,
+  z = 0,
+  isolateRacers = false,
 ): VehicleHandles {
   const body = world.createRigidBody(
     rapier.RigidBodyDesc.dynamic()
-      .setTranslation(x, y, 0)
+      .setTranslation(x, y, z)
       .enabledTranslations(true, true, false)
       .enabledRotations(false, false, true)
       .setLinearDamping(0.16)
@@ -58,14 +62,16 @@ export function spawnVehicle(
   );
 
   const { x: hx, y: hy, z: hz } = tuning.halfExtents;
-  const collider = world.createCollider(
-    rapier.ColliderDesc.cuboid(hx, hy, hz)
-      .setDensity(0)
-      .setFriction(0.7)
-      .setRestitution(0.03)
-      .setTranslation(0, 0.04, 0),
-    body,
-  );
+  const colliderDesc = rapier.ColliderDesc.cuboid(hx, hy, hz)
+    .setDensity(0)
+    .setFriction(0.7)
+    .setRestitution(0.03)
+    .setTranslation(0, 0.04, 0);
+  if (isolateRacers) {
+    colliderDesc.setCollisionGroups(RACER_COLLISION_GROUPS);
+    colliderDesc.setSolverGroups(RACER_COLLISION_GROUPS);
+  }
+  const collider = world.createCollider(colliderDesc, body);
 
   const inertiaZ =
     tuning.archetype === 'crawler' || tuning.archetype === 'monster'
@@ -225,12 +231,12 @@ function lockPlanarAxes(body: RAPIER.RigidBody): void {
   body.setEnabledRotations(false, false, true, true);
 }
 
-export function constrainPlanar(vehicle: VehicleHandles): void {
+export function constrainPlanar(vehicle: VehicleHandles, laneZ = 0): void {
   const body = vehicle.body;
   lockPlanarAxes(body);
   const translation = body.translation();
-  if (translation.z !== 0) {
-    body.setTranslation({ x: translation.x, y: translation.y, z: 0 }, true);
+  if (translation.z !== laneZ) {
+    body.setTranslation({ x: translation.x, y: translation.y, z: laneZ }, true);
   }
   const pitch = pitchFromPose(readPose(vehicle));
   const half = pitch * 0.5;
@@ -246,8 +252,8 @@ export function upYFromPose(pose: VehiclePose): number {
   return 1 - 2 * (qx * qx + qz * qz);
 }
 
-export function resetVehicle(vehicle: VehicleHandles, x: number, y: number): void {
-  vehicle.body.setTranslation({ x, y, z: 0 }, true);
+export function resetVehicle(vehicle: VehicleHandles, x: number, y: number, z = 0): void {
+  vehicle.body.setTranslation({ x, y, z }, true);
   vehicle.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
   vehicle.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   vehicle.body.setAngvel({ x: 0, y: 0, z: 0 }, true);

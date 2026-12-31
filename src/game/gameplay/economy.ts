@@ -322,7 +322,8 @@ export function sanitizeFreePlay(save: SaveData): SaveData {
     save.selectedChallenge || save.selectedRotationDate || save.selectedWeeklyKey || save.selectedCustomId,
   );
   const next = clearEventSelection(save);
-  const selectedMode = fromEvent && next.selectedMode !== 'practice' ? STARTER_MODE : next.selectedMode;
+  const selectedMode =
+    fromEvent && next.selectedMode !== 'practice' ? STARTER_MODE : next.selectedMode === 'race' ? STARTER_MODE : next.selectedMode;
   if (next.unlockedBiomes.includes(next.selectedBiome)) return { ...next, selectedMode };
   return {
     ...next,
@@ -337,6 +338,7 @@ export function selectBiome(save: SaveData, id: BiomeId): SaveData {
 }
 
 export function selectMode(save: SaveData, id: ModeId): SaveData {
+  if (id === 'race') return save;
   return {
     ...save,
     selectedMode: id,

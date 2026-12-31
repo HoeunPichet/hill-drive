@@ -10,6 +10,7 @@ import {
   WEEKLY_REWARD,
   DEFAULT_UPGRADES,
   VEHICLES,
+  VEHICLE_PERSONALITY,
   applyUpgrades,
 } from '../../shared/config';
 import type {
@@ -26,6 +27,7 @@ import type {
   VehicleTuning,
   CareerChallenge,
   CustomChallenge,
+  DebugSnapshot,
 } from '../../shared/types';
 import { damp } from '../../shared/math';
 import { createAudioEngine, type AudioEngine } from '../audio/sfx';
@@ -73,6 +75,9 @@ import { spawnObstacleBody, stepFerryBody } from '../physics/obstacleBody';
 import { ferryHeight, obstacleIsFair, obstaclesForChunk, type Obstacle } from '../terrain/obstacles';
 import { advanceTutorial, createTutorialState, tutorialPrompt, type TutorialState } from '../progression/tutorial';
 import { SURFACES, boundedGrip, surfaceAt, surfaceProfile } from '../terrain/surfaces';
+import { weatherAt } from '../terrain/weather';
+import { inspectCourse, starterFitsCourse } from '../terrain/director';
+import { updateFlow } from '../gameplay/flow';
 import { challengeById, evaluateChallenge } from '../progression/career';
 import { ghostKey, interpolateGhost, isCompatibleGhost, makeGhost, trimGhosts } from '../progression/ghosts';
 import { createLifecycle, disposeLifecycle, isSimulating, pauseLifecycle, resumeLifecycle, setHidden, startLifecycle } from './lifecycle';
@@ -151,6 +156,11 @@ export class Game {
   private ghostVisible = false;
   private throttleApplied = 0;
   private brakeApplied = 0;
+  private weatherLabel = 'Clear';
+  private weatherEffect = '';
+  private lastCleanLandings = 0;
+  private courseOk = true;
+  private finishMoment = false;
 
   constructor(options: GameOptions) {
     this.canvas = options.canvas;
@@ -181,6 +191,7 @@ export class Game {
     });
     this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels, this.liveQuality);
     this.vehicleView.setDebug(this.showDebug);
+    this.view.setDebug(this.showDebug);
     this.view.scene.add(this.vehicleView.group);
     this.controls = createControls(
       () => this.events.onPauseRequest(),
@@ -300,6 +311,7 @@ export class Game {
     }
     this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels, this.liveQuality);
     this.vehicleView.setDebug(this.showDebug);
+    this.view.setDebug(this.showDebug);
     this.view.scene.add(this.vehicleView.group);
     this.view.setBiome(this.biome);
     this.view.setMode(this.mode);
@@ -331,6 +343,12 @@ export class Game {
     this.hudTimer = 0;
     this.wasGrounded = true;
     this.stuckTimer = 0;
+    this.lastCleanLandings = 0;
+    this.weatherLabel = 'Clear';
+    this.weatherEffect = '';
+    this.finishMoment = false;
+    const directed = inspectCourse(this.seed, this.biome, this.mode, 12);
+    this.courseOk = directed.validation.ok && starterFitsCourse(this.seed, this.mode, this.biome);
     this.publishHud();
   }
 
@@ -386,6 +404,7 @@ export class Game {
       this.hudTimer = 0;
       this.publishHud();
       if (this.showPerf) this.publishPerf();
+      if (this.showDebug) this.publishDebug();
     }
 
     if (this.run.ended && !this.settled) {
@@ -395,8 +414,11 @@ export class Game {
 
   private surfaceGrip(x: number): { grip: number; rolling: number; id: SurfaceId } {
     const profile = surfaceProfile(x, this.seed, this.biome);
-    const grip = boundedGrip(profile.grip * BIOMES[this.biome].grip);
-    return { grip, rolling: profile.rolling, id: profile.id };
+    const weather = weatherAt(x, this.seed, this.biome);
+    this.weatherLabel = weather.label;
+    this.weatherEffect = weather.effect;
+    const grip = boundedGrip(profile.grip * BIOMES[this.biome].grip * weather.gripMul);
+    return { grip, rolling: profile.rolling * weather.rollingMul, id: profile.id };
   }
 
   private stepPhysics(): void {
@@ -478,6 +500,23 @@ export class Game {
       wheels,
       vy,
     );
+    const cleanLanding = this.run.cleanLandings > this.lastCleanLandings;
+    this.lastCleanLandings = this.run.cleanLandings;
+    updateFlow(this.run.flow, {
+      speed: this.vehicle.controller.currentVehicleSpeed(),
+      grounded,
+      throttle: this.throttleApplied,
+      pitch: pitchFromPose(pose),
+      distance: this.run.distance,
+      cleanLanding,
+      slipping: averageSlip(this.vehicle) > 5.2,
+      dt: PHYSICS_DT,
+    });
+    if (this.run.ended && this.run.reason === 'finish' && !this.finishMoment) {
+      this.finishMoment = true;
+      this.run.flow.label = 'Summit finish';
+      this.follow?.addLanding(5.2);
+    }
 
     this.recordGhost(pose);
     this.hint = this.tutorialHint(
@@ -507,21 +546,8 @@ export class Game {
       this.surface,
     );
 
-    if (import.meta.env.DEV) {
-      (window as Window & { __SR?: unknown }).__SR = {
-        x: pose.x,
-        y: pose.y,
-        terrain: heightAt(pose.x, this.seed, this.biome, this.mode),
-        grounded,
-        speed: this.vehicle.controller.currentVehicleSpeed(),
-        ended: this.run.ended,
-        reason: this.run.reason,
-        throttle: input.throttle,
-        biome: this.biome,
-        mode: this.mode,
-        surface: this.surface,
-        elapsed: this.run.elapsed,
-      };
+    if (import.meta.env.DEV || this.showDebug) {
+      (window as Window & { __SR?: unknown }).__SR = this.debugPayload(pose, grounded, input.throttle);
     }
   }
 
@@ -604,8 +630,10 @@ export class Game {
         )
       : 'none';
     const key = recordKey(this.biome, this.mode, this.save.selectedVehicle);
-    const previousBest = this.save.records[key]?.bestDistance ?? this.save.bestDistance;
+    const previousRecord = this.save.records[key];
+    const previousBest = previousRecord?.bestDistance ?? this.save.bestDistance;
     const nextBest = Math.max(this.save.bestDistance, this.run.distance);
+    const previousBestTime = previousRecord?.bestTime ?? null;
     const beforeAchievements = new Set(this.save.achievements);
     const practice = this.mode === 'practice';
     const award = practice ? 0 : score.totalAward;
@@ -659,13 +687,27 @@ export class Game {
       distanceBonus: score.distanceBonus,
       landingBonus: score.landingBonus,
       stuntBonus: score.stuntBonus,
+      flowBonus: score.flowBonus,
       careerBonus,
       rotationBonus,
       weeklyBonus,
       totalAward: practice ? 0 : award + careerBonus + rotationBonus + weeklyBonus,
-      bestDistance: practice ? this.save.bestDistance : nextBest,
+      bestDistance: practice
+        ? this.save.bestDistance
+        : this.mode === 'adventure'
+          ? nextBest
+          : Math.max(previousBest, this.run.distance),
+      bestTime:
+        practice || this.mode === 'adventure'
+          ? null
+          : finished
+            ? previousBestTime == null
+              ? this.run.elapsed
+              : Math.min(previousBestTime, this.run.elapsed)
+            : previousBestTime,
       newBest: !practice && this.run.distance > previousBest + 0.5,
       elapsed: this.run.elapsed,
+      flowPeak: this.run.flow.peak,
       medal,
       mode: this.mode,
       biome: this.biome,
@@ -705,6 +747,11 @@ export class Game {
       mode: this.mode,
       biome: this.biome,
       surface: this.surface,
+      weather: this.weatherLabel,
+      weatherEffect: this.weatherEffect,
+      flow: this.run.flow.value,
+      flowLabel: this.run.flow.label,
+      personality: VEHICLE_PERSONALITY[this.save.selectedVehicle],
       objective: this.objectiveLabel(),
       hint: this.hint,
       quality: this.liveQuality,
@@ -725,6 +772,53 @@ export class Game {
       quality: this.liveQuality,
     };
     this.events.onPerf?.(perf);
+  }
+
+  private debugPayload(pose: VehiclePose, grounded: boolean, throttle: number): Record<string, unknown> {
+    const wheels = this.vehicle ? readWheelVisuals(this.vehicle) : [];
+    return {
+      seed: this.seed,
+      x: pose.x,
+      y: pose.y,
+      terrain: heightAt(pose.x, this.seed, this.biome, this.mode),
+      grounded,
+      speed: this.vehicle?.controller.currentVehicleSpeed() ?? 0,
+      slip: this.vehicle ? averageSlip(this.vehicle) : 0,
+      throttle,
+      biome: this.biome,
+      mode: this.mode,
+      surface: this.surface,
+      weather: this.weatherLabel,
+      flow: this.run?.flow.value ?? 0,
+      elapsed: this.run?.elapsed ?? 0,
+      ended: this.run?.ended ?? false,
+      reason: this.run?.reason ?? null,
+      contacts: wheels.map((wheel) => wheel.contact),
+      suspension: wheels.map((wheel) => wheel.y),
+      courseOk: this.courseOk,
+    };
+  }
+
+  private publishDebug(): void {
+    if (!this.vehicle || !this.currPose) return;
+    const payload = this.debugPayload(this.currPose, isGrounded(this.vehicle), this.throttleApplied);
+    const debug: DebugSnapshot = {
+      seed: this.seed,
+      x: this.currPose.x,
+      y: this.currPose.y,
+      terrain: heightAt(this.currPose.x, this.seed, this.biome, this.mode),
+      speed: this.vehicle.controller.currentVehicleSpeed(),
+      slip: averageSlip(this.vehicle),
+      grounded: groundedCount(this.vehicle),
+      suspension: (payload.suspension as number[]) ?? [],
+      contacts: (payload.contacts as boolean[]) ?? [],
+      weather: this.weatherLabel,
+      flow: this.run?.flow.value ?? 0,
+      geometries: this.view?.stats().geometries ?? 0,
+      textures: this.view?.stats().textures ?? 0,
+      courseOk: this.courseOk,
+    };
+    this.events.onDebug?.(debug);
   }
 
   private objectiveLabel(): string {

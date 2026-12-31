@@ -171,6 +171,11 @@ export interface HudSnapshot {
   mode: ModeId;
   biome: BiomeId;
   surface: SurfaceId;
+  weather: string;
+  weatherEffect: string;
+  flow: number;
+  flowLabel: string;
+  personality: string;
   objective: string;
   hint: string;
   quality: QualityPreset;
@@ -186,13 +191,16 @@ export interface RunResult {
   distanceBonus: number;
   landingBonus: number;
   stuntBonus: number;
+  flowBonus: number;
   careerBonus: number;
   rotationBonus: number;
   weeklyBonus: number;
   totalAward: number;
   bestDistance: number;
+  bestTime: number | null;
   newBest: boolean;
   elapsed: number;
+  flowPeak: number;
   medal: Medal;
   mode: ModeId;
   biome: BiomeId;
@@ -222,12 +230,30 @@ export interface PerfSnapshot {
   quality: QualityPreset;
 }
 
+export interface DebugSnapshot {
+  seed: number;
+  x: number;
+  y: number;
+  terrain: number;
+  speed: number;
+  slip: number;
+  grounded: number;
+  suspension: number[];
+  contacts: boolean[];
+  weather: string;
+  flow: number;
+  geometries: number;
+  textures: number;
+  courseOk: boolean;
+}
+
 export interface GameEvents {
   onHud: (hud: HudSnapshot) => void;
   onRunEnd: (result: RunResult) => void;
   onPauseRequest: () => void;
   onRestartRequest?: () => void;
   onPerf?: (perf: PerfSnapshot) => void;
+  onDebug?: (debug: DebugSnapshot) => void;
   onQuality?: (quality: QualityPreset) => void;
 }
 

@@ -15,6 +15,7 @@ interface ChunkView {
   index: number;
   mesh: THREE.Mesh;
   extras: THREE.Group;
+  collider: THREE.Mesh | null;
 }
 
 function makeRampGeometry(obstacle: Obstacle): THREE.BufferGeometry {
@@ -172,9 +173,12 @@ export class WorldView {
   private mountains: THREE.Group;
   private mountainMat: THREE.MeshLambertMaterial;
   private finishGate: THREE.Group | null = null;
-  private ghost: THREE.Mesh | null = null;
+  private ghost: THREE.Group | null = null;
+  private ghostMat: THREE.MeshLambertMaterial | null = null;
   private hemi: THREE.HemisphereLight;
   private water: THREE.Mesh | null = null;
+  private debug = false;
+  private colliderMat: THREE.MeshBasicMaterial;
 
   constructor(canvas: HTMLCanvasElement, quality: QualityPreset, biome: BiomeId = 'countryside') {
     this.quality = quality;
@@ -211,6 +215,13 @@ export class WorldView {
     this.scene.add(this.sun);
 
     this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.colliderMat = new THREE.MeshBasicMaterial({
+      color: 0x7dffb2,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+    });
     this.dirtMat = new THREE.MeshLambertMaterial({ color: def.dirt });
     this.coinGeo = makeCoinGeometry();
     this.coinMat = new THREE.MeshLambertMaterial({ color: 0xf0c43a });
@@ -280,6 +291,14 @@ export class WorldView {
     this.mode = mode;
   }
 
+  setDebug(enabled: boolean): void {
+    if (this.debug === enabled) return;
+    this.debug = enabled;
+    for (const chunk of this.chunks.values()) {
+      this.syncCollider(chunk);
+    }
+  }
+
   syncChunks(active: number[], seed: number, biome: BiomeId = this.biome, mode: ModeId = this.mode): void {
     if (biome !== this.biome) this.setBiome(biome);
     this.mode = mode;
@@ -303,7 +322,9 @@ export class WorldView {
       const extras = this.buildDecorations(index, seed, biome, mode);
       extras.add(this.buildSkirt(data.positions));
       this.scene.add(mesh, extras);
-      this.chunks.set(index, { index, mesh, extras });
+      const chunk: ChunkView = { index, mesh, extras, collider: null };
+      this.chunks.set(index, chunk);
+      this.syncCollider(chunk);
     }
   }
 
@@ -410,21 +431,42 @@ export class WorldView {
       if (this.ghost) this.ghost.visible = false;
       return;
     }
-    if (!this.ghost) {
-      this.ghost = new THREE.Mesh(
-        new THREE.BoxGeometry(1.6, 0.5, 0.7),
-        new THREE.MeshLambertMaterial({ color: 0x9fd4ea, transparent: true, opacity: 0.38 }),
-      );
-      this.scene.add(this.ghost);
-    }
-    this.ghost.visible = true;
+    if (!this.ghost) this.buildGhost();
+    if (this.ghost) this.ghost.visible = true;
   }
 
   syncGhost(x: number, y: number, pitch: number): void {
     if (!this.ghost) this.setGhost(true);
     if (!this.ghost) return;
-    this.ghost.position.set(x, y, 0);
+    this.ghost.position.set(x, y, 1.15);
     this.ghost.rotation.z = pitch;
+  }
+
+  private buildGhost(): void {
+    this.ghostMat = new THREE.MeshLambertMaterial({
+      color: 0x7ec8e3,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    });
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.42, 0.82), this.ghostMat);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.46, 0.74), this.ghostMat);
+    cabin.position.set(-0.18, 0.4, 0);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.22, 0.76), this.ghostMat);
+    nose.position.set(0.78, 0.08, 0);
+    group.add(body, cabin, nose);
+    for (const x of [0.72, -0.72]) {
+      for (const z of [0.4, -0.4]) {
+        const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 10);
+        wheelGeo.rotateX(Math.PI / 2);
+        const wheel = new THREE.Mesh(wheelGeo, this.ghostMat!);
+        wheel.position.set(x, -0.28, z);
+        group.add(wheel);
+      }
+    }
+    this.ghost = group;
+    this.scene.add(group);
   }
 
   followSun(x: number, y: number): void {
@@ -440,11 +482,13 @@ export class WorldView {
     this.renderer.render(this.scene, camera);
   }
 
-  stats(): { drawCalls: number; triangles: number; chunks: number } {
+  stats(): { drawCalls: number; triangles: number; chunks: number; geometries: number; textures: number } {
     return {
       drawCalls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
       chunks: this.chunks.size,
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
     };
   }
 
@@ -469,9 +513,13 @@ export class WorldView {
       this.finishGate = null;
     }
     if (this.ghost) {
-      this.ghost.geometry.dispose();
-      (this.ghost.material as THREE.Material).dispose();
+      this.ghost.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+      });
+      this.ghostMat?.dispose();
+      this.scene.remove(this.ghost);
       this.ghost = null;
+      this.ghostMat = null;
     }
     if (this.water) {
       this.water.geometry.dispose();
@@ -483,6 +531,7 @@ export class WorldView {
     this.sun.shadow.map?.dispose();
     this.particles.dispose();
     this.terrainMat.dispose();
+    this.colliderMat.dispose();
     this.dirtMat.dispose();
     this.coinGeo.dispose();
     this.coinMat.dispose();
@@ -507,9 +556,29 @@ export class WorldView {
     this.sky.geometry.dispose();
     (this.sky.material as THREE.Material).dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+
+  private syncCollider(chunk: ChunkView): void {
+    if (!this.debug) {
+      if (chunk.collider) {
+        this.scene.remove(chunk.collider);
+        chunk.collider = null;
+      }
+      return;
+    }
+    if (chunk.collider) return;
+    const collider = new THREE.Mesh(chunk.mesh.geometry, this.colliderMat);
+    collider.position.y = 0.03;
+    this.scene.add(collider);
+    chunk.collider = collider;
   }
 
   private releaseChunk(chunk: ChunkView): void {
+    if (chunk.collider) {
+      this.scene.remove(chunk.collider);
+      chunk.collider = null;
+    }
     this.scene.remove(chunk.mesh, chunk.extras);
     chunk.mesh.geometry.dispose();
     chunk.extras.traverse((obj) => {
@@ -630,7 +699,7 @@ export class WorldView {
       for (let i = 0; i < count; i += 1) {
         const x = start + 2 + hash2(chunkIndex * 9 + i, seed + 60) * 20;
         const side = hash2(chunkIndex * 5 + i, seed + 61) > 0.5 ? 1 : -1;
-        const z = side * ((side > 0 ? 5.35 : 3.45) + hash2(chunkIndex + i, seed + 62) * 0.45);
+        const z = side * ((side > 0 ? 8.15 : 5.55) + hash2(chunkIndex + i, seed + 62) * 0.4);
         const y = heightAt(x, seed, biome, mode);
         const scale = 0.7 + hash2(i + chunkIndex, seed + 63) * 0.6;
         dummy.position.set(x, y + 0.25 * scale, z);
@@ -648,7 +717,7 @@ export class WorldView {
     for (let i = 0; i < count; i += 1) {
       const x = start + 2 + hash2(chunkIndex * 9 + i, seed + 60) * 20;
       const side = hash2(chunkIndex * 5 + i, seed + 61) > 0.5 ? 1 : -1;
-      const z = side * ((side > 0 ? 5.35 : 3.45) + hash2(chunkIndex + i, seed + 62) * 0.45);
+      const z = side * ((side > 0 ? 8.15 : 5.55) + hash2(chunkIndex + i, seed + 62) * 0.4);
       const y = heightAt(x, seed, biome, mode);
       const scale = (biome === 'snow' ? 0.95 : biome === 'jungle' ? 1.15 : 0.8) + hash2(i + chunkIndex, seed + 63) * 0.5;
       dummy.position.set(x, y + 0.55 * scale, z);

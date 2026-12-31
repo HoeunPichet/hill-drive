@@ -99,6 +99,7 @@ export class GaragePreview {
       this.floor = null;
     }
     this.renderer?.dispose();
+    this.renderer?.forceContextLoss();
     this.renderer = null;
   }
 

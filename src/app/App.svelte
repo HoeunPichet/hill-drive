@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { Game } from '../game/core/Game';
   import type { GaragePreview } from '../game/rendering/garagePreview';
   import {
@@ -9,6 +9,7 @@
     TUNING_PRESETS,
     UPGRADE_MAX_LEVEL,
     VEHICLES,
+    VEHICLE_PERSONALITY,
     WHEEL_STYLES,
     applyUpgrades,
     upgradeCost,
@@ -24,6 +25,7 @@
     ModeId,
     PaintId,
     PerfSnapshot,
+    DebugSnapshot,
     QualityPreset,
     RunResult,
     SaveData,
@@ -89,15 +91,22 @@
     mode: 'adventure',
     biome: 'countryside',
     surface: 'grass',
+    weather: 'Clear',
+    weatherEffect: '',
+    flow: 0,
+    flowLabel: '',
+    personality: '',
     objective: '',
     hint: '',
     quality: 'medium',
   });
+  let debug = $state<DebugSnapshot | null>(null);
   let perf = $state<PerfSnapshot | null>(null);
   let result = $state<RunResult | null>(null);
   let canvas: HTMLCanvasElement | undefined = $state();
   let garageCanvas: HTMLCanvasElement | undefined = $state();
   let menuCanvas: HTMLCanvasElement | undefined = $state();
+  let canvasEpoch = $state(0);
   let game: Game | null = null;
   let engineLive = $state(false);
   let preview: GaragePreview | null = null;
@@ -164,9 +173,11 @@
   async function boot() {
     store = await createSaveStore();
     persistWarning = store.warning;
-    save = await store.load();
+    save = sanitizeFreePlay(await store.load());
     previewVehicle = save.selectedVehicle;
     screen = 'menu';
+    void persist(save);
+    void import('../game/rendering/garagePreview');
   }
 
   async function ensureGame() {
@@ -198,6 +209,9 @@
           onPerf: (next) => {
             perf = next;
           },
+          onDebug: (next) => {
+            debug = next;
+          },
         },
       });
       await game.init();
@@ -214,6 +228,8 @@
     game?.dispose();
     game = null;
     engineLive = false;
+    canvas = undefined;
+    canvasEpoch += 1;
     releasePedals();
   }
 
@@ -233,6 +249,7 @@
   async function startRun() {
     stopPreview();
     confirmRestart = false;
+    await tick();
     await ensureGame();
     if (!game) return;
     game.unsuspend();
@@ -289,6 +306,11 @@
       selectedMode: made.mode,
     });
     await startRun();
+  }
+
+  function vehicleStats(id: VehicleId): string {
+    const tuned = applyUpgrades(VEHICLES[id], save.upgrades, save.tuningPreset);
+    return `${VEHICLE_PERSONALITY[id]} · Speed ${tuned.maxSpeed.toFixed(1)} · Torque ${tuned.engineForce.toFixed(0)} · Grip ${tuned.frictionSlip.toFixed(1)}`;
   }
 
   function upgradePreview(id: UpgradeId): string {
@@ -497,15 +519,17 @@
 </script>
 
 <div class="relative h-full w-full bg-ridge text-sand">
-  <canvas
-    bind:this={canvas}
-    class={[
-      'absolute inset-0 h-full w-full',
-      screen === 'menu' || screen === 'boot' || screen === 'garage' || screen === 'settings' || screen === 'maps' || screen === 'career' || screen === 'records' ? 'opacity-0' : '',
-    ]}
-    data-testid="game-canvas"
-    data-engine-live={engineLive ? 'true' : 'false'}
-  ></canvas>
+  {#key canvasEpoch}
+    <canvas
+      bind:this={canvas}
+      class={[
+        'absolute inset-0 h-full w-full',
+        screen === 'menu' || screen === 'boot' || screen === 'garage' || screen === 'settings' || screen === 'maps' || screen === 'career' || screen === 'records' ? 'opacity-0' : '',
+      ]}
+      data-testid="game-canvas"
+      data-engine-live={engineLive ? 'true' : 'false'}
+    ></canvas>
+  {/key}
 
   {#if screen === 'boot' || screen === 'loading'}
     <div class="absolute inset-0 z-20 flex items-center justify-center bg-ridge" data-testid="loading-screen">
@@ -785,11 +809,18 @@
           <p>{hud.elapsed.toFixed(1)} s</p>
         {/if}
         <p class="sr-muted">{hud.objective}</p>
+        <p class="sr-muted" data-testid="hud-surface">{hud.surface} · {hud.weather}{#if hud.weatherEffect} · {hud.weatherEffect}{/if}</p>
+        {#if hud.flow >= 8}
+          <p data-testid="hud-flow">Flow {hud.flow.toFixed(0)}</p>
+        {/if}
         {#if hud.stuntLabel}
           <p class="text-amber" data-testid="hud-stunt">{hud.stuntLabel}</p>
         {/if}
+        {#if hud.flowLabel}
+          <p class="text-amber" data-testid="hud-flow-label">{hud.flowLabel}</p>
+        {/if}
         {#if hud.ghostVisible}
-          <p>Ghost</p>
+          <p>Rival ghost</p>
         {/if}
       </div>
       <div class="sr-hud-cluster min-w-36 flex-col items-stretch">
@@ -870,7 +901,11 @@
         {/if}
         <p class="mt-4 font-display text-4xl tracking-wide">{result.distance.toFixed(0)} m {result.newBest ? '· New best' : ''}</p>
         <ul class="mt-3 space-y-1 text-sm">
-          <li>Best: {result.bestDistance.toFixed(0)} m</li>
+          {#if result.mode === 'adventure' || result.mode === 'practice'}
+            <li>Best: {result.bestDistance.toFixed(0)} m</li>
+          {:else}
+            <li>Best time: {result.bestTime != null ? `${result.bestTime.toFixed(1)} s` : '—'}</li>
+          {/if}
           {#if result.mode !== 'adventure' && result.mode !== 'practice'}
             <li class="flex items-center gap-2"><Icon name="medal" size={16} /> Time: {result.elapsed.toFixed(1)} s · Medal: {result.medal}</li>
           {/if}
@@ -880,6 +915,8 @@
           <li>Flip bonus: {result.flipBonus}</li>
           <li>Clean landing bonus: {result.landingBonus}</li>
           <li>Stunt chain bonus: {result.stuntBonus}</li>
+          {#if result.flowBonus}<li>Apex flow bonus: {result.flowBonus}</li>{/if}
+          <li>Flow peak: {result.flowPeak.toFixed(0)}</li>
           {#if result.careerBonus}<li>Career reward: {result.careerBonus}</li>{/if}
           {#if result.rotationBonus}<li>Daily reward: {result.rotationBonus}</li>{/if}
           {#if result.weeklyBonus}<li>Weekly reward: {result.weeklyBonus}</li>{/if}
@@ -922,7 +959,7 @@
                 <div>
                   <p class="flex items-center gap-2 text-lg"><Icon name={iconFor(VEHICLE_ICONS, vehicle.id, 'jeep')} /> {vehicle.name}</p>
                   <p class="sr-muted text-sm">{vehicle.blurb}</p>
-                  <p class="sr-muted text-sm">Speed {vehicle.maxSpeed.toFixed(1)} · Torque {vehicle.engineForce.toFixed(0)} · Grip {vehicle.frictionSlip.toFixed(1)}</p>
+                  <p class="sr-muted text-sm">{vehicleStats(vehicle.id)}</p>
                   <p class="sr-muted text-sm">{save.unlockedVehicles.includes(vehicle.id) ? `${save.mastery[vehicle.id]?.runs ?? 0} runs · best ${(save.mastery[vehicle.id]?.bestDistance ?? 0).toFixed(0)} m` : `Unlock · ${vehicle.unlockCost}`}</p>
                 </div>
                 {#if save.unlockedVehicles.includes(vehicle.id)}
@@ -1135,5 +1172,20 @@ Tris ${perf.triangles}
 Chunks ${perf.chunks}
 Bodies ${perf.bodies}
 Quality ${perf.quality}`}</pre>
+  {/if}
+
+  {#if showDebug && debug && (screen === 'playing' || screen === 'paused')}
+    <pre class="pointer-events-none absolute right-3 top-[8.5rem] z-20 bg-black/60 p-2 text-xs text-sand" data-testid="debug-overlay">{`Seed ${debug.seed}
+X ${debug.x.toFixed(1)}  Y ${debug.y.toFixed(2)}
+Terrain ${debug.terrain.toFixed(2)}
+Speed ${debug.speed.toFixed(2)}
+Slip ${debug.slip.toFixed(2)}
+Grounded ${debug.grounded}
+Weather ${debug.weather}
+Flow ${debug.flow.toFixed(0)}
+Contacts ${debug.contacts.map((item) => (item ? '1' : '0')).join('')}
+Susp ${debug.suspension.map((item) => item.toFixed(2)).join(' ')}
+Geo ${debug.geometries}  Tex ${debug.textures}
+Course ${debug.courseOk ? 'ok' : 'check'}`}</pre>
   {/if}
 </div>

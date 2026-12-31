@@ -300,6 +300,12 @@ button,
   background: #101214;
 }
 
+@media (max-width: 420px) {
+  .sr-preview {
+    height: min(26vh, 11.5rem);
+  }
+}
+
 .sr-garage {
   padding-bottom: 1.5rem;
 }

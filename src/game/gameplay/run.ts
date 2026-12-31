@@ -11,6 +11,7 @@ import { wrapAngle } from '../../shared/math';
 import { heightAt } from '../terrain/height';
 import { MODES } from '../modes/modes';
 import { createFuel, consumeFuel, addFuel, updateFuelDepletion, type FuelState } from './fuel';
+import { createFlow, type FlowState } from './flow';
 import { scoreRun, type ScoreBreakdown } from './economy';
 
 export interface RunState {
@@ -41,6 +42,7 @@ export interface RunState {
   stuntLabel: string;
   finishDistance: number | null;
   practice: boolean;
+  flow: FlowState;
 }
 
 export function createRun(
@@ -79,6 +81,7 @@ export function createRun(
     stuntLabel: '',
     finishDistance,
     practice: mode === 'practice',
+    flow: createFlow(),
   };
 }
 
@@ -99,7 +102,7 @@ export function updateRunProgress(
   if (run.ended) return;
   run.elapsed += dt;
   run.distance = Math.max(run.distance, Math.max(0, x - 6));
-  consumeFuel(run.fuel, throttle, dt, burnRate);
+  consumeFuel(run.fuel, throttle, dt, burnRate, speed);
 
   if (run.stuntTimer > 0) {
     run.stuntTimer = Math.max(0, run.stuntTimer - dt);
@@ -202,6 +205,7 @@ export function finalizeRun(run: RunState): ScoreBreakdown {
     flips: run.flips,
     cleanLandings: run.cleanLandings,
     stuntChains: run.stuntChains,
+    flowBonus: run.practice ? 0 : run.flow.bonus,
   });
 }
 

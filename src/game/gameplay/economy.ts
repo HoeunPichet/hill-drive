@@ -43,6 +43,7 @@ export interface ScoreInput {
   flips: number;
   cleanLandings?: number;
   stuntChains?: number;
+  flowBonus?: number;
 }
 
 export interface ScoreBreakdown {
@@ -52,6 +53,7 @@ export interface ScoreBreakdown {
   flipBonus: number;
   landingBonus: number;
   stuntBonus: number;
+  flowBonus: number;
   totalAward: number;
 }
 
@@ -62,6 +64,7 @@ export function scoreRun(input: ScoreInput): ScoreBreakdown {
   const flipBonus = Math.max(0, Math.floor(input.flips)) * FLIP_BONUS;
   const landingBonus = Math.max(0, Math.floor(input.cleanLandings ?? 0)) * CLEAN_LANDING_BONUS;
   const stuntBonus = Math.min(STUNT_CHAIN_CAP, Math.max(0, Math.floor(input.stuntChains ?? 0))) * STUNT_CHAIN_BONUS;
+  const flowBonus = Math.max(0, Math.min(36, Math.floor(input.flowBonus ?? 0)));
   return {
     coinsCollected,
     distanceBonus,
@@ -69,7 +72,8 @@ export function scoreRun(input: ScoreInput): ScoreBreakdown {
     flipBonus,
     landingBonus,
     stuntBonus,
-    totalAward: coinsCollected + distanceBonus + airtimeBonus + flipBonus + landingBonus + stuntBonus,
+    flowBonus,
+    totalAward: coinsCollected + distanceBonus + airtimeBonus + flipBonus + landingBonus + stuntBonus + flowBonus,
   };
 }
 
@@ -314,9 +318,17 @@ export function clearEventSelection(save: SaveData): SaveData {
 }
 
 export function sanitizeFreePlay(save: SaveData): SaveData {
+  const fromEvent = Boolean(
+    save.selectedChallenge || save.selectedRotationDate || save.selectedWeeklyKey || save.selectedCustomId,
+  );
   const next = clearEventSelection(save);
-  if (next.unlockedBiomes.includes(next.selectedBiome)) return next;
-  return { ...next, selectedBiome: STARTER_BIOME, selectedMode: next.selectedMode === 'practice' ? 'practice' : STARTER_MODE };
+  const selectedMode = fromEvent && next.selectedMode !== 'practice' ? STARTER_MODE : next.selectedMode;
+  if (next.unlockedBiomes.includes(next.selectedBiome)) return { ...next, selectedMode };
+  return {
+    ...next,
+    selectedBiome: STARTER_BIOME,
+    selectedMode: selectedMode === 'practice' ? 'practice' : STARTER_MODE,
+  };
 }
 
 export function selectBiome(save: SaveData, id: BiomeId): SaveData {

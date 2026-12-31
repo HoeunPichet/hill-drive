@@ -16,8 +16,12 @@ export function consumeFuel(
   throttle: number,
   dt: number,
   burnRate: number,
+  speed = 0,
 ): void {
-  const load = 0.28 + Math.abs(throttle) * 0.72;
+  const throttleLoad = Math.abs(throttle);
+  const moving = Math.abs(speed) > 0.45;
+  const load = throttleLoad > 0.04 ? 0.34 + throttleLoad * 0.66 : moving ? 0.05 : 0;
+  if (load <= 0) return;
   state.fuel = clamp(state.fuel - burnRate * load * dt, 0, state.capacity);
 }
 

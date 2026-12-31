@@ -88,6 +88,14 @@ export const STARTER_VEHICLE: VehicleId = 'ridge-runner';
 export const STARTER_BIOME: BiomeId = 'countryside';
 export const STARTER_MODE: ModeId = 'adventure';
 
+export const VEHICLE_PERSONALITY: Record<VehicleId, string> = {
+  'ridge-runner': 'Balanced climber',
+  'summit-buggy': 'Air agile, rough-climb nervous',
+  'peak-hauler': 'Low-speed torque crawler',
+  'rally-car': 'Fast launch, low clearance',
+  'monster-truck': 'Tall travel, high rollover risk',
+};
+
 export const VEHICLES: Record<VehicleId, VehicleTuning> = {
   'ridge-runner': {
     id: 'ridge-runner',

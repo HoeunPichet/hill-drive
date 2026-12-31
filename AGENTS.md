@@ -32,5 +32,6 @@ Summit Rush is a client-side 3D hill-climb racer. Keep the current stack: Svelte
 ## Tracking
 
 - Roadmap progress lives in `docs/roadmap/`.
-- GitHub milestone `V8 Project Apex` tracks Project Apex. Local fixes are not released until they are committed and deployed.
+- GitHub milestone `V9 Project Rivals` tracks Project Rivals. Local fixes are not released until they are committed and deployed.
+- Bot Race uses matched class, non-blocking lanes, start-line progress, and automatic revival. Other modes keep their current failure rules.
 - Issue `#12` stays open until physical device, gamepad, and 60 Hz checks are actually run.

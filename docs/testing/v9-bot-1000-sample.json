@@ -1,0 +1,103 @@
+{
+  "rows": [
+    {
+      "seed": 5387682,
+      "difficulty": "easy",
+      "finished": true,
+      "time": 82.45,
+      "distance": 1000.1265258789062,
+      "lastY": 4.956300735473633,
+      "lastSpeed": 9.012344360351562,
+      "lastUp": 0.9994014317007256,
+      "revivals": 0
+    },
+    {
+      "seed": 5387682,
+      "difficulty": "medium",
+      "finished": true,
+      "time": 99.75,
+      "distance": 1000.0635375976562,
+      "lastY": 4.938836574554443,
+      "lastSpeed": 11.93505573272705,
+      "lastUp": 0.9978606945968522,
+      "revivals": 4
+    },
+    {
+      "seed": 5387682,
+      "difficulty": "hard",
+      "finished": true,
+      "time": 68.85,
+      "distance": 1000.1321411132812,
+      "lastY": 4.940080642700195,
+      "lastSpeed": 12.094369888305664,
+      "lastUp": 0.9972219144403538,
+      "revivals": 0
+    },
+    {
+      "seed": 5370206,
+      "difficulty": "easy",
+      "finished": true,
+      "time": 85.9,
+      "distance": 1000.0489501953125,
+      "lastY": 6.994144439697266,
+      "lastSpeed": 15.728336334228516,
+      "lastUp": 0.9979905624301879,
+      "revivals": 1
+    },
+    {
+      "seed": 5370206,
+      "difficulty": "medium",
+      "finished": true,
+      "time": 70.5,
+      "distance": 1000.0406494140625,
+      "lastY": 6.994697570800781,
+      "lastSpeed": 16.970783233642578,
+      "lastUp": 0.9978750268853939,
+      "revivals": 0
+    },
+    {
+      "seed": 5370206,
+      "difficulty": "hard",
+      "finished": true,
+      "time": 66.48333333333333,
+      "distance": 1000.1390991210938,
+      "lastY": 6.997154712677002,
+      "lastSpeed": 17.997238159179688,
+      "lastUp": 0.9978894557402862,
+      "revivals": 0
+    },
+    {
+      "seed": 2026,
+      "difficulty": "easy",
+      "finished": true,
+      "time": 75.11666666666666,
+      "distance": 1000.0309448242188,
+      "lastY": 1.4729835987091064,
+      "lastSpeed": 15.235472679138184,
+      "lastUp": 0.9994225801470531,
+      "revivals": 0
+    },
+    {
+      "seed": 2026,
+      "difficulty": "medium",
+      "finished": true,
+      "time": 68.88333333333334,
+      "distance": 1000.1878662109375,
+      "lastY": 1.4001370668411255,
+      "lastSpeed": 15.797293663024902,
+      "lastUp": 0.9999368881658982,
+      "revivals": 0
+    },
+    {
+      "seed": 2026,
+      "difficulty": "hard",
+      "finished": true,
+      "time": 65.08333333333333,
+      "distance": 1000.1415405273438,
+      "lastY": 1.426687479019165,
+      "lastSpeed": 15.667614936828613,
+      "lastUp": 0.9929119942282638,
+      "revivals": 0
+    }
+  ]
+}

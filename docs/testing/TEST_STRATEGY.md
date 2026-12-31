@@ -34,6 +34,10 @@ pnpm test:all
 | `tests/unit/driving-v5.test.ts` | Starter acceleration, braking, and vehicle distinction |
 | `tests/unit/driving-v7.test.ts` | Stock accel/brake distinction and stunt-chain credit |
 | `tests/unit/v8.test.ts` | Idle fuel, Apex Flow, weather, Terrain Director, 100-seed starter capability |
+| `tests/unit/v9-race.test.ts` | Distance validation, ranking, revival, rewards, save v6 |
+| `tests/unit/v9-bots-sim.test.ts` | Bot controller decisions |
+| `tests/unit/v9-bots-1000.test.ts` | Medium/Hard 1,000 m bot finishes on the race seed |
+| `tests/unit/v9-bots-live-lanes.test.ts` | Multi-lane bot traversal |
 
 ## Browser coverage
 
@@ -49,6 +53,7 @@ pnpm test:all
 - career start, daily rotation panel, weekly challenge button, local challenge panel, practice HUD, records
 - mobile viewport pedals and rotate hint
 - repeated menu starts keep WebGL available
+- Bot Race distance validation, countdown, HUD progress, Easy/Medium/Hard 1,000 m finishes, rematch, maps scroll, and mobile race setup
 
 `tests/e2e/resilience-v7.mjs` checks tab visibility, resize, WebGL context loss/restore, corrupt saves, and unavailable IndexedDB.
 

@@ -21,15 +21,17 @@ This folder is the source of truth for specifications, architecture, testing, an
 | [roadmap/GAME_EVOLUTION_PROGRESS_V6.md](./roadmap/GAME_EVOLUTION_PROGRESS_V6.md) | V6 phase tracker, verification evidence, and known issues. |
 | [roadmap/GAME_EVOLUTION_PLAN_V7.md](./roadmap/GAME_EVOLUTION_PLAN_V7.md) | Completed V7 driving, fairness, feel, and performance specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V7.md](./roadmap/GAME_EVOLUTION_PROGRESS_V7.md) | V7 phase tracker, verification evidence, and known issues. |
-| [roadmap/GAME_EVOLUTION_PLAN_V8.md](./roadmap/GAME_EVOLUTION_PLAN_V8.md) | Current V8 Project Apex specification. |
+| [roadmap/GAME_EVOLUTION_PLAN_V8.md](./roadmap/GAME_EVOLUTION_PLAN_V8.md) | Completed V8 Project Apex specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V8.md](./roadmap/GAME_EVOLUTION_PROGRESS_V8.md) | V8 phase tracker, verification evidence, and known issues. |
+| [roadmap/GAME_EVOLUTION_PLAN_V9.md](./roadmap/GAME_EVOLUTION_PLAN_V9.md) | Current V9 Project Rivals specification. |
+| [roadmap/GAME_EVOLUTION_PROGRESS_V9.md](./roadmap/GAME_EVOLUTION_PROGRESS_V9.md) | V9 phase tracker, verification evidence, and known issues. |
 | [assets/ASSET_INVENTORY.md](./assets/ASSET_INVENTORY.md) | Original asset inventory, licenses, and visual coverage. |
 | [architecture/OVERVIEW.md](./architecture/OVERVIEW.md) | Runtime structure, module map, and implementation decisions. |
 | [architecture/TECH_STACK.md](./architecture/TECH_STACK.md) | Actual packages, versions, and stack constraints. |
 | [architecture/GAME_ENGINE.md](./architecture/GAME_ENGINE.md) | Loop, lifecycle, input, modes, and run settlement. |
 | [architecture/PHYSICS_SYSTEM.md](./architecture/PHYSICS_SYSTEM.md) | Rapier vehicle, 2.5D constraints, and terrain collision. |
 | [architecture/RENDERING_SYSTEM.md](./architecture/RENDERING_SYSTEM.md) | Three.js scene, quality presets, camera, and garage preview. |
-| [architecture/SAVE_SYSTEM.md](./architecture/SAVE_SYSTEM.md) | IndexedDB save slot, schema v5, and migration rules. |
+| [architecture/SAVE_SYSTEM.md](./architecture/SAVE_SYSTEM.md) | IndexedDB save slot, schema v6, and migration rules. |
 | [testing/TEST_STRATEGY.md](./testing/TEST_STRATEGY.md) | What automated tests cover and what they do not. |
 | [testing/TEST_CHECKLIST.md](./testing/TEST_CHECKLIST.md) | Current checklist with implemented, verified, and unverified items. |
 | [performance/PERFORMANCE_BUDGET.md](./performance/PERFORMANCE_BUDGET.md) | Release targets. These are goals, not measured results. |

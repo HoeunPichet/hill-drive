@@ -57,6 +57,7 @@ Defined in `src/game/modes/modes.ts`:
 | Hill Challenge | finish at 320 m, or fail earlier | best time and medal |
 | Time Trial | finish at 480 m, or fail earlier | best time and medal |
 | Practice Course | fuel, rollover, or crash | none; no currency |
+| Bot Race | player finish plus a bounded wait for remaining racers | best time by difficulty, distance, biome, and vehicle |
 
 Career challenges reuse these modes with authored seeds, finish distances, and objectives. Course identity uses `DEFAULT_SEED` plus biome and mode salts, or the challenge seed when a career event is active. Local challenges use the saved seed and do not attach a career, daily, or weekly reward.
 
@@ -87,6 +88,12 @@ Also implemented in V5:
 - Local challenge creator using validated biome, mode, and seed values
 - Garage upgrade comparisons that show the next-level torque, grip, suspension, brakes, or fuel
 - Results next-stage guidance after a settled run
+
+Also implemented in V9:
+
+- Bot Race uses a 3 s countdown, start-line progress, interpolated finish times, and a post-finish wait of 28 s, extended to 46 s when a remaining racer is close or reviving.
+- Automatic revival is always on in Bot Race for the player and bots. Other modes keep crash, rollover, and empty-fuel failure.
+- Race rewards settle once and scale with difficulty, distance, and finishing place.
 
 Also implemented in V8:
 

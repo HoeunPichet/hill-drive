@@ -221,6 +221,19 @@ Build: menu JS 52.43 KB gzip, CSS 4.98 KB gzip, garage 1.18 KB, vehicle view 152
 
 These overlay samples follow this host’s cadence. They are not a separate 60 Hz panel certification.
 
+## V9 after race rendering changes, 2026-12-31
+
+Build: menu JS 56.53 KB gzip, CSS 5.27 KB gzip, garage 1.19 KB, vehicle view 153.15 KB, game 1,691.54 KB. Menu transfer remains under 300 KB compressed. First-play transfer remains under 5 MB compressed.
+
+| Check | Result |
+| --- | --- |
+| Race drive, 1,000 m Medium, `?perf=1` | DIST 63 m, overlay FPS 44, Frame 26.8 ms, Draws 54, Tris 39854, Chunks 11, Bodies 19, Quality low. `docs/testing/v9-after/race-drive-1280.png` |
+| IDE browser portrait race drive, `?perf=1` | DIST 141 m, overlay FPS 32, Frame 31.2 ms, Draws 41, Tris 18584, Chunks 17, Bodies 27, Quality low |
+| Earlier race drive before compact low-quality vehicles | Draws 142, Tris 23526, Quality low. That sample exceeded the low-quality draw budget. |
+| Countdown before adaptive drop | Overlay FPS 51, Draws 185, Tris 39348, Quality medium |
+
+The later low-quality race sample is under 100 draws and under 150,000 triangles. Overlay FPS follows this host’s cadence and is not a 60 Hz panel certification. A 10 km race soak was not run.
+
 ## Not measured
 
 | Check | Status |

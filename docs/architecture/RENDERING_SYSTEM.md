@@ -9,7 +9,8 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 - Terrain uses vertex colors from the active biome and surface profile.
 - Decorations are instanced and recycled with chunks.
 - Desert and volcanic biomes use rocks. Countryside, snow, and jungle use trees or pines.
-- Coins are gold discs with a rim and summit mark. Fuel cans have a cap, handle, and stripe.
+- Coins are gold discs with a rim and summit mark. Fuel cans have a cap, handle, and stripe. Live pickups render through instanced meshes.
+- Distant mountains and the finish gate merge into single meshes.
 - Logs, rocks, and puddles reuse shared geometry. Ramps build a wedge from the same terrain-following profile as the physics hull.
 - Ferries use a deck, rails, amber stripe, posts, and a small flag. The deck follows the kinematic physics height; posts stay near the rest height so the lift reads clearly.
 - A sky sphere uses a simple top/bottom gradient.
@@ -17,11 +18,11 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 
 ## Camera
 
-`FollowCamera` uses a 50° FOV and a 10.4 side offset in landscape so the vehicle and upcoming terrain stay readable. Portrait aspects below 0.75 use FOV 70 and a 16.2 side offset, with a shorter look-ahead, so the vehicle stays in frame on narrow phones. Speed-dependent look-ahead remains bounded. The camera also lifts toward upcoming crest height so the next hill stays visible. Landing shake is capped at 0.2. Settings can disable shake and enable reduced motion. Camera-side decorations sit farther from the driving line so trees and rocks are less likely to hide the vehicle.
+`FollowCamera` uses a 50° FOV and a 10.4 side offset in landscape so the vehicle and upcoming terrain stay readable. Portrait aspects below 0.75 use FOV 70 and a 16.2 side offset, with a shorter look-ahead, so the vehicle stays in frame on narrow phones. Bot Race pulls the camera farther back and higher, looks at the player lane, and keeps a shorter look-ahead so the pack stays readable. Speed-dependent look-ahead remains bounded. The camera also lifts toward upcoming crest height so the next hill stays visible. Landing shake is capped at 0.2. Settings can disable shake and enable reduced motion. Camera-side decorations sit farther from the driving line so trees and rocks are less likely to hide the vehicle.
 
 ## Vehicles
 
-`VehicleView` builds original procedural bodies per archetype in `vehicleModels.ts` and a shared wheel assembly in `wheelMesh.ts`. Bodies merge paint, dark trim, glass, lamps, and metal into one mesh per material. Wheels share tire, rim, and disc geometry across the four mounts.
+`VehicleView` builds original procedural bodies per archetype in `vehicleModels.ts` and a shared wheel assembly in `wheelMesh.ts`. Bodies merge paint, dark trim, glass, lamps, and metal into one mesh per material. Wheels share tire, rim, and disc geometry across the four mounts. Low quality merges the body into one vertex-colored mesh, instances the four tires, and hides rims, discs, and struts. Adaptive quality rebuilds live vehicle views so a drop to low actually reduces draw calls.
 
 Wheel contract:
 

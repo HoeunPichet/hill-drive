@@ -7,7 +7,7 @@ Progress is stored in one IndexedDB slot. There is no remote save service.
 - Database: `summit-rush`
 - Object store: `saves`
 - Key: `slot-1`
-- Current schema version: `5`
+- Current schema version: `6`
 
 If IndexedDB is unavailable, blocked, or throws on access, the game uses an in-memory fallback and shows a warning.
 
@@ -57,11 +57,20 @@ Version 5 keeps version 4 progress and adds:
 
 Version 4 saves migrate without losing career completion, weekly claims, unlocks, cosmetics, records, or statistics. Local challenges do not award career, daily, or weekly rewards.
 
+## Version 6 fields
+
+Version 6 keeps version 5 progress and adds:
+
+- `raceConfig`: difficulty, integer distance, opponent count, biome, and vehicle
+- `raceStats`: races, wins, podiums, and best times keyed by race configuration
+
+Version 5 saves migrate with Medium / 1,000 m / 3 opponents defaults and empty race records. Existing vehicle IDs, unlocks, career, and records stay intact.
+
 ## Validation and migration
 
 `src/storage/schema.ts`:
 
-- migrates version 0, 1, 2, 3, and 4 payloads to version 5
+- migrates version 0, 1, 2, 3, 4, and 5 payloads to version 6
 - clamps currency and upgrade levels
 - drops unknown vehicle, biome, paint, wheel, and achievement IDs
 - unlocks biomes from best distance when appropriate

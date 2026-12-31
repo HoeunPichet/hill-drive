@@ -15,7 +15,8 @@ src/
     physics/      Rapier world and raycast vehicle
     terrain/      seeded heightfield, biomes, envelopes, chunk meshes
     gameplay/     fuel, pickups, scoring, run rules
-    modes/        adventure, challenge, time trial, practice
+    modes/        adventure, challenge, time trial, practice, race
+    race/         Bot Race config, bots, revival, ranking, rewards
     progression/  achievements, career challenges, ghosts, local challenges
     effects/      pooled particles
     input/        keyboard, touch, gamepad
@@ -42,7 +43,7 @@ src/
 - Tuning lives in data files rather than UI code.
 - Existing vehicle IDs (`ridge-runner`, `summit-buggy`, `peak-hauler`) were kept so older saves still load. Display names are Trail Jeep, Dune Buggy, and Rock Crawler. V2 adds `rally-car` (Ridge Rally) and `monster-truck` (Crag Hauler).
 - Career is a progression layer over the existing modes. Practice awards no currency.
-- Save schema is version 5, with migrations from versions 0–4.
+- Save schema is version 6, with migrations from versions 0–5. Version 6 adds Bot Race configuration and local race records.
 - Generator version is 6. Terrain envelopes, chunk validation, and a deterministic fallback keep mandatory routes within starter and rally limits.
 - Weekly challenges use local ISO week keys `YYYY-Www`.
 - Local challenges reuse validated seeds. They do not award career, daily, or weekly rewards.
@@ -52,6 +53,7 @@ src/
 - Hidden tabs pause a running session and resume it when the tab is visible again, unless the player had already paused. WebGL context loss opens the pause menu. IndexedDB access failures fall back to memory storage.
 - Leaving gameplay disposes the engine. Career starts do not unlock a biome early. Free play never keeps a locked biome selected.
 - V8 keeps the V6/V7 interface and adds Terrain Director inspection, Apex Flow, deterministic weather, a readable personal-best ghost, and `?debug=1` diagnostics. Idle vehicles no longer burn fuel. WebGL probe contexts and disposed renderers release their contexts so repeated menu starts stay available.
+- V9 adds offline Bot Race. Racers share the adventure generator with a race seed salt, matched vehicle class, non-blocking lanes, and automatic revival. Low-quality race rendering merges vehicle bodies, instances wheels and pickups, and rebuilds vehicle views when adaptive quality changes.
 
 ## Related documents
 

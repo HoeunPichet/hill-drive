@@ -7,7 +7,7 @@ Status date: 2026-12-31.
 | Item | Status | Evidence |
 | --- | --- | --- |
 | `pnpm check` | VERIFIED | 0 errors, 0 warnings |
-| Unit tests | VERIFIED | 88 passed |
+| Unit tests | VERIFIED | 112 passed |
 | Production build | VERIFIED | `pnpm build` succeeded |
 | Browser startup and drive | VERIFIED | Playwright |
 | Pause, resume, restart confirmation | VERIFIED | Playwright |
@@ -38,6 +38,8 @@ Status date: 2026-12-31.
 | V3 vehicle bodies and wheels | Implemented | Garage and gameplay screenshots in `docs/testing/v3-after/` and `docs/testing/v5-after/` |
 | Cosmetics | Implemented | Unit purchase test; garage UI present |
 | Save v5 migration | Implemented | Unit v1/v2/v4 fixture tests and Playwright v1 load |
+| Save v6 Bot Race migration | Implemented | Unit v9 race save tests |
+| Bot Race 1,000 m Easy/Medium/Hard | Implemented | Playwright hold-gas finishes; screenshots in `docs/testing/v9-after/` |
 | Surfaces and obstacles | Implemented | Unit surface, fairness, placement, mesh-slope, and traversal tests |
 | Career, 12 challenges, mastery | Implemented | Unit unlock/settlement tests; stock jeep traversal of all 12 career seeds |
 | Daily rotation | Implemented | Unit once-per-date reward test; career screen checked |
@@ -62,7 +64,7 @@ Status date: 2026-12-31.
 
 | Item | Status |
 | --- | --- |
-| Low-quality draw calls under 100 | VERIFIED | V7 low sample: Draws 98 then 96, Tris 15600 then 15312, Quality low |
+| Low-quality draw calls under 100 | VERIFIED | V9 race low sample: Draws 54, Tris 39854, Quality low. Earlier race sample Draws 142 was over budget and was reduced. |
 | 30 garage/career/restart cycles | VERIFIED | 30 cycles completed, errors `[]` |
 | 30 restart cycles | VERIFIED | 30 restarts completed, errors `[]` |
 | 30-minute soak | VERIFIED | V8 soak completed 1812 s, errors `[]`; overlay FPS 43–55. `docs/testing/v8-soak.json` |

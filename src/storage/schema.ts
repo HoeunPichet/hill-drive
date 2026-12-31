@@ -44,6 +44,7 @@ import type {
   WheelStyleId,
 } from '../shared/types';
 import { defaultRaceConfig, parseRaceConfig } from '../game/race/config';
+import { parseLastPlay, parseRacePresets } from '../game/play/hub';
 
 const VEHICLE_IDS = Object.keys(VEHICLES) as VehicleId[];
 const QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
@@ -140,6 +141,9 @@ export function defaultSave(): SaveData {
     selectedCustomId: null,
     raceConfig: defaultRaceConfig(),
     raceStats: defaultRaceStats(),
+    lastPlay: null,
+    lastRaceSeed: null,
+    racePresets: [],
   };
 }
 
@@ -428,6 +432,13 @@ export function migrateSave(raw: unknown): SaveData {
     if (!migrated.raceStats) migrated.raceStats = defaultRaceStats();
   }
 
+  if (version < 7) {
+    migrated.version = 7;
+    if (migrated.lastPlay === undefined) migrated.lastPlay = null;
+    if (migrated.lastRaceSeed === undefined) migrated.lastRaceSeed = null;
+    if (!Array.isArray(migrated.racePresets)) migrated.racePresets = [];
+  }
+
   return validateSave(migrated);
 }
 
@@ -529,5 +540,17 @@ export function validateSave(raw: unknown): SaveData {
         : null,
     raceConfig: parseStoredRaceConfig(raw.raceConfig, unlockedBiomes.includes(selectedBiome) ? selectedBiome : STARTER_BIOME, unlocked.includes(selected) ? selected : STARTER_VEHICLE),
     raceStats: parseRaceStats(raw.raceStats),
+    lastPlay: parseLastPlay(raw.lastPlay, {
+      unlockedBiomes,
+      unlockedVehicles: unlocked,
+      selectedBiome: unlockedBiomes.includes(selectedBiome) ? selectedBiome : STARTER_BIOME,
+      selectedVehicle: unlocked.includes(selected) ? selected : STARTER_VEHICLE,
+    }),
+    lastRaceSeed: typeof raw.lastRaceSeed === 'number' && Number.isFinite(raw.lastRaceSeed) ? raw.lastRaceSeed >>> 0 : null,
+    racePresets: parseRacePresets(
+      raw.racePresets,
+      unlockedBiomes.includes(selectedBiome) ? selectedBiome : STARTER_BIOME,
+      unlocked.includes(selected) ? selected : STARTER_VEHICLE,
+    ),
   };
 }

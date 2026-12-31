@@ -1,6 +1,7 @@
 export type ScreenId =
   | 'boot'
   | 'menu'
+  | 'play'
   | 'maps'
   | 'career'
   | 'records'
@@ -109,6 +110,18 @@ export interface RaceConfig {
   vehicleId: VehicleId;
 }
 
+export interface LastPlay {
+  mode: ModeId;
+  biome: BiomeId;
+  vehicleId: VehicleId;
+}
+
+export interface RacePreset {
+  id: string;
+  name: string;
+  config: RaceConfig;
+}
+
 export interface RaceStats {
   races: number;
   wins: number;
@@ -190,6 +203,9 @@ export interface SaveData {
   selectedCustomId: string | null;
   raceConfig: RaceConfig;
   raceStats: RaceStats;
+  lastPlay: LastPlay | null;
+  lastRaceSeed: number | null;
+  racePresets: RacePreset[];
 }
 
 export interface CustomChallenge {

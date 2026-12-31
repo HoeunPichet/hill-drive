@@ -55,7 +55,7 @@ export const CAREER_CHALLENGES: CareerChallenge[] = [
   {
     id: 'intro-dunes',
     name: 'Dune Gate',
-    blurb: 'Reach the desert finish without buying upgrades.',
+    blurb: 'Reach the desert finish on a stock vehicle setup.',
     tier: 'introductory',
     biome: 'desert',
     mode: 'challenge',
@@ -252,7 +252,7 @@ function medalFromTime(elapsed: number, challenge: CareerChallenge): Medal {
   if (elapsed <= challenge.gold) return 'gold';
   if (elapsed <= challenge.silver) return 'silver';
   if (elapsed <= challenge.bronze) return 'bronze';
-  return 'bronze';
+  return 'none';
 }
 
 function medalFromHigh(value: number, challenge: CareerChallenge): Medal {

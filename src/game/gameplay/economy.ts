@@ -7,6 +7,8 @@ import {
   PAINTS,
   ROTATION_CLAIM_CAP,
   ROTATION_REWARD,
+  WEEKLY_CLAIM_CAP,
+  WEEKLY_REWARD,
   STUNT_CHAIN_BONUS,
   STUNT_CHAIN_CAP,
   UPGRADE_MAX_LEVEL,
@@ -29,7 +31,7 @@ import { BIOMES, recordKey } from '../terrain/biomes';
 import { betterMedal } from '../modes/modes';
 import { unlockAchievements } from '../progression/achievements';
 import { challengeById, evaluateChallenge } from '../progression/career';
-import { isDateKey, rotationChallenge } from '../progression/rotation';
+import { isDateKey, isWeekKey, rotationChallenge, weeklyChallenge } from '../progression/rotation';
 import { defaultRecord } from '../../storage/schema';
 
 export interface ScoreInput {
@@ -85,6 +87,8 @@ export interface SettleInput {
   challengeId: string | null;
   practice: boolean;
   rotationDate: string | null;
+  weeklyKey: string | null;
+  stuntChains: number;
 }
 
 export function settleRun(
@@ -118,13 +122,15 @@ export function settleRun(
   }
 
   const rotationDate = extra?.rotationDate ?? save.selectedRotationDate;
+  const weeklyKey = extra?.weeklyKey ?? save.selectedWeeklyKey;
   const rotationRun = Boolean(rotationDate && isDateKey(rotationDate));
+  const weeklyRun = Boolean(weeklyKey && isWeekKey(weeklyKey));
   const challenge = challengeById(extra?.challengeId ?? save.selectedChallenge);
   let career = save.career;
   let careerBonus = 0;
   let rotationClaimed = [...save.rotationClaimed];
   let rotationBonus = 0;
-  if (!practice && challenge && !rotationRun) {
+  if (!practice && challenge && !rotationRun && !weeklyRun) {
     const outcome = evaluateChallenge(challenge, {
       finished,
       distance,
@@ -159,6 +165,23 @@ export function settleRun(
     if (outcome.complete && nextBiome && !unlockedBiomes.includes(nextBiome)) unlockedBiomes.push(nextBiome);
   }
 
+  let weeklyClaimed = [...save.weeklyClaimed];
+  let weeklyBonus = 0;
+  if (!practice && weeklyRun && challenge && weeklyKey) {
+    const expected = weeklyChallenge(weeklyKey);
+    const outcome = evaluateChallenge(challenge, {
+      finished,
+      distance,
+      elapsed,
+      cleanLandings: extra?.cleanLandings ?? 0,
+      fuelLeft: extra?.fuelLeft ?? 0,
+    });
+    if (expected.id === challenge.id && outcome.complete && !weeklyClaimed.includes(weeklyKey)) {
+      weeklyBonus = WEEKLY_REWARD;
+      weeklyClaimed = [...weeklyClaimed, weeklyKey].slice(-WEEKLY_CLAIM_CAP);
+    }
+  }
+
   if (!practice && rotationRun && challenge && rotationDate) {
     const expected = rotationChallenge(rotationDate);
     const outcome = evaluateChallenge(challenge, {
@@ -175,6 +198,7 @@ export function settleRun(
   }
 
   const mastery = { ...save.mastery };
+  const stats = { ...save.stats };
   if (!practice) {
     const current = mastery[vehicleId] ?? { runs: 0, finishes: 0, bestDistance: 0 };
     mastery[vehicleId] = {
@@ -182,6 +206,10 @@ export function settleRun(
       finishes: current.finishes + (finished ? 1 : 0),
       bestDistance: Math.max(current.bestDistance, distance),
     };
+    stats.totalRuns += 1;
+    stats.bestFlips = Math.max(stats.bestFlips, extra?.flips ?? 0);
+    stats.bestCleanLandings = Math.max(stats.bestCleanLandings, extra?.cleanLandings ?? 0);
+    stats.bestStuntChains = Math.max(stats.bestStuntChains, extra?.stuntChains ?? 0);
   }
 
   const candidates = practice ? [] : ['first-ride'];
@@ -199,7 +227,7 @@ export function settleRun(
   if (!practice && (mastery[vehicleId]?.runs ?? 0) >= 8) candidates.push('vehicle-regular');
   const achievements = unlockAchievements(save.achievements, candidates);
 
-  const paid = practice ? 0 : Math.max(0, Math.floor(award)) + careerBonus + rotationBonus;
+  const paid = practice ? 0 : Math.max(0, Math.floor(award)) + careerBonus + rotationBonus + weeklyBonus;
 
   return {
     ...save,
@@ -210,8 +238,11 @@ export function settleRun(
     achievements: achievements.next,
     career,
     mastery,
+    stats,
     rotationClaimed,
+    weeklyClaimed,
     selectedRotationDate: rotationRun ? rotationDate : save.selectedRotationDate,
+    selectedWeeklyKey: weeklyRun ? weeklyKey : save.selectedWeeklyKey,
     records: practice
       ? save.records
       : {
@@ -272,7 +303,7 @@ export function selectVehicle(save: SaveData, id: VehicleId): SaveData {
 
 export function selectBiome(save: SaveData, id: BiomeId): SaveData {
   if (!save.unlockedBiomes.includes(id)) return save;
-  return { ...save, selectedBiome: id, selectedChallenge: null, selectedRotationDate: null };
+  return { ...save, selectedBiome: id, selectedChallenge: null, selectedRotationDate: null, selectedWeeklyKey: null };
 }
 
 export function selectMode(save: SaveData, id: ModeId): SaveData {
@@ -281,6 +312,7 @@ export function selectMode(save: SaveData, id: ModeId): SaveData {
     selectedMode: id,
     selectedChallenge: id === 'practice' ? null : save.selectedChallenge,
     selectedRotationDate: id === 'practice' ? null : save.selectedRotationDate,
+    selectedWeeklyKey: id === 'practice' ? null : save.selectedWeeklyKey,
   };
 }
 
@@ -293,6 +325,7 @@ export function selectChallenge(save: SaveData, id: string | null): SaveData {
     selectedBiome: challenge.biome,
     selectedMode: challenge.mode,
     selectedRotationDate: null,
+    selectedWeeklyKey: null,
   };
 }
 
@@ -305,6 +338,20 @@ export function selectRotation(save: SaveData, dateKey: string): SaveData {
     selectedBiome: challenge.biome,
     selectedMode: challenge.mode,
     selectedRotationDate: dateKey,
+    selectedWeeklyKey: null,
+  };
+}
+
+export function selectWeekly(save: SaveData, weekKey: string): SaveData {
+  if (!isWeekKey(weekKey)) return save;
+  const challenge = weeklyChallenge(weekKey);
+  return {
+    ...save,
+    selectedChallenge: challenge.id,
+    selectedBiome: challenge.biome,
+    selectedMode: challenge.mode,
+    selectedRotationDate: null,
+    selectedWeeklyKey: weekKey,
   };
 }
 

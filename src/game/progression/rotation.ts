@@ -35,6 +35,34 @@ export function rotationChallenge(dateKey: string): CareerChallenge {
   return CAREER_CHALLENGES[index]!;
 }
 
+const WEEK_KEY = /^\d{4}-W\d{2}$/;
+
+export function isWeekKey(value: string): boolean {
+  return WEEK_KEY.test(value);
+}
+
+export function localWeekKey(date = new Date()): string {
+  const local = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const weekday = (local.getDay() + 6) % 7;
+  local.setDate(local.getDate() - weekday + 3);
+  const week1 = new Date(local.getFullYear(), 0, 4);
+  const week =
+    1 +
+    Math.round(((local.getTime() - week1.getTime()) / 86400000 - 3 + ((week1.getDay() + 6) % 7)) / 7);
+  return `${local.getFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+export function weeklyChallenge(weekKey: string): CareerChallenge {
+  const index = hashDate(`week:${weekKey}`) % CAREER_CHALLENGES.length;
+  return CAREER_CHALLENGES[index]!;
+}
+
+export function parseWeekKeys(value: unknown, cap: number): string[] {
+  if (!Array.isArray(value)) return [];
+  const keys = value.filter((item): item is string => typeof item === 'string' && isWeekKey(item));
+  return [...new Set(keys)].slice(-cap);
+}
+
 export function rotationHistory(today = localDateKey()): { dateKey: string; challenge: CareerChallenge }[] {
   const rows: { dateKey: string; challenge: CareerChallenge }[] = [];
   for (let i = 0; i < ROTATION_HISTORY_DAYS; i += 1) {

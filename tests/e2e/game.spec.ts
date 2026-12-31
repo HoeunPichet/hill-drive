@@ -260,6 +260,19 @@ test('career, practice, records, and coin HUD icon are reachable', async ({ page
   await expect(page.getByTestId('hud').locator('svg').first()).toBeVisible();
 });
 
+test('repeated menu starts keep WebGL available', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('main-menu')).toBeVisible();
+  for (let i = 0; i < 10; i += 1) {
+    await page.getByTestId('start-run').click();
+    await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('pause-button').click();
+    await page.getByRole('button', { name: 'Main menu' }).click();
+    await expect(page.getByTestId('main-menu')).toBeVisible();
+    await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'false');
+  }
+});
+
 test('mobile viewport keeps pedals and menu usable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');

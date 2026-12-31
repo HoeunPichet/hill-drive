@@ -15,6 +15,7 @@ describe('scoring and economy', () => {
     expect(score.flipBonus).toBe(40);
     expect(score.landingBonus).toBe(0);
     expect(score.stuntBonus).toBe(0);
+    expect(score.flowBonus).toBe(0);
     expect(score.totalAward).toBe(111);
   });
 
@@ -56,6 +57,13 @@ describe('scoring and economy', () => {
     expect(restored.selectedMode).toBe('adventure');
     expect(restored.selectedChallenge).toBeNull();
     expect(restored.unlockedBiomes).toEqual(['countryside']);
+    const unlockedDesert = sanitizeFreePlay({
+      ...started,
+      unlockedBiomes: ['countryside', 'desert'],
+    });
+    expect(unlockedDesert.selectedBiome).toBe('desert');
+    expect(unlockedDesert.selectedMode).toBe('adventure');
+    expect(unlockedDesert.selectedChallenge).toBeNull();
   });
 });
 
@@ -63,9 +71,14 @@ describe('fuel and pickups', () => {
   it('burns fuel faster under throttle and never goes negative', () => {
     const idle = createFuel(100);
     const gas = createFuel(100);
-    consumeFuel(idle, 0, 1, 3);
-    consumeFuel(gas, 1, 1, 3);
+    consumeFuel(idle, 0, 1, 3, 0);
+    consumeFuel(gas, 1, 1, 3, 8);
+    expect(idle.fuel).toBe(100);
     expect(gas.fuel).toBeLessThan(idle.fuel);
+    const coast = createFuel(100);
+    consumeFuel(coast, 0, 1, 3, 6);
+    expect(coast.fuel).toBeLessThan(100);
+    expect(coast.fuel).toBeGreaterThan(gas.fuel);
     consumeFuel(gas, 1, 100, 3);
     expect(gas.fuel).toBe(0);
   });

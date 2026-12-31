@@ -5,6 +5,8 @@ import {
   DISTANCE_COIN_RATE,
   FLIP_BONUS,
   PAINTS,
+  ROTATION_CLAIM_CAP,
+  ROTATION_REWARD,
   STUNT_CHAIN_BONUS,
   STUNT_CHAIN_CAP,
   UPGRADE_MAX_LEVEL,
@@ -18,6 +20,7 @@ import type {
   ModeId,
   PaintId,
   SaveData,
+  TuningPreset,
   UpgradeId,
   VehicleId,
   WheelStyleId,
@@ -25,6 +28,8 @@ import type {
 import { BIOMES, recordKey } from '../terrain/biomes';
 import { betterMedal } from '../modes/modes';
 import { unlockAchievements } from '../progression/achievements';
+import { challengeById, evaluateChallenge } from '../progression/career';
+import { isDateKey, rotationChallenge } from '../progression/rotation';
 import { defaultRecord } from '../../storage/schema';
 
 export interface ScoreInput {
@@ -76,6 +81,10 @@ export interface SettleInput {
   cleanLandings: number;
   flips: number;
   finished: boolean;
+  fuelLeft: number;
+  challengeId: string | null;
+  practice: boolean;
+  rotationDate: string | null;
 }
 
 export function settleRun(
@@ -88,8 +97,10 @@ export function settleRun(
   if (save.lastSettledRunId === runId) return save;
   const biome = extra?.biome ?? save.selectedBiome;
   const mode = extra?.mode ?? save.selectedMode;
-  const key = recordKey(biome, mode);
-  const previous = save.records[key] ?? defaultRecord();
+  const practice = extra?.practice ?? mode === 'practice';
+  const vehicleId = extra?.vehicleId ?? save.selectedVehicle;
+  const key = recordKey(biome, mode, vehicleId);
+  const previous = save.records[key] ?? save.records[recordKey(biome, mode)] ?? defaultRecord();
   const elapsed = extra?.elapsed ?? 0;
   const medal = extra?.medal ?? 'none';
   const finished = extra?.finished ?? false;
@@ -100,37 +111,117 @@ export function settleRun(
         : Math.min(previous.bestTime, elapsed)
       : previous.bestTime;
 
-  const bestDistance = Math.max(save.bestDistance, distance);
+  const bestDistance = practice ? save.bestDistance : Math.max(save.bestDistance, distance);
   const unlockedBiomes = [...save.unlockedBiomes];
   for (const id of Object.keys(BIOMES) as BiomeId[]) {
     if (bestDistance >= BIOMES[id].unlockDistance && !unlockedBiomes.includes(id)) unlockedBiomes.push(id);
   }
 
-  const candidates = ['first-ride'];
-  if (distance >= 100) candidates.push('century');
-  if ((extra?.cleanLandings ?? 0) > 0) candidates.push('clean-landing');
-  if ((extra?.flips ?? 0) > 0) candidates.push('flip-master');
-  if (biome === 'countryside' && distance >= 250) candidates.push('trail-regular');
-  if (biome === 'desert' || unlockedBiomes.includes('desert')) candidates.push('dune-crosser');
-  if (biome === 'snow' || unlockedBiomes.includes('snow')) candidates.push('snow-line');
-  if (save.unlockedVehicles.length >= 3) candidates.push('vehicle-mastery');
+  const rotationDate = extra?.rotationDate ?? save.selectedRotationDate;
+  const rotationRun = Boolean(rotationDate && isDateKey(rotationDate));
+  const challenge = challengeById(extra?.challengeId ?? save.selectedChallenge);
+  let career = save.career;
+  let careerBonus = 0;
+  let rotationClaimed = [...save.rotationClaimed];
+  let rotationBonus = 0;
+  if (!practice && challenge && !rotationRun) {
+    const outcome = evaluateChallenge(challenge, {
+      finished,
+      distance,
+      elapsed,
+      cleanLandings: extra?.cleanLandings ?? 0,
+      fuelLeft: extra?.fuelLeft ?? 0,
+    });
+    const prevBest = career.best[challenge.id] ?? { distance: 0, time: null };
+    career = {
+      ...career,
+      best: {
+        ...career.best,
+        [challenge.id]: {
+          distance: Math.max(prevBest.distance, distance),
+          time: finished ? (prevBest.time == null ? elapsed : Math.min(prevBest.time, elapsed)) : prevBest.time,
+        },
+      },
+      medals: {
+        ...career.medals,
+        [challenge.id]: betterMedal(career.medals[challenge.id] ?? 'none', outcome.medal),
+      },
+    };
+    if (outcome.complete && !career.completed.includes(challenge.id)) {
+      career = { ...career, completed: [...career.completed, challenge.id] };
+    }
+    if (outcome.complete && !career.claimed.includes(challenge.id)) {
+      careerBonus = challenge.reward;
+      career = { ...career, claimed: [...career.claimed, challenge.id] };
+    }
+    if (outcome.complete && !unlockedBiomes.includes(challenge.biome)) unlockedBiomes.push(challenge.biome);
+    const nextBiome = challenge.id === 'intro-dunes' ? 'snow' : challenge.id === 'mid-snow' ? 'jungle' : challenge.id === 'mid-desert-time' ? 'volcanic' : null;
+    if (outcome.complete && nextBiome && !unlockedBiomes.includes(nextBiome)) unlockedBiomes.push(nextBiome);
+  }
+
+  if (!practice && rotationRun && challenge && rotationDate) {
+    const expected = rotationChallenge(rotationDate);
+    const outcome = evaluateChallenge(challenge, {
+      finished,
+      distance,
+      elapsed,
+      cleanLandings: extra?.cleanLandings ?? 0,
+      fuelLeft: extra?.fuelLeft ?? 0,
+    });
+    if (expected.id === challenge.id && outcome.complete && !rotationClaimed.includes(rotationDate)) {
+      rotationBonus = ROTATION_REWARD;
+      rotationClaimed = [...rotationClaimed, rotationDate].slice(-ROTATION_CLAIM_CAP);
+    }
+  }
+
+  const mastery = { ...save.mastery };
+  if (!practice) {
+    const current = mastery[vehicleId] ?? { runs: 0, finishes: 0, bestDistance: 0 };
+    mastery[vehicleId] = {
+      runs: current.runs + 1,
+      finishes: current.finishes + (finished ? 1 : 0),
+      bestDistance: Math.max(current.bestDistance, distance),
+    };
+  }
+
+  const candidates = practice ? [] : ['first-ride'];
+  if (!practice && distance >= 100) candidates.push('century');
+  if (!practice && (extra?.cleanLandings ?? 0) > 0) candidates.push('clean-landing');
+  if (!practice && (extra?.flips ?? 0) > 0) candidates.push('flip-master');
+  if (!practice && biome === 'countryside' && distance >= 250) candidates.push('trail-regular');
+  if (!practice && (biome === 'desert' || unlockedBiomes.includes('desert'))) candidates.push('dune-crosser');
+  if (!practice && (biome === 'snow' || unlockedBiomes.includes('snow'))) candidates.push('snow-line');
+  if (!practice && (biome === 'jungle' || unlockedBiomes.includes('jungle'))) candidates.push('jungle-trail');
+  if (!practice && (biome === 'volcanic' || unlockedBiomes.includes('volcanic'))) candidates.push('ash-ridge');
+  if (!practice && save.unlockedVehicles.length >= 5) candidates.push('vehicle-mastery');
+  if (!practice && career.completed.length >= 4) candidates.push('career-start');
+  if (!practice && career.completed.length >= 12) candidates.push('career-summit');
+  if (!practice && (mastery[vehicleId]?.runs ?? 0) >= 8) candidates.push('vehicle-regular');
   const achievements = unlockAchievements(save.achievements, candidates);
+
+  const paid = practice ? 0 : Math.max(0, Math.floor(award)) + careerBonus + rotationBonus;
 
   return {
     ...save,
-    currency: save.currency + Math.max(0, Math.floor(award)),
+    currency: save.currency + paid,
     bestDistance,
     lastSettledRunId: runId,
     unlockedBiomes,
     achievements: achievements.next,
-    records: {
-      ...save.records,
-      [key]: {
-        bestDistance: Math.max(previous.bestDistance, distance),
-        bestTime,
-        medal: betterMedal(previous.medal, medal),
-      },
-    },
+    career,
+    mastery,
+    rotationClaimed,
+    selectedRotationDate: rotationRun ? rotationDate : save.selectedRotationDate,
+    records: practice
+      ? save.records
+      : {
+          ...save.records,
+          [key]: {
+            bestDistance: Math.max(previous.bestDistance, distance),
+            bestTime,
+            medal: betterMedal(previous.medal, medal),
+          },
+        },
   };
 }
 
@@ -163,7 +254,7 @@ export function unlockVehicle(save: SaveData, id: VehicleId): SaveData {
   const unlockedVehicles = [...save.unlockedVehicles, id];
   const achievements = unlockAchievements(
     save.achievements,
-    unlockedVehicles.length >= 3 ? ['vehicle-mastery'] : [],
+    unlockedVehicles.length >= 5 ? ['vehicle-mastery'] : [],
   );
   return {
     ...save,
@@ -181,11 +272,44 @@ export function selectVehicle(save: SaveData, id: VehicleId): SaveData {
 
 export function selectBiome(save: SaveData, id: BiomeId): SaveData {
   if (!save.unlockedBiomes.includes(id)) return save;
-  return { ...save, selectedBiome: id };
+  return { ...save, selectedBiome: id, selectedChallenge: null, selectedRotationDate: null };
 }
 
 export function selectMode(save: SaveData, id: ModeId): SaveData {
-  return { ...save, selectedMode: id };
+  return {
+    ...save,
+    selectedMode: id,
+    selectedChallenge: id === 'practice' ? null : save.selectedChallenge,
+    selectedRotationDate: id === 'practice' ? null : save.selectedRotationDate,
+  };
+}
+
+export function selectChallenge(save: SaveData, id: string | null): SaveData {
+  const challenge = challengeById(id);
+  if (!challenge) return { ...save, selectedChallenge: null };
+  return {
+    ...save,
+    selectedChallenge: challenge.id,
+    selectedBiome: challenge.biome,
+    selectedMode: challenge.mode,
+    selectedRotationDate: null,
+  };
+}
+
+export function selectRotation(save: SaveData, dateKey: string): SaveData {
+  if (!isDateKey(dateKey)) return save;
+  const challenge = rotationChallenge(dateKey);
+  return {
+    ...save,
+    selectedChallenge: challenge.id,
+    selectedBiome: challenge.biome,
+    selectedMode: challenge.mode,
+    selectedRotationDate: dateKey,
+  };
+}
+
+export function selectTuning(save: SaveData, preset: TuningPreset): SaveData {
+  return { ...save, tuningPreset: preset };
 }
 
 export function canBuyPaint(save: SaveData, id: PaintId): boolean {

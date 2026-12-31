@@ -1,0 +1,268 @@
+import type { CareerChallenge, Medal, ModeId, SaveData } from '../../shared/types';
+
+export const CAREER_CHALLENGES: CareerChallenge[] = [
+  {
+    id: 'intro-ridge',
+    name: 'First Gate',
+    blurb: 'Reach the countryside finish on a short seeded course.',
+    tier: 'introductory',
+    biome: 'countryside',
+    mode: 'challenge',
+    seed: 101,
+    finishDistance: 180,
+    objective: 'finish',
+    target: 180,
+    bronze: 28,
+    silver: 22,
+    gold: 17,
+    reward: 36,
+    requires: null,
+  },
+  {
+    id: 'intro-distance',
+    name: 'Open Trail',
+    blurb: 'Drive 140 m in Endless Adventure.',
+    tier: 'introductory',
+    biome: 'countryside',
+    mode: 'adventure',
+    seed: 111,
+    finishDistance: null,
+    objective: 'distance',
+    target: 140,
+    bronze: 140,
+    silver: 180,
+    gold: 230,
+    reward: 28,
+    requires: 'intro-ridge',
+  },
+  {
+    id: 'intro-clock',
+    name: 'Steady Clock',
+    blurb: 'Finish a short countryside time trial.',
+    tier: 'introductory',
+    biome: 'countryside',
+    mode: 'time-trial',
+    seed: 121,
+    finishDistance: 200,
+    objective: 'time',
+    target: 26,
+    bronze: 26,
+    silver: 21,
+    gold: 17,
+    reward: 32,
+    requires: 'intro-distance',
+  },
+  {
+    id: 'intro-dunes',
+    name: 'Dune Gate',
+    blurb: 'Reach the desert finish without buying upgrades.',
+    tier: 'introductory',
+    biome: 'desert',
+    mode: 'challenge',
+    seed: 131,
+    finishDistance: 180,
+    objective: 'finish',
+    target: 180,
+    bronze: 32,
+    silver: 25,
+    gold: 19,
+    reward: 40,
+    requires: 'intro-clock',
+  },
+  {
+    id: 'mid-snow',
+    name: 'Pale Ridge',
+    blurb: 'Finish the snow course with controlled speed.',
+    tier: 'intermediate',
+    biome: 'snow',
+    mode: 'challenge',
+    seed: 211,
+    finishDistance: 240,
+    objective: 'finish',
+    target: 240,
+    bronze: 40,
+    silver: 32,
+    gold: 25,
+    reward: 48,
+    requires: 'intro-dunes',
+  },
+  {
+    id: 'mid-jungle',
+    name: 'Mud Line',
+    blurb: 'Reach the jungle finish through wet ruts.',
+    tier: 'intermediate',
+    biome: 'jungle',
+    mode: 'challenge',
+    seed: 221,
+    finishDistance: 240,
+    objective: 'finish',
+    target: 240,
+    bronze: 42,
+    silver: 34,
+    gold: 26,
+    reward: 52,
+    requires: 'mid-snow',
+  },
+  {
+    id: 'mid-landings',
+    name: 'Soft Hands',
+    blurb: 'Land two clean jumps on the countryside course.',
+    tier: 'intermediate',
+    biome: 'countryside',
+    mode: 'adventure',
+    seed: 231,
+    finishDistance: null,
+    objective: 'landings',
+    target: 2,
+    bronze: 2,
+    silver: 3,
+    gold: 4,
+    reward: 44,
+    requires: 'mid-jungle',
+  },
+  {
+    id: 'mid-desert-time',
+    name: 'Sand Clock',
+    blurb: 'Finish the desert time trial.',
+    tier: 'intermediate',
+    biome: 'desert',
+    mode: 'time-trial',
+    seed: 241,
+    finishDistance: 260,
+    objective: 'time',
+    target: 34,
+    bronze: 34,
+    silver: 28,
+    gold: 22,
+    reward: 50,
+    requires: 'mid-landings',
+  },
+  {
+    id: 'adv-volcano',
+    name: 'Ash Gate',
+    blurb: 'Finish the volcanic course.',
+    tier: 'advanced',
+    biome: 'volcanic',
+    mode: 'challenge',
+    seed: 311,
+    finishDistance: 280,
+    objective: 'finish',
+    target: 280,
+    bronze: 48,
+    silver: 38,
+    gold: 30,
+    reward: 64,
+    requires: 'mid-desert-time',
+  },
+  {
+    id: 'adv-snow-time',
+    name: 'Ice Clock',
+    blurb: 'Finish the snow time trial.',
+    tier: 'advanced',
+    biome: 'snow',
+    mode: 'time-trial',
+    seed: 321,
+    finishDistance: 280,
+    objective: 'time',
+    target: 38,
+    bronze: 38,
+    silver: 31,
+    gold: 25,
+    reward: 60,
+    requires: 'adv-volcano',
+  },
+  {
+    id: 'adv-fuel',
+    name: 'Last Litre',
+    blurb: 'Reach 200 m on Jungle Trail with fuel to spare.',
+    tier: 'advanced',
+    biome: 'jungle',
+    mode: 'adventure',
+    seed: 331,
+    finishDistance: null,
+    objective: 'fuel',
+    target: 18,
+    bronze: 18,
+    silver: 28,
+    gold: 40,
+    reward: 58,
+    requires: 'adv-snow-time',
+  },
+  {
+    id: 'adv-ridge',
+    name: 'Summit Line',
+    blurb: 'Finish the long volcanic time trial.',
+    tier: 'advanced',
+    biome: 'volcanic',
+    mode: 'time-trial',
+    seed: 341,
+    finishDistance: 320,
+    objective: 'time',
+    target: 46,
+    bronze: 46,
+    silver: 38,
+    gold: 30,
+    reward: 72,
+    requires: 'adv-fuel',
+  },
+];
+
+export function challengeById(id: string | null | undefined): CareerChallenge | null {
+  if (!id) return null;
+  return CAREER_CHALLENGES.find((item) => item.id === id) ?? null;
+}
+
+export function challengeUnlocked(save: SaveData, challenge: CareerChallenge): boolean {
+  if (!save.unlockedBiomes.includes(challenge.biome) && challenge.biome !== 'countryside') {
+    if (challenge.tier === 'introductory' && challenge.biome === 'desert') {
+      return save.career.completed.includes('intro-clock') || save.unlockedBiomes.includes('desert');
+    }
+    return save.unlockedBiomes.includes(challenge.biome);
+  }
+  if (!challenge.requires) return true;
+  return save.career.completed.includes(challenge.requires);
+}
+
+export function nextChallenge(save: SaveData): CareerChallenge | null {
+  return CAREER_CHALLENGES.find((item) => !save.career.completed.includes(item.id) && challengeUnlocked(save, item)) ?? null;
+}
+
+export function evaluateChallenge(
+  challenge: CareerChallenge,
+  input: { finished: boolean; distance: number; elapsed: number; cleanLandings: number; fuelLeft: number },
+): { complete: boolean; medal: Medal; score: number } {
+  if (challenge.objective === 'finish' || challenge.objective === 'time') {
+    if (!input.finished) return { complete: false, medal: 'none', score: input.elapsed };
+    const medal = medalFromTime(input.elapsed, challenge);
+    return { complete: true, medal, score: input.elapsed };
+  }
+  if (challenge.objective === 'distance') {
+    const complete = input.distance >= challenge.target;
+    return { complete, medal: medalFromHigh(input.distance, challenge), score: input.distance };
+  }
+  if (challenge.objective === 'landings') {
+    const complete = input.cleanLandings >= challenge.target;
+    return { complete, medal: medalFromHigh(input.cleanLandings, challenge), score: input.cleanLandings };
+  }
+  const complete = input.distance >= 200 && input.fuelLeft >= challenge.target;
+  return { complete, medal: medalFromHigh(input.fuelLeft, challenge), score: input.fuelLeft };
+}
+
+function medalFromTime(elapsed: number, challenge: CareerChallenge): Medal {
+  if (elapsed <= challenge.gold) return 'gold';
+  if (elapsed <= challenge.silver) return 'silver';
+  if (elapsed <= challenge.bronze) return 'bronze';
+  return 'bronze';
+}
+
+function medalFromHigh(value: number, challenge: CareerChallenge): Medal {
+  if (value >= challenge.gold) return 'gold';
+  if (value >= challenge.silver) return 'silver';
+  if (value >= challenge.bronze) return 'bronze';
+  return 'none';
+}
+
+export function careerModeFinish(mode: ModeId, challenge: CareerChallenge | null): number | null {
+  if (challenge?.finishDistance != null) return challenge.finishDistance;
+  return null;
+}

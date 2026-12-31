@@ -86,6 +86,7 @@ test('garage purchase and settings persist across reload', async ({ page }) => {
   await page.reload();
   await page.getByTestId('open-garage').click();
   await expect(page.getByTestId('garage-currency')).toHaveText('80');
+  await page.getByTestId('garage-tab-upgrades').click();
   await page.getByTestId('upgrade-engine').click();
   await page.getByTestId('upgrade-confirm').click();
   await expect(page.getByTestId('garage-currency')).not.toHaveText('80');
@@ -110,6 +111,7 @@ test('garage purchase and settings persist across reload', async ({ page }) => {
   }).toBe(true);
   await page.reload();
   await page.getByTestId('open-garage').click();
+  await page.getByTestId('garage-tab-upgrades').click();
   await expect(page.getByTestId('garage-screen')).toContainText('Level 1');
   await page.getByTestId('garage-back').click();
   await page.getByTestId('open-settings').click();
@@ -126,6 +128,7 @@ test('map select and settings extras are reachable', async ({ page }) => {
   await page.getByTestId('mode-challenge').click();
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByTestId('open-settings').click();
+  await page.getByRole('button', { name: 'Controls' }).click();
   await expect(page.getByLabel('Camera shake')).toBeVisible();
   await expect(page.getByLabel('Reduced motion')).toBeVisible();
 });

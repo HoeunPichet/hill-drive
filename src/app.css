@@ -159,7 +159,7 @@ button,
   justify-content: space-between;
   gap: 0.75rem;
   border-top: 1px solid #3c434b;
-  padding: 0.85rem 0;
+  padding: 0.7rem 0;
 }
 
 .sr-row.is-selected {
@@ -290,7 +290,7 @@ button,
 }
 
 .sr-maps-spacer {
-  height: 7.5rem;
+  height: 9.5rem;
   flex: 0 0 auto;
 }
 
@@ -303,6 +303,10 @@ button,
 @media (max-width: 420px) {
   .sr-preview {
     height: min(26vh, 11.5rem);
+  }
+
+  .sr-race-setup .sr-preview {
+    height: min(18vh, 8.5rem);
   }
 }
 
@@ -328,6 +332,111 @@ button,
 
   .sr-preview {
     height: min(58vh, 28rem);
+  }
+}
+
+.sr-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-height: 44px;
+  border: 1px solid #3c434b;
+  border-radius: 4px;
+  background: #1a1d21;
+  padding: 0.7rem 0.85rem;
+  color: #f4f0e6;
+  text-align: left;
+}
+
+.sr-choice span {
+  color: #c4bfb4;
+  font-size: 0.85rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.sr-choice.is-selected {
+  border-color: #e8a317;
+  box-shadow: inset 3px 0 0 #e8a317;
+}
+
+.sr-race-strip {
+  pointer-events: none;
+  position: absolute;
+  top: 4.6rem;
+  left: 0.75rem;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.sr-race-chip {
+  display: flex;
+  gap: 0.45rem;
+  background: rgb(16 18 20 / 0.78);
+  padding: 0.2rem 0.5rem;
+  font-size: 0.78rem;
+}
+
+.sr-race-chip.is-player {
+  box-shadow: inset 3px 0 0 #e8a317;
+}
+
+.sr-countdown,
+.sr-revival {
+  position: absolute;
+  left: 50%;
+  z-index: 12;
+  transform: translateX(-50%);
+  margin: 0;
+  background: rgb(16 18 20 / 0.86);
+  padding: 0.4rem 0.9rem;
+  font-family: var(--font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.sr-countdown {
+  top: 28%;
+  font-size: clamp(2.4rem, 8vw, 4.4rem);
+}
+
+.sr-revival {
+  top: 22%;
+  font-size: 1.1rem;
+}
+
+.sr-podium {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sr-opponent-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.sr-race-setup .sr-preview {
+  height: min(34vh, 16rem);
+}
+
+@media (max-width: 420px) {
+  .sr-race-setup .sr-preview {
+    height: min(18vh, 8.5rem);
+  }
+}
+
+@media (min-width: 900px) {
+  .sr-race-setup {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 1.5rem;
+    align-items: start;
   }
 }
 

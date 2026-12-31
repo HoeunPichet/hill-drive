@@ -43,6 +43,7 @@ export type IconName =
   | 'challenge'
   | 'trial'
   | 'practice'
+  | 'race'
   | 'ferry'
   | 'weekly'
   | 'combo'
@@ -94,6 +95,7 @@ export const ICON_PATHS: Record<IconName, string> = {
   challenge: 'M6 20V9l6-5 6 5v11H6zm6-8 2 2-2 2-2-2 2-2z',
   trial: 'M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6V4zm1 3v5l3 2-1 1.6-4-2.4V7h2z',
   practice: 'M5 5h14v14H5V5zm3 3v8h8V8H8z',
+  race: 'M4 18h3l1.2-3h7.6L17 18h3l-2.2-6.2L20 8H4l2.2 3.8L4 18zm5.2-8.2h5.6l.8 2.2H8.4l.8-2.2zM7 19.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4zm10 0a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4z',
   ferry: 'M3 14h18v2.2H3V14zm1.4-1.2 1.6-4.2h12l1.6 4.2H4.4zM6 8.2h2.2V6.4H6v1.8zm9.8 0H18V6.4h-2.2v1.8zM5.2 16.2h1.6V20H5.2v-3.8zm12 0h1.6V20h-1.6v-3.8z',
   weekly: 'M7 2h2v2h6V2h2v2h3v17H4V4h3V2zm-1 7v10h12V9H6zm2.2 2.2h2.6v2.6H8.2v-2.6zm4.5 0h2.6v2.6h-2.6v-2.6z',
   combo: 'M7.2 8.2a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zm9.6 0a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zM9.4 10.4h5.2v2.2H9.4v-2.2z',
@@ -126,6 +128,7 @@ export const MODE_ICONS: Record<string, IconName> = {
   challenge: 'challenge',
   'time-trial': 'trial',
   practice: 'practice',
+  race: 'race',
 };
 
 export const UPGRADE_ICONS: Record<string, IconName> = {

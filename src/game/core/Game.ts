@@ -27,6 +27,7 @@ import type {
   CareerChallenge,
   CustomChallenge,
 } from '../../shared/types';
+import { damp } from '../../shared/math';
 import { createAudioEngine, type AudioEngine } from '../audio/sfx';
 import { collectNearby, pickupsForChunk, type Pickup } from '../gameplay/pickups';
 import { settleRun } from '../gameplay/economy';
@@ -119,6 +120,7 @@ export class Game {
   private tuning: VehicleTuning;
   private raf = 0;
   private running = false;
+  private pausedByHide = false;
   private readonly timestep = createTimestep();
   private readonly lifecycle = createLifecycle();
   private prevPose: VehiclePose | null = null;
@@ -147,6 +149,8 @@ export class Game {
   private simTime = 0;
   private tutorial: TutorialState = createTutorialState();
   private ghostVisible = false;
+  private throttleApplied = 0;
+  private brakeApplied = 0;
 
   constructor(options: GameOptions) {
     this.canvas = options.canvas;
@@ -202,6 +206,7 @@ export class Game {
     this.view?.setQuality(this.liveQuality);
     this.view?.setBiome(this.biome);
     this.view?.setMode(this.mode);
+    this.audio.setBiome(this.biome);
     this.follow?.setFeel({
       shake: save.settings.cameraShake,
       reducedMotion: save.settings.reducedMotion,
@@ -214,13 +219,17 @@ export class Game {
   }
 
   pause(): void {
+    this.pausedByHide = false;
     pauseLifecycle(this.lifecycle);
     this.controls?.clear();
+    this.throttleApplied = 0;
+    this.brakeApplied = 0;
     this.audio.engine(0, 0, false);
     this.audio.setPlaying(false);
   }
 
   resume(): void {
+    this.pausedByHide = false;
     resumeLifecycle(this.lifecycle);
     resetTimestep(this.timestep);
     this.controls?.restoreHeld();
@@ -238,6 +247,20 @@ export class Game {
 
   currentSave(): SaveData {
     return this.save;
+  }
+
+  suspend(): void {
+    if (this.disposed || !this.running) return;
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+    this.pause();
+  }
+
+  unsuspend(): void {
+    if (this.disposed || this.running) return;
+    this.running = true;
+    resetTimestep(this.timestep);
+    this.raf = requestAnimationFrame(this.frame);
   }
 
   dispose(): void {
@@ -280,6 +303,9 @@ export class Game {
     this.view.scene.add(this.vehicleView.group);
     this.view.setBiome(this.biome);
     this.view.setMode(this.mode);
+    this.audio.setBiome(this.biome);
+    this.throttleApplied = 0;
+    this.brakeApplied = 0;
 
     const startX = 6;
     const startY = heightAt(startX, this.seed, this.biome, this.mode) + 1.35 + (this.tuning.archetype === 'monster' ? 0.2 : 0);
@@ -311,6 +337,7 @@ export class Game {
   private frame = (now: number): void => {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.frame);
+    if (document.hidden) return;
     if (!this.view || !this.follow || !this.vehicle || !this.world || !this.run) return;
 
     const { steps, alpha, frameDt } = consumeTimestep(this.timestep, now);
@@ -344,7 +371,9 @@ export class Game {
     if (pose && this.vehicleView) this.vehicleView.sync(pose, this.vehicle, wheels);
     const camPose = pose ?? readPose(this.vehicle);
     const vx = this.vehicle.body.linvel().x;
-    this.follow.update(camPose.x, camPose.y, vx, Math.max(frameDt, PHYSICS_DT));
+    const lookAhead = 5.3 + Math.max(0, vx) * 0.32;
+    const aheadY = heightAt(camPose.x + lookAhead, this.seed, this.biome, this.mode);
+    this.follow.update(camPose.x, camPose.y, vx, Math.max(frameDt, PHYSICS_DT), aheadY);
     this.view.followSun(camPose.x, camPose.y);
     this.view.syncPickups(this.pickups, now / 1000);
     this.view.syncObstacles(this.obstacles);
@@ -373,13 +402,15 @@ export class Game {
   private stepPhysics(): void {
     if (!this.world || !this.vehicle || !this.run || !this.rapier || !this.controls) return;
     const input = this.controls.snapshot();
+    this.throttleApplied = damp(this.throttleApplied, input.throttle, 15, PHYSICS_DT);
+    this.brakeApplied = damp(this.brakeApplied, input.brake, 18, PHYSICS_DT);
     const poseNow = readPose(this.vehicle);
     const surface = this.surfaceGrip(poseNow.x);
     if (this.surface !== surface.id) {
       this.surface = surface.id;
       this.view?.particles.setColor(SURFACES[this.surface].particle);
     }
-    applyDrive(this.vehicle, input.throttle, input.brake, PHYSICS_DT, surface.grip, surface.rolling);
+    applyDrive(this.vehicle, this.throttleApplied, this.brakeApplied, PHYSICS_DT, surface.grip, surface.rolling);
     this.simTime += PHYSICS_DT;
     for (const obstacle of this.obstacles) {
       const body = this.obstacleBodies.get(obstacle.id);
@@ -392,7 +423,7 @@ export class Game {
     clampVehicleSpeed(this.vehicle);
     const recovering =
       this.mode === 'practice' &&
-      input.throttle > 0.45 &&
+      this.throttleApplied > 0.45 &&
       isGrounded(this.vehicle) &&
       Math.abs(this.vehicle.controller.currentVehicleSpeed()) < 0.55 &&
       upYFromPose(readPose(this.vehicle)) > 0.55;
@@ -416,11 +447,13 @@ export class Game {
       const impact = Math.abs(this.lastLandVy);
       this.audio.land(impact);
       this.follow?.addLanding(impact);
-      this.view?.particles.burst(pose.x, pose.y - 0.3, this.liveQuality === 'low' ? 0 : 8);
+      this.view?.particles.burst(pose.x, pose.y - 0.3, this.liveQuality === 'low' ? 4 : 8);
     }
     if (!grounded) this.lastLandVy = vy;
-    else if (input.throttle > 0.4 && this.liveQuality !== 'low' && Math.abs(this.vehicle.controller.currentVehicleSpeed()) > 6) {
+    else if (this.throttleApplied > 0.4 && Math.abs(this.vehicle.controller.currentVehicleSpeed()) > 6) {
       this.view?.particles.burst(pose.x - 0.6, pose.y - 0.35, 1, 0.6);
+    } else if (grounded && averageSlip(this.vehicle) > 3.4) {
+      this.view?.particles.burst(pose.x - 0.4, pose.y - 0.32, 1, 0.45);
     }
     this.wasGrounded = grounded;
     noteAirVelocity(this.run, vy);
@@ -439,7 +472,7 @@ export class Game {
       upYFromPose(pose),
       this.vehicle.controller.currentVehicleSpeed(),
       grounded,
-      input.throttle,
+      this.throttleApplied,
       PHYSICS_DT,
       this.tuning.fuelBurnRate,
       wheels,
@@ -467,10 +500,11 @@ export class Game {
 
     this.audio.engine(
       this.vehicle.controller.currentVehicleSpeed(),
-      input.throttle,
+      this.throttleApplied,
       true,
       averageSlip(this.vehicle),
-      input.brake,
+      this.brakeApplied,
+      this.surface,
     );
 
     if (import.meta.env.DEV) {
@@ -700,6 +734,9 @@ export class Game {
     if (this.challenge) return this.challenge.name;
     if (this.custom) return `Local · ${this.custom.name}`;
     if (this.run?.finishDistance != null) return `Finish ${this.run.finishDistance.toFixed(0)} m`;
+    if (this.mode === 'adventure' && this.run) {
+      return `Drive farther · ${this.run.cleanLandings} clean · ${this.run.stuntChains} combo`;
+    }
     return 'Endless run';
   }
 
@@ -846,30 +883,46 @@ export class Game {
 
   private onVisibility = (): void => {
     const hidden = document.hidden;
+    const wasRunning = this.lifecycle.phase === 'running';
     setHidden(this.lifecycle, hidden);
     if (hidden) {
+      this.pausedByHide = wasRunning;
       this.controls?.clear();
+      this.throttleApplied = 0;
+      this.brakeApplied = 0;
       this.audio.engine(0, 0, false);
     } else {
       resetTimestep(this.timestep);
+      if (this.pausedByHide) {
+        this.pausedByHide = false;
+        this.resume();
+      }
     }
   };
 
   private onContextLost = (event: Event): void => {
     event.preventDefault();
+    const wasRunning = this.lifecycle.phase === 'running';
     this.pause();
+    if (wasRunning) this.events.onPauseRequest();
+  };
+
+  private onContextRestored = (): void => {
+    this.resize();
   };
 
   private bindWindow(): void {
     window.addEventListener('resize', this.resize);
     document.addEventListener('visibilitychange', this.onVisibility);
     this.canvas.addEventListener('webglcontextlost', this.onContextLost);
+    this.canvas.addEventListener('webglcontextrestored', this.onContextRestored);
   }
 
   private unbindWindow(): void {
     window.removeEventListener('resize', this.resize);
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
   }
 
   private clearActors(): void {

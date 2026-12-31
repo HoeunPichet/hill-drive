@@ -58,10 +58,10 @@ export function createMemoryStore(initial?: SaveData): SaveStore {
 }
 
 export async function createSaveStore(): Promise<SaveStore> {
-  if (typeof indexedDB === 'undefined') {
-    return createMemoryStore();
-  }
   try {
+    if (typeof indexedDB === 'undefined') {
+      return createMemoryStore();
+    }
     const db = await openDb();
     return {
       available: true,

@@ -41,6 +41,7 @@
     canBuyUpgrade,
     canBuyWheels,
     canUnlockVehicle,
+    sanitizeFreePlay,
     selectBiome,
     selectChallenge,
     selectMode,
@@ -98,6 +99,7 @@
   let garageCanvas: HTMLCanvasElement | undefined = $state();
   let menuCanvas: HTMLCanvasElement | undefined = $state();
   let game: Game | null = null;
+  let engineLive = $state(false);
   let preview: GaragePreview | null = null;
   let throttleHeld = $state(false);
   let brakeHeld = $state(false);
@@ -107,6 +109,7 @@
   let pendingUnlock = $state<VehicleId | null>(null);
   let settingsReturn = $state<ScreenId>('menu');
   let portrait = $state(false);
+  let rotateHintDismissed = $state(false);
   let previewVehicle = $state<VehicleId>('ridge-runner');
   let persistQueue: Promise<void> = Promise.resolve();
   let recordBiome = $state<BiomeId | 'all'>('all');
@@ -199,12 +202,32 @@
       });
       await game.init();
       await game.unlockAudio();
+      engineLive = true;
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Failed to start the game engine.';
       screen = 'error';
-      game?.dispose();
-      game = null;
+      disposeGame();
     }
+  }
+
+  function disposeGame() {
+    game?.dispose();
+    game = null;
+    engineLive = false;
+    releasePedals();
+  }
+
+  function leaveGameplay(next: ScreenId) {
+    disposeGame();
+    result = null;
+    confirmRestart = false;
+    if (next === 'menu') void returnToMenu();
+    else screen = next;
+  }
+
+  async function returnToMenu() {
+    await persist(sanitizeFreePlay(save));
+    screen = 'menu';
   }
 
   async function startRun() {
@@ -212,6 +235,7 @@
     confirmRestart = false;
     await ensureGame();
     if (!game) return;
+    game.unsuspend();
     game.applySave(save);
     game.restart();
     screen = 'playing';
@@ -219,24 +243,17 @@
 
   async function startFreeRun() {
     const mode = save.selectedMode === 'practice' ? 'adventure' : save.selectedMode;
-    await persist({ ...save, selectedMode: mode, selectedChallenge: null, selectedRotationDate: null, selectedWeeklyKey: null, selectedCustomId: null });
+    await persist(sanitizeFreePlay({ ...save, selectedMode: mode }));
     await startRun();
   }
 
   async function startPractice() {
-    await persist({ ...save, selectedMode: 'practice', selectedChallenge: null, selectedRotationDate: null, selectedWeeklyKey: null, selectedCustomId: null });
+    await persist({ ...sanitizeFreePlay(save), selectedMode: 'practice' });
     await startRun();
   }
 
   async function startCareer(id: string) {
-    const next = selectChallenge(save, id);
-    if (!save.unlockedBiomes.includes(next.selectedBiome) && next.selectedBiome !== 'countryside') {
-      const unlocked = [...next.unlockedBiomes];
-      if (!unlocked.includes(next.selectedBiome)) unlocked.push(next.selectedBiome);
-      await persist({ ...next, unlockedBiomes: unlocked });
-    } else {
-      await persist(next);
-    }
+    await persist(selectChallenge(save, id));
     await startRun();
   }
 
@@ -474,8 +491,7 @@
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVisibility);
       stopPreview();
-      game?.dispose();
-      game = null;
+      disposeGame();
     };
   });
 </script>
@@ -488,6 +504,7 @@
       screen === 'menu' || screen === 'boot' || screen === 'garage' || screen === 'settings' || screen === 'maps' || screen === 'career' || screen === 'records' ? 'opacity-0' : '',
     ]}
     data-testid="game-canvas"
+    data-engine-live={engineLive ? 'true' : 'false'}
   ></canvas>
 
   {#if screen === 'boot' || screen === 'loading'}
@@ -655,7 +672,7 @@
             {/each}
           </section>
         {/each}
-        <UiButton onclick={() => (screen = 'menu')}>Back</UiButton>
+        <UiButton onclick={() => void returnToMenu()}>Back</UiButton>
       </div>
     </main>
   {/if}
@@ -705,7 +722,7 @@
             <li class="sr-muted">No records yet.</li>
           {/each}
         </ul>
-        <UiButton onclick={() => (screen = 'menu')}>Back</UiButton>
+        <UiButton onclick={() => void returnToMenu()}>Back</UiButton>
       </div>
     </main>
   {/if}
@@ -721,7 +738,7 @@
               <div>
                 <h3 class="flex items-center gap-2 text-xl"><Icon name={iconFor(BIOME_ICONS, biome.id, 'countryside')} /> {biome.name}</h3>
                 <p class="sr-muted text-sm">{biome.blurb}</p>
-                <p class="mt-1 text-sm">Best: {(save.records[recordKey(biome.id, save.selectedMode, save.selectedVehicle)]?.bestDistance ?? save.records[recordKey(biome.id, save.selectedMode)]?.bestDistance ?? 0).toFixed(0)} m · Grip {Math.round(biome.grip * 100)}%</p>
+                <p class="mt-1 text-sm">Best this setup: {(save.records[recordKey(biome.id, save.selectedMode, save.selectedVehicle)]?.bestDistance ?? save.records[recordKey(biome.id, save.selectedMode)]?.bestDistance ?? 0).toFixed(0)} m · Grip {Math.round(biome.grip * 100)}%</p>
                 {#if !save.unlockedBiomes.includes(biome.id)}
                   <p class="flex items-center gap-1 text-sm text-amber"><Icon name="lock" size={16} /> Unlocks at {biome.unlockDistance} m best distance</p>
                 {/if}
@@ -749,9 +766,10 @@
             </button>
           </article>
         {/each}
+        <div class="sr-maps-spacer" aria-hidden="true"></div>
         <div class="sr-sticky-actions">
-          <UiButton variant="primary" block testid="maps-start" onclick={() => void persist({ ...save, selectedChallenge: null, selectedCustomId: null, selectedRotationDate: null, selectedWeeklyKey: null }).then(() => startRun())}>Drive selected map</UiButton>
-          <UiButton block onclick={() => (screen = 'menu')}>Back</UiButton>
+          <UiButton variant="primary" block testid="maps-start" onclick={() => void persist(sanitizeFreePlay(save)).then(() => startRun())}>Drive selected map</UiButton>
+          <UiButton block onclick={() => void returnToMenu()}>Back</UiButton>
         </div>
       </div>
     </main>
@@ -830,8 +848,8 @@
           <UiButton variant="danger" block testid="restart-confirm" onclick={restartRun}>Confirm restart</UiButton>
           <UiButton block onclick={() => (confirmRestart = false)}>Cancel</UiButton>
         {/if}
-        <UiButton block onclick={() => openSettings('paused')}>Settings</UiButton>
-        <UiButton block onclick={() => { game?.pause(); if (game) void persist(game.currentSave()); result = null; screen = save.selectedChallenge ? 'career' : 'menu'; }}>
+        <UiButton block onclick={() => { game?.suspend(); openSettings('paused'); }}>Settings</UiButton>
+        <UiButton block onclick={() => { if (game) void persist(game.currentSave()); leaveGameplay(save.selectedChallenge ? 'career' : 'menu'); }}>
           {save.selectedChallenge ? 'Career' : 'Main menu'}
         </UiButton>
       </div>
@@ -842,7 +860,7 @@
     <div class="sr-dialog-scrim" data-testid="results-screen">
       <div class="sr-dialog w-[min(100%,28rem)]">
         <p class="sr-kicker">{result.reason === 'finish' ? 'Finish' : 'Run over'}</p>
-        <h2 class="sr-heading mt-1">{result.reason === 'finish' ? 'Course complete' : result.practice ? 'Practice over' : 'Run over'}</h2>
+        <h2 class="sr-heading mt-1">{result.reason === 'finish' ? 'Course complete' : result.practice ? 'Practice over' : 'Try again'}</h2>
         <p class="sr-muted mt-1">
           {result.practice ? 'Practice awards no currency.' : result.reason === 'fuel' ? 'The tank ran dry.' : result.reason === 'rollover' ? 'The vehicle rolled and could not recover.' : result.reason === 'finish' ? 'You reached the finish gate.' : 'The vehicle crashed.'}
         </p>
@@ -865,7 +883,7 @@
           {#if result.careerBonus}<li>Career reward: {result.careerBonus}</li>{/if}
           {#if result.rotationBonus}<li>Daily reward: {result.rotationBonus}</li>{/if}
           {#if result.weeklyBonus}<li>Weekly reward: {result.weeklyBonus}</li>{/if}
-          <li>Clean landings: {result.cleanLandings} · Flips: {result.flips} · Combos: {result.stuntChains} · Fuel left: {result.fuelLeft.toFixed(0)}</li>
+          <li>Skill: {result.cleanLandings} clean landing{result.cleanLandings === 1 ? '' : 's'} · {result.flips} flip{result.flips === 1 ? '' : 's'} · {result.stuntChains} combo{result.stuntChains === 1 ? '' : 's'} · {result.fuelLeft.toFixed(0)} fuel left</li>
           <li class="pt-2 text-lg">Awarded: <strong data-testid="results-award">{result.totalAward}</strong></li>
           <li>Currency: <span data-testid="results-currency">{save.currency}</span></li>
           {#if result.newAchievements.length}
@@ -874,14 +892,14 @@
         </ul>
         <div class="mt-5 flex flex-col gap-3">
           <UiButton variant="primary" block testid="results-retry" onclick={() => void startRun()}>Drive again</UiButton>
-          <UiButton block testid="results-garage" onclick={() => (screen = 'garage')}>Garage</UiButton>
+          <UiButton block testid="results-garage" onclick={() => { game?.suspend(); screen = 'garage'; }}>Garage</UiButton>
           {#if nextChallenge(save)}
             <UiButton block testid="results-next" onclick={() => void startCareer(nextChallenge(save)!.id)}>Next: {nextChallenge(save)?.name}</UiButton>
           {/if}
           {#if result.challengeId}
-            <UiButton block onclick={() => { result = null; screen = 'career'; }}>Career</UiButton>
+            <UiButton block onclick={() => leaveGameplay('career')}>Career</UiButton>
           {/if}
-          <UiButton block onclick={() => { result = null; screen = 'menu'; }}>Main menu</UiButton>
+          <UiButton block onclick={() => leaveGameplay('menu')}>Main menu</UiButton>
         </div>
       </div>
     </div>
@@ -905,7 +923,7 @@
                   <p class="flex items-center gap-2 text-lg"><Icon name={iconFor(VEHICLE_ICONS, vehicle.id, 'jeep')} /> {vehicle.name}</p>
                   <p class="sr-muted text-sm">{vehicle.blurb}</p>
                   <p class="sr-muted text-sm">Speed {vehicle.maxSpeed.toFixed(1)} · Torque {vehicle.engineForce.toFixed(0)} · Grip {vehicle.frictionSlip.toFixed(1)}</p>
-                  <p class="sr-muted text-sm">{save.unlockedVehicles.includes(vehicle.id) ? 'Unlocked' : `Unlock · ${vehicle.unlockCost}`}</p>
+                  <p class="sr-muted text-sm">{save.unlockedVehicles.includes(vehicle.id) ? `${save.mastery[vehicle.id]?.runs ?? 0} runs · best ${(save.mastery[vehicle.id]?.bestDistance ?? 0).toFixed(0)} m` : `Unlock · ${vehicle.unlockCost}`}</p>
                 </div>
                 {#if save.unlockedVehicles.includes(vehicle.id)}
                   <button class="sr-btn" disabled={save.selectedVehicle === vehicle.id} onclick={() => void chooseVehicle(vehicle.id)}>
@@ -986,7 +1004,7 @@
             </ul>
           </section>
         </div>
-        <button class="sr-btn" data-testid="garage-back" onclick={() => (screen = result ? 'results' : 'menu')}>Back</button>
+        <button class="sr-btn" data-testid="garage-back" onclick={() => { if (result) { game?.unsuspend(); screen = 'results'; } else void returnToMenu(); }}>Back</button>
       </div>
     </main>
   {/if}
@@ -1085,7 +1103,7 @@
             </div>
           </div>
         {/if}
-        <UiButton onclick={() => (screen = settingsReturn === 'paused' ? 'paused' : 'menu')}>Back</UiButton>
+        <UiButton onclick={() => { if (settingsReturn === 'paused') { game?.unsuspend(); screen = 'paused'; } else void returnToMenu(); }}>Back</UiButton>
       </div>
     </main>
   {/if}
@@ -1102,9 +1120,10 @@
     </div>
   {/if}
 
-  {#if portrait && (screen === 'playing' || screen === 'paused')}
-    <div class="pointer-events-none absolute inset-x-0 bottom-28 z-20 mx-auto w-[min(92vw,24rem)] bg-ridge/90 px-4 py-2 text-center text-sm" data-testid="rotate-hint">
-      Landscape gives a wider view of the ridge. You can still drive in portrait.
+  {#if portrait && !rotateHintDismissed && (screen === 'playing' || screen === 'paused')}
+    <div class="absolute inset-x-0 bottom-28 z-20 mx-auto flex w-[min(92vw,24rem)] items-center gap-2 bg-ridge/90 px-4 py-2 text-center text-sm" data-testid="rotate-hint">
+      <p class="flex-1">Landscape gives a wider view of the ridge. You can still drive in portrait.</p>
+      <button class="pointer-events-auto sr-btn min-h-11 px-3" type="button" onclick={() => (rotateHintDismissed = true)}>Dismiss</button>
     </div>
   {/if}
 

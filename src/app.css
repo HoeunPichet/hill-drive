@@ -289,10 +289,19 @@ button,
   padding: 0.75rem 0 max(0.75rem, env(safe-area-inset-bottom));
 }
 
+.sr-maps-spacer {
+  height: 7.5rem;
+  flex: 0 0 auto;
+}
+
 .sr-preview {
   width: 100%;
   height: min(42vh, 22rem);
   background: #101214;
+}
+
+.sr-garage {
+  padding-bottom: 1.5rem;
 }
 
 @media (min-width: 900px) {

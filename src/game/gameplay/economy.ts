@@ -7,6 +7,8 @@ import {
   PAINTS,
   ROTATION_CLAIM_CAP,
   ROTATION_REWARD,
+  STARTER_BIOME,
+  STARTER_MODE,
   WEEKLY_CLAIM_CAP,
   WEEKLY_REWARD,
   STUNT_CHAIN_BONUS,
@@ -299,6 +301,22 @@ export function unlockVehicle(save: SaveData, id: VehicleId): SaveData {
 export function selectVehicle(save: SaveData, id: VehicleId): SaveData {
   if (!save.unlockedVehicles.includes(id)) return save;
   return { ...save, selectedVehicle: id };
+}
+
+export function clearEventSelection(save: SaveData): SaveData {
+  return {
+    ...save,
+    selectedChallenge: null,
+    selectedRotationDate: null,
+    selectedWeeklyKey: null,
+    selectedCustomId: null,
+  };
+}
+
+export function sanitizeFreePlay(save: SaveData): SaveData {
+  const next = clearEventSelection(save);
+  if (next.unlockedBiomes.includes(next.selectedBiome)) return next;
+  return { ...next, selectedBiome: STARTER_BIOME, selectedMode: next.selectedMode === 'practice' ? 'practice' : STARTER_MODE };
 }
 
 export function selectBiome(save: SaveData, id: BiomeId): SaveData {

@@ -105,6 +105,36 @@ The first 30-minute soak, taken before the ferry mesh merge, later dropped to ov
 
 These heap values are `performance.memory.usedJSHeapSize` snapshots. They are not a proof of zero leaks. Overlay FPS 100 / 10.0 ms is the host cadence on this machine; it is not a separate 60 Hz panel certification.
 
+## V5 baseline, 2026-12-31, before V5 code changes
+
+Production preview countryside drive, stock Trail Jeep, `?perf=1&debug=1`:
+
+| Sample | Result |
+| --- | --- |
+| Hill Challenge finish | 320 m, 24.0 s, gold. Overlay FPS 100, Draws 53–62, Tris 8104–9580, Quality high |
+| Adventure later sample | Overlay FPS 50 / 20.0 ms, Draws 59, Tris 9526 |
+
+Build: menu JS 44.01 KB gzip, CSS 4.73 KB gzip, garage 1.09 KB, vehicle view 152.58 KB, game 1,686.87 KB. Unit tests: 66 passed.
+
+## V5 after implementation, 2026-12-31
+
+Build: menu JS 50.57 KB gzip, CSS 4.82 KB gzip, garage 1.09 KB, vehicle view 152.52 KB, game 1,683.65 KB. Menu transfer remains under 300 KB compressed. First-play transfer remains under 5 MB compressed.
+
+| Check | Result |
+| --- | --- |
+| Low-quality Open Trail sample | Overlay FPS 50, Frame 20.0 ms, Draws 43, Tris 6924, Chunks 12, Bodies 16, Quality low |
+| Later low-quality sample | Draws 49, Tris 7492, Quality low |
+| 1920×1080 play sample | 331 frames, mean FPS 90.89, p50 10.0 ms, p95 20.1 ms, p99 30.1 ms, distance 77 m, overlay FPS 94, Frame 11.3 ms, Draws 121, Tris 20348, Quality high |
+| 30 pause/restart cycles | Completed, errors `[]`. Restart heap 23,492,950–36,185,742 bytes |
+| 30 garage/career/restart cycles | Completed, errors `[]`. Heap 20,110,611–35,280,167 bytes |
+| 30-minute soak | Completed, errors `[]`. Live overlay samples were mostly FPS 100 / Quality high, with later dips to FPS 50–82. Heap 15,547,811–37,075,398 bytes, last sample 21,533,411. Hold-gas runs repeatedly reached 689 m and later 794 m. Empty HUD samples occurred on results screens between retries. Chunks stayed at 12. Bodies stayed between 15 and 19 |
+
+The V5 1080p play sample kept p50 at 10.0 ms. p95 and p99 were higher than the V4 after-build sample of p95 10.1 ms and p99 10.1 ms. Soak overlay samples later included FPS 50 / 20.9 ms and Quality medium. These host-cadence changes are recorded rather than treated as a 60 Hz panel pass.
+
+These heap values are `performance.memory.usedJSHeapSize` snapshots. They are not a proof of zero leaks. Overlay FPS 100 / 10.0 ms is the host cadence on this machine; it is not a separate 60 Hz panel certification.
+
+Raw soak output: `docs/testing/v5-measure.json`.
+
 ## Not measured
 
 | Check | Status |

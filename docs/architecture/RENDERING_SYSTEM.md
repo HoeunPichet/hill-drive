@@ -17,7 +17,7 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 
 ## Camera
 
-`FollowCamera` uses a 50° FOV and a closer 10.4 side offset so the vehicle and upcoming terrain stay readable. Speed-dependent look-ahead remains bounded. Landing can add restrained shake. Settings can disable shake and enable reduced motion.
+`FollowCamera` uses a 50° FOV and a closer 10.4 side offset so the vehicle and upcoming terrain stay readable. Speed-dependent look-ahead remains bounded, with a slightly higher follow height than V4. Landing shake is capped at 0.2. Settings can disable shake and enable reduced motion. Camera-side decorations sit farther from the driving line so trees and rocks are less likely to hide the vehicle.
 
 ## Vehicles
 

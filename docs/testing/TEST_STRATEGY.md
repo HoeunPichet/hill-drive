@@ -30,6 +30,8 @@ pnpm test:all
 | `tests/unit/obstacle-traversal.test.ts` | Obstacle size envelope, stock-vehicle obstacle passage, jeep drive past the former 384 m stall, reverse recovery, career ferries, adventure seed past the first ferry |
 | `tests/unit/terrain-mesh-slope.test.ts` | Adjacent 1 m terrain samples stay within each biome slope cap |
 | `tests/unit/v4.test.ts` | Save v4 migration, weekly once-only reward, bronze-none, tutorial steps, ferry placement, jitter landing, ghost generator bump |
+| `tests/unit/v5.test.ts` | Envelopes, 100 seeds per biome, career validation, fuel spacing, cache bound, career and biome traversal, save v5, local challenges |
+| `tests/unit/driving-v5.test.ts` | Starter acceleration, braking, and vehicle distinction |
 
 ## Browser coverage
 
@@ -39,7 +41,7 @@ pnpm test:all
 - pause, resume, restart
 - garage purchase and settings persistence, including a version 1 save fixture
 - map select and expanded settings controls
-- career start, daily rotation panel, weekly challenge button, practice HUD, records
+- career start, daily rotation panel, weekly challenge button, local challenge panel, practice HUD, records
 - mobile viewport pedals and rotate hint
 
 ## Manual and device checks

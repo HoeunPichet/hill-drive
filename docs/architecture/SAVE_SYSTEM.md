@@ -7,7 +7,7 @@ Progress is stored in one IndexedDB slot. There is no remote save service.
 - Database: `summit-rush`
 - Object store: `saves`
 - Key: `slot-1`
-- Current schema version: `4`
+- Current schema version: `5`
 
 If IndexedDB is unavailable, the game uses an in-memory fallback and shows a warning.
 
@@ -48,15 +48,25 @@ Version 4 keeps version 3 progress and adds:
 
 Version 3 saves migrate without losing career completion, daily claims, unlocks, cosmetics, or records.
 
+## Version 5 fields
+
+Version 5 keeps version 4 progress and adds:
+
+- `customChallenges`, capped at 8 local courses
+- `selectedCustomId`
+
+Version 4 saves migrate without losing career completion, weekly claims, unlocks, cosmetics, records, or statistics. Local challenges do not award career, daily, or weekly rewards.
+
 ## Validation and migration
 
 `src/storage/schema.ts`:
 
-- migrates version 0, 1, 2, and 3 payloads to version 4
+- migrates version 0, 1, 2, 3, and 4 payloads to version 5
 - clamps currency and upgrade levels
 - drops unknown vehicle, biome, paint, wheel, and achievement IDs
 - unlocks biomes from best distance when appropriate
 - preserves version 1 and version 2 fixtures’ currency, upgrades, records, and settings
+- revalidates imported local challenges against the current generator
 
 Purchases and run settlement write the whole validated save. Currency cannot go negative through the purchase helpers. A run reward is ignored if `lastSettledRunId` already matches.
 

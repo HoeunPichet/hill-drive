@@ -29,6 +29,7 @@ Keep Summit Rush lightweight. Prefer measured changes over speculative systems.
 - Biome slope, grip, and palette: `src/game/terrain/biomes.ts`
 - Surface grip and rolling: `src/game/terrain/surfaces.ts`
 - Terrain shape: `src/game/terrain/height.ts`
+- Terrain envelopes and validation: `src/game/terrain/envelopes.ts`, `src/game/terrain/validate.ts`
 - Mode finish distances and medal times: `src/game/modes/modes.ts`
 - Career seeds and thresholds: `src/game/progression/career.ts`
 

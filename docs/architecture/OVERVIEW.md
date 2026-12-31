@@ -13,10 +13,10 @@ src/
     core/         lifecycle, fixed timestep, Game orchestrator
     rendering/    Three.js scene, camera, quality, garage preview
     physics/      Rapier world and raycast vehicle
-    terrain/      seeded heightfield, biomes, chunk meshes
+    terrain/      seeded heightfield, biomes, envelopes, chunk meshes
     gameplay/     fuel, pickups, scoring, run rules
     modes/        adventure, challenge, time trial, practice
-    progression/  achievements, career challenges, ghosts
+    progression/  achievements, career challenges, ghosts, local challenges
     effects/      pooled particles
     input/        keyboard, touch, gamepad
     audio/        procedural Web Audio
@@ -42,9 +42,10 @@ src/
 - Tuning lives in data files rather than UI code.
 - Existing vehicle IDs (`ridge-runner`, `summit-buggy`, `peak-hauler`) were kept so older saves still load. Display names are Trail Jeep, Dune Buggy, and Rock Crawler. V2 adds `rally-car` (Ridge Rally) and `monster-truck` (Crag Hauler).
 - Career is a progression layer over the existing modes. Practice awards no currency.
-- Save schema is version 4, with migrations from versions 0–3.
-- Generator version is 5. Moving ferries are kinematic decks stepped at 60 Hz.
+- Save schema is version 5, with migrations from versions 0–4.
+- Generator version is 6. Terrain envelopes, chunk validation, and a deterministic fallback keep mandatory routes within starter and rally limits.
 - Weekly challenges use local ISO week keys `YYYY-Www`.
+- Local challenges reuse validated seeds. They do not award career, daily, or weekly rewards.
 
 ## Related documents
 

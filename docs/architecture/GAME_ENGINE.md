@@ -50,7 +50,7 @@ Defined in `src/game/modes/modes.ts`:
 | Time Trial | finish at 480 m, or fail earlier | best time and medal |
 | Practice Course | fuel, rollover, or crash | none; no currency |
 
-Career challenges reuse these modes with authored seeds, finish distances, and objectives. Course identity uses `DEFAULT_SEED` plus biome and mode salts, or the challenge seed when a career event is active.
+Career challenges reuse these modes with authored seeds, finish distances, and objectives. Course identity uses `DEFAULT_SEED` plus biome and mode salts, or the challenge seed when a career event is active. Local challenges use the saved seed and do not attach a career, daily, or weekly reward.
 
 ## Skill rewards
 
@@ -72,6 +72,12 @@ Also implemented in V4:
 - Offline weekly challenge keyed by local ISO week `YYYY-Www`, with one reward per week
 - Local statistics for settled runs and selected stunt records
 - Clean-landing checks that reject short contact jitter
+
+Also implemented in V5:
+
+- Local challenge creator using validated biome, mode, and seed values
+- Garage upgrade comparisons that show the next-level torque, grip, suspension, brakes, or fuel
+- Results next-stage guidance after a settled run
 
 Scoring version remains 1. A finish slower than bronze still completes the stage and awards `none`.
 

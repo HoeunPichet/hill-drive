@@ -41,13 +41,21 @@ Upgrades scale engine, tires/grip, suspension, brakes, and fuel. Tuning presets 
 
 ## Terrain fairness
 
-`src/game/terrain/height.ts` blends a safe opening, then generates biome-specific hills. Slope is clamped against the previous clamped sample so mesh neighbors cannot exceed the biome cap. Pickups retry placement when the local slope is too steep.
+`src/game/terrain/envelopes.ts` derives grade, step, curvature, obstacle rise, landing, grip, and fuel-gap limits from vehicle clearance, torque, grip, and suspension. Course envelopes take the tighter of the starter Trail Jeep and Ridge Rally limits, then tighten further on snow, desert, and jungle.
 
-Solid obstacles use the same profile for rendering and Rapier colliders. Ramps are terrain-following wedges with a 4.6 m length and 0.22 m rise. Logs use radius 0.09 and rocks expose 0.11 m. Placement is rejected on slopes above 0.28 or when the combined ramp slope exceeds 0.46. If a grounded vehicle holds throttle and stays nearly stopped for 0.9 s, a small recovery impulse helps it leave a climb or obstacle without raising engine force.
+`src/game/terrain/height.ts` blends a safe opening, then generates biome-specific hills in recovery, rhythm, technical, rolling, and stunt sections. Slope is clamped against the previous sample. Chunks that still exceed the envelope are smoothed and reclamped. The height cache keeps at most 8 seed/biome/mode keys.
 
-Generator version is `5` in `src/game/terrain/biomes.ts`. Career challenge seeds use a milder slope and jump scale so starter-vehicle courses stay finishable. Practice uses a gentler heightfield and skips solid obstacles.
+`src/game/terrain/validate.ts` checks seams, grade, curvature, obstacle fairness, and fuel spacing. A representative near-vertical fixture (`rise 1.35`, `run 0.45`) is steeper than the course envelope.
+
+Solid obstacles use the same profile for rendering and Rapier colliders. Ramps are terrain-following wedges with a 4.6 m length and 0.22 m rise. Logs use radius 0.09 and rocks expose 0.11 m. Placement is rejected on slopes above 0.28 or when the combined ramp slope exceeds 0.46. Career seeds may spawn validated mild obstacles after chunk 3, in addition to authored ferries. Practice skips solid obstacles.
+
+Stuck recovery remains available on the practice course only. Seeded challenges do not receive a silent recovery impulse.
+
+Generator version is `6` in `src/game/terrain/biomes.ts`. Career challenge seeds use a milder slope and jump scale so starter-vehicle courses stay finishable.
 
 Moving ferries are kinematic cuboids. Each physics step sets the next Y from `ferryHeight()`, a bounded sine around the deck rest height. Ferries spawn only on flatter ground, with a nearby placement search if the first sample is too steep. Open Trail (`seed 111`) and Soft Hands (`seed 231`) place one authored ferry. Adventure courses may place ferries from chunk 4 onward.
+
+Fuel placement retries flatter samples and guarantees a pickup if the previous two chunks had none.
 
 ## Limits
 

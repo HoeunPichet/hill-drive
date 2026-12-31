@@ -13,15 +13,17 @@ This folder is the source of truth for specifications, architecture, testing, an
 | [roadmap/GAME_EVOLUTION_PROGRESS_V2.md](./roadmap/GAME_EVOLUTION_PROGRESS_V2.md) | V2 phase tracker, verification evidence, and known issues. |
 | [roadmap/GAME_EVOLUTION_PLAN_V3.md](./roadmap/GAME_EVOLUTION_PLAN_V3.md) | Completed V3 vehicle-first evolution specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V3.md](./roadmap/GAME_EVOLUTION_PROGRESS_V3.md) | V3 phase tracker, verification evidence, and known issues. |
-| [roadmap/GAME_EVOLUTION_PLAN_V4.md](./roadmap/GAME_EVOLUTION_PLAN_V4.md) | Current V4 replayability and release-readiness specification. |
+| [roadmap/GAME_EVOLUTION_PLAN_V4.md](./roadmap/GAME_EVOLUTION_PLAN_V4.md) | Completed V4 replayability and release-readiness specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V4.md](./roadmap/GAME_EVOLUTION_PROGRESS_V4.md) | V4 phase tracker, verification evidence, and known issues. |
+| [roadmap/GAME_EVOLUTION_PLAN_V5.md](./roadmap/GAME_EVOLUTION_PLAN_V5.md) | Current V5 terrain fairness, driving, and performance specification. |
+| [roadmap/GAME_EVOLUTION_PROGRESS_V5.md](./roadmap/GAME_EVOLUTION_PROGRESS_V5.md) | V5 phase tracker, verification evidence, and known issues. |
 | [assets/ASSET_INVENTORY.md](./assets/ASSET_INVENTORY.md) | Original asset inventory, licenses, and visual coverage. |
 | [architecture/OVERVIEW.md](./architecture/OVERVIEW.md) | Runtime structure, module map, and implementation decisions. |
 | [architecture/TECH_STACK.md](./architecture/TECH_STACK.md) | Actual packages, versions, and stack constraints. |
 | [architecture/GAME_ENGINE.md](./architecture/GAME_ENGINE.md) | Loop, lifecycle, input, modes, and run settlement. |
 | [architecture/PHYSICS_SYSTEM.md](./architecture/PHYSICS_SYSTEM.md) | Rapier vehicle, 2.5D constraints, and terrain collision. |
 | [architecture/RENDERING_SYSTEM.md](./architecture/RENDERING_SYSTEM.md) | Three.js scene, quality presets, camera, and garage preview. |
-| [architecture/SAVE_SYSTEM.md](./architecture/SAVE_SYSTEM.md) | IndexedDB save slot, schema v4, and migration rules. |
+| [architecture/SAVE_SYSTEM.md](./architecture/SAVE_SYSTEM.md) | IndexedDB save slot, schema v5, and migration rules. |
 | [testing/TEST_STRATEGY.md](./testing/TEST_STRATEGY.md) | What automated tests cover and what they do not. |
 | [testing/TEST_CHECKLIST.md](./testing/TEST_CHECKLIST.md) | Current checklist with implemented, verified, and unverified items. |
 | [performance/PERFORMANCE_BUDGET.md](./performance/PERFORMANCE_BUDGET.md) | Release targets. These are goals, not measured results. |
@@ -39,4 +41,4 @@ This folder is the source of truth for specifications, architecture, testing, an
 
 ## Contributor notes
 
-Read the original prompt and the V4 plan before changing gameplay. Prefer the existing Svelte, TypeScript, Vite, Three.js, Rapier, IndexedDB, and Web Audio stack. Do not add a backend, accounts, analytics, or a second physics/rendering framework.
+Read the original prompt and the V5 plan before changing gameplay. Prefer the existing Svelte, TypeScript, Vite, Three.js, Rapier, IndexedDB, and Web Audio stack. Do not add a backend, accounts, analytics, or a second physics/rendering framework.

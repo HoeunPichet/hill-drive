@@ -326,6 +326,7 @@ export function selectChallenge(save: SaveData, id: string | null): SaveData {
     selectedMode: challenge.mode,
     selectedRotationDate: null,
     selectedWeeklyKey: null,
+    selectedCustomId: null,
   };
 }
 
@@ -339,6 +340,7 @@ export function selectRotation(save: SaveData, dateKey: string): SaveData {
     selectedMode: challenge.mode,
     selectedRotationDate: dateKey,
     selectedWeeklyKey: null,
+    selectedCustomId: null,
   };
 }
 
@@ -352,6 +354,7 @@ export function selectWeekly(save: SaveData, weekKey: string): SaveData {
     selectedMode: challenge.mode,
     selectedRotationDate: null,
     selectedWeeklyKey: weekKey,
+    selectedCustomId: null,
   };
 }
 

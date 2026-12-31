@@ -25,6 +25,7 @@ import type {
   SurfaceId,
   VehicleTuning,
   CareerChallenge,
+  CustomChallenge,
 } from '../../shared/types';
 import { createAudioEngine, type AudioEngine } from '../audio/sfx';
 import { collectNearby, pickupsForChunk, type Pickup } from '../gameplay/pickups';
@@ -101,7 +102,7 @@ export class Game {
   private readonly events: GameEvents;
   private readonly showPerf: boolean;
   private save: SaveData;
-  private seed: number;
+  private seed = DEFAULT_SEED;
   private rapier: RapierModule | null = null;
   private world: RAPIER.World | null = null;
   private vehicle: VehicleHandles | null = null;
@@ -136,6 +137,7 @@ export class Game {
   private biome: BiomeId;
   private mode: ModeId;
   private challenge: CareerChallenge | null = null;
+  private custom: CustomChallenge | null = null;
   private surface: SurfaceId = 'grass';
   private adaptive: AdaptiveState;
   private liveQuality: QualityPreset;
@@ -152,8 +154,8 @@ export class Game {
     this.save = options.save;
     this.biome = options.save.selectedBiome;
     this.mode = options.save.selectedMode;
-    this.challenge = challengeById(options.save.selectedChallenge);
-    this.seed = options.seed ?? courseSeed(DEFAULT_SEED, this.biome, this.mode, this.challenge?.seed);
+    this.resolveCourse(options.save);
+    this.seed = options.seed ?? this.seed;
     this.showPerf = Boolean(options.showPerf);
     this.showDebug = Boolean(options.showDebug);
     this.tuning = this.resolveTuning();
@@ -192,10 +194,7 @@ export class Game {
 
   applySave(save: SaveData): void {
     this.save = save;
-    this.challenge = challengeById(save.selectedChallenge);
-    this.biome = this.challenge?.biome ?? save.selectedBiome;
-    this.mode = this.challenge?.mode ?? save.selectedMode;
-    this.seed = courseSeed(DEFAULT_SEED, this.biome, this.mode, this.challenge?.seed);
+    this.resolveCourse(save);
     this.tuning = this.resolveTuning();
     this.applyAudioSettings();
     this.liveQuality = save.settings.quality;
@@ -270,10 +269,7 @@ export class Game {
   private spawnRun(): void {
     if (!this.rapier || !this.world || !this.view || !this.follow) return;
     this.clearActors();
-    this.challenge = challengeById(this.save.selectedChallenge);
-    this.biome = this.challenge?.biome ?? this.save.selectedBiome;
-    this.mode = this.challenge?.mode ?? this.save.selectedMode;
-    this.seed = courseSeed(DEFAULT_SEED, this.biome, this.mode, this.challenge?.seed);
+    this.resolveCourse(this.save);
     this.tuning = this.resolveTuning();
     if (this.vehicleView) {
       this.view.scene.remove(this.vehicleView.group);
@@ -395,6 +391,7 @@ export class Game {
     this.world.step();
     clampVehicleSpeed(this.vehicle);
     const recovering =
+      this.mode === 'practice' &&
       input.throttle > 0.45 &&
       isGrounded(this.vehicle) &&
       Math.abs(this.vehicle.controller.currentVehicleSpeed()) < 0.55 &&
@@ -701,6 +698,7 @@ export class Game {
     if (this.save.selectedWeeklyKey && this.challenge) return `Weekly · ${this.challenge.name}`;
     if (this.save.selectedRotationDate && this.challenge) return `Daily · ${this.challenge.name}`;
     if (this.challenge) return this.challenge.name;
+    if (this.custom) return `Local · ${this.custom.name}`;
     if (this.run?.finishDistance != null) return `Finish ${this.run.finishDistance.toFixed(0)} m`;
     return 'Endless run';
   }
@@ -711,6 +709,14 @@ export class Game {
       settings: { ...this.save.settings, tutorialSeen: true, tutorialSkipped: true },
     };
     this.hint = '';
+  }
+
+  private resolveCourse(save: SaveData): void {
+    this.custom = save.customChallenges.find((item) => item.id === save.selectedCustomId) ?? null;
+    this.challenge = this.custom ? null : challengeById(save.selectedChallenge);
+    this.biome = this.custom?.biome ?? this.challenge?.biome ?? save.selectedBiome;
+    this.mode = this.custom?.mode ?? this.challenge?.mode ?? save.selectedMode;
+    this.seed = this.custom ? this.custom.seed : courseSeed(DEFAULT_SEED, this.biome, this.mode, this.challenge?.seed);
   }
 
   private resolveTuning(): VehicleTuning {

@@ -50,15 +50,16 @@ export class FollowCamera {
     this.shake = Math.min(0.2, this.shake + Math.min(0.16, impact * 0.014));
   }
 
-  update(x: number, y: number, vx: number, dt: number): void {
+  update(x: number, y: number, vx: number, dt: number, aheadY = y): void {
     const lookScale = this.feel.reducedMotion ? 0.45 : 1;
     const portrait = this.camera.aspect < 0.75;
-    const lookAhead = ((portrait ? 2.1 : 4.4) + Math.max(0, vx) * 0.26) * lookScale;
-    const follow = this.feel.reducedMotion ? 7.2 : 4.8;
+    const lookAhead = ((portrait ? 2.4 : 5.3) + Math.max(0, vx) * 0.32) * lookScale;
+    const follow = this.feel.reducedMotion ? 7.2 : 4.6;
+    const crest = Math.max(0, aheadY - y) * (this.feel.reducedMotion ? 0.18 : 0.38);
     this.lookX = damp(this.lookX, x + lookAhead, follow + 0.2, dt);
-    this.lookY = damp(this.lookY, y + 1.15, follow - 0.4, dt);
+    this.lookY = damp(this.lookY, y + 1.22 + crest, follow - 0.4, dt);
     this.camX = damp(this.camX, x - (portrait ? 3.4 : 5.8), follow - 0.2, dt);
-    this.camY = damp(this.camY, y + 3.15 + Math.min(0.55, Math.max(0, vx) * 0.025), follow - 0.8, dt);
+    this.camY = damp(this.camY, y + 3.28 + Math.min(0.7, Math.max(0, vx) * 0.03) + crest * 0.35, follow - 0.8, dt);
     this.shake = Math.max(0, this.shake - dt * 1.8);
     const ox = this.shake * Math.sin(performance.now() * 0.04) * 0.35;
     const oy = this.shake * Math.cos(performance.now() * 0.05) * 0.28;

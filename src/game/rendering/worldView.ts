@@ -140,7 +140,7 @@ export class WorldView {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly sun: THREE.DirectionalLight;
-  readonly particles: ParticlePool;
+  particles: ParticlePool;
   private readonly chunks = new Map<number, ChunkView>();
   private readonly pickupMeshes = new Map<string, THREE.Object3D>();
   private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
@@ -254,6 +254,13 @@ export class WorldView {
     this.sun.castShadow = QUALITY[quality].shadows;
     const def = BIOMES[this.biome];
     this.scene.fog = new THREE.Fog(def.fog, 28, QUALITY[quality].fogFar);
+    const nextParticles = QUALITY[quality].particles;
+    if (this.particles.capacity !== nextParticles) {
+      this.scene.remove(this.particles.points);
+      this.particles.dispose();
+      this.particles = new ParticlePool(nextParticles, def.dirt);
+      this.scene.add(this.particles.points);
+    }
   }
 
   setBiome(biome: BiomeId): void {
@@ -264,8 +271,7 @@ export class WorldView {
     this.biome = biome;
     this.applyBiomeLook(biome);
     for (const chunk of this.chunks.values()) {
-      this.scene.remove(chunk.mesh, chunk.extras);
-      chunk.mesh.geometry.dispose();
+      this.releaseChunk(chunk);
     }
     this.chunks.clear();
   }
@@ -280,20 +286,7 @@ export class WorldView {
     const keep = new Set(active);
     for (const [index, chunk] of this.chunks) {
       if (!keep.has(index)) {
-        this.scene.remove(chunk.mesh);
-        this.scene.remove(chunk.extras);
-        chunk.mesh.geometry.dispose();
-        chunk.extras.traverse((obj) => {
-          if (obj instanceof THREE.InstancedMesh) obj.dispose();
-          if (
-            obj instanceof THREE.Mesh &&
-            obj.geometry !== this.trunkGeo &&
-            obj.geometry !== this.leafGeo &&
-            obj.geometry !== this.rockGeo
-          ) {
-            obj.geometry.dispose();
-          }
-        });
+        this.releaseChunk(chunk);
         this.chunks.delete(index);
       }
     }
@@ -457,7 +450,7 @@ export class WorldView {
 
   dispose(): void {
     for (const chunk of this.chunks.values()) {
-      chunk.mesh.geometry.dispose();
+      this.releaseChunk(chunk);
     }
     this.chunks.clear();
     this.pickupMeshes.clear();
@@ -465,6 +458,29 @@ export class WorldView {
       this.disposeObstacleView(mesh);
     }
     this.obstacleMeshes.clear();
+    if (this.finishGate) {
+      this.scene.remove(this.finishGate);
+      this.finishGate.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          (obj.material as THREE.Material).dispose();
+        }
+      });
+      this.finishGate = null;
+    }
+    if (this.ghost) {
+      this.ghost.geometry.dispose();
+      (this.ghost.material as THREE.Material).dispose();
+      this.ghost = null;
+    }
+    if (this.water) {
+      this.water.geometry.dispose();
+      this.water = null;
+    }
+    this.mountains.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+    });
+    this.sun.shadow.map?.dispose();
     this.particles.dispose();
     this.terrainMat.dispose();
     this.dirtMat.dispose();
@@ -491,6 +507,22 @@ export class WorldView {
     this.sky.geometry.dispose();
     (this.sky.material as THREE.Material).dispose();
     this.renderer.dispose();
+  }
+
+  private releaseChunk(chunk: ChunkView): void {
+    this.scene.remove(chunk.mesh, chunk.extras);
+    chunk.mesh.geometry.dispose();
+    chunk.extras.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) obj.dispose();
+      if (
+        obj instanceof THREE.Mesh &&
+        obj.geometry !== this.trunkGeo &&
+        obj.geometry !== this.leafGeo &&
+        obj.geometry !== this.rockGeo
+      ) {
+        obj.geometry.dispose();
+      }
+    });
   }
 
   private applyBiomeLook(biome: BiomeId): void {

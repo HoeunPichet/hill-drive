@@ -12,6 +12,7 @@ export class GaragePreview {
   private running = false;
   private last = 0;
   private canvas: HTMLCanvasElement | null = null;
+  private floor: THREE.Mesh | null = null;
   private dragging = false;
   private lastX = 0;
   private yaw = 0.55;
@@ -28,13 +29,13 @@ export class GaragePreview {
     sun.position.set(-4, 8, 6);
     const fill = new THREE.DirectionalLight(0xb9d4ff, 0.35);
     fill.position.set(5, 3, -4);
-    const floor = new THREE.Mesh(
+    this.floor = new THREE.Mesh(
       new THREE.CircleGeometry(3.4, 24),
       new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.9, metalness: 0.04 }),
     );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -1.48;
-    this.scene.add(hemi, sun, fill, floor);
+    this.floor.rotation.x = -Math.PI / 2;
+    this.floor.position.y = -1.48;
+    this.scene.add(hemi, sun, fill, this.floor);
     this.camera.position.set(-3.05, 1.45, 3.55);
     this.camera.lookAt(0, 0.18, 0);
     canvas.addEventListener('pointerdown', this.onPointerDown);
@@ -92,6 +93,11 @@ export class GaragePreview {
     window.removeEventListener('resize', this.resize);
     this.view?.dispose();
     this.view = null;
+    if (this.floor) {
+      this.floor.geometry.dispose();
+      (this.floor.material as THREE.Material).dispose();
+      this.floor = null;
+    }
     this.renderer?.dispose();
     this.renderer = null;
   }

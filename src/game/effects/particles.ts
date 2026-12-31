@@ -29,6 +29,10 @@ export class ParticlePool {
     this.points.visible = this.max > 0;
   }
 
+  get capacity(): number {
+    return this.max;
+  }
+
   setColor(color: number): void {
     this.color.setHex(color);
     (this.points.material as THREE.PointsMaterial).color.copy(this.color);

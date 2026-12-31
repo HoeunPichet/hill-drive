@@ -56,6 +56,17 @@ export class FollowCamera {
     this.shake = Math.min(0.2, this.shake + Math.min(0.16, impact * 0.014));
   }
 
+  applyPhoto(x: number, y: number, yaw: number, pitch: number, zoom: number): void {
+    const dist = this.camZ * zoom;
+    this.camX = x - Math.cos(yaw) * dist;
+    this.camY = y + 2.2 + pitch * 5;
+    this.lookX = x + 1.4;
+    this.lookY = y + 1.05;
+    this.shake = 0;
+    this.camera.position.set(this.camX, this.camY, Math.sin(yaw) * dist + this.camZ * 0.35);
+    this.camera.lookAt(this.lookX, this.lookY, 0);
+  }
+
   update(x: number, y: number, vx: number, dt: number, aheadY = y): void {
     const lookScale = this.feel.reducedMotion ? 0.45 : 1;
     const portrait = this.camera.aspect < 0.75;

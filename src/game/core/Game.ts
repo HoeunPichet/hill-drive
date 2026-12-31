@@ -77,6 +77,7 @@ import {
   tickSettle,
   type RaceSession,
 } from '../race/session';
+import { resolveRaceSeed } from '../race/seed';
 import { createControls, type ControlBindings } from '../input/controls';
 import { medalForTime, MODES } from '../modes/modes';
 import { createPhysicsWorld, loadRapier, type RapierModule } from '../physics/rapier';
@@ -228,6 +229,11 @@ export class Game {
   private race: RaceSession | null = null;
   private bots: BotActor[] = [];
   private pendingRace: RaceConfig | null = null;
+  private pendingRaceSeed: number | null = null;
+  private photoMode = false;
+  private photoYaw = 0.15;
+  private photoPitch = 0.18;
+  private photoZoom = 1;
   private playerPrevX = 6;
 
   constructor(options: GameOptions) {
@@ -280,7 +286,7 @@ export class Game {
     if (this.pendingRace) {
       this.biome = this.pendingRace.biome;
       this.mode = 'race';
-      this.seed = courseSeed(DEFAULT_SEED, this.biome, 'race');
+      this.seed = resolveRaceSeed(this.biome, this.pendingRaceSeed ?? this.save.lastRaceSeed);
     } else {
       this.resolveCourse(save);
     }
@@ -325,25 +331,59 @@ export class Game {
   }
 
   restart(): void {
+    this.photoMode = false;
     this.spawnRun();
     this.resume();
   }
 
   clearRaceMode(): void {
     this.pendingRace = null;
+    this.pendingRaceSeed = null;
     this.race = null;
     this.disposeBots();
   }
 
-  beginRace(config: RaceConfig): void {
+  beginRace(config: RaceConfig, seed?: number): void {
     this.pendingRace = parseRaceConfig(config, this.save.selectedBiome, this.save.selectedVehicle);
     this.pendingRace = {
       ...this.pendingRace,
       biome: this.save.unlockedBiomes.includes(this.pendingRace.biome) ? this.pendingRace.biome : this.save.selectedBiome,
       vehicleId: this.save.selectedVehicle,
     };
+    this.pendingRaceSeed = resolveRaceSeed(this.pendingRace.biome, seed ?? this.save.lastRaceSeed);
+    this.photoMode = false;
     this.spawnRun();
     this.resume();
+  }
+
+  currentSeed(): number {
+    return this.seed;
+  }
+
+  setPhotoMode(enabled: boolean): void {
+    this.photoMode = enabled;
+    if (!enabled) {
+      this.photoYaw = 0.15;
+      this.photoPitch = 0.18;
+      this.photoZoom = 1;
+    }
+  }
+
+  nudgePhoto(yaw: number, pitch: number, zoom: number): void {
+    if (!this.photoMode) return;
+    this.photoYaw += yaw;
+    this.photoPitch = Math.min(0.7, Math.max(-0.15, this.photoPitch + pitch));
+    this.photoZoom = Math.min(1.6, Math.max(0.7, this.photoZoom + zoom));
+  }
+
+  capturePhoto(): string | null {
+    if (!this.view || !this.follow) return null;
+    try {
+      this.view.render(this.follow.camera);
+      return this.canvas.toDataURL('image/png');
+    } catch {
+      return null;
+    }
   }
 
   async unlockAudio(): Promise<void> {
@@ -405,7 +445,7 @@ export class Game {
       this.mode = 'race';
       this.challenge = null;
       this.custom = null;
-      this.seed = courseSeed(DEFAULT_SEED, this.biome, 'race');
+      this.seed = resolveRaceSeed(this.biome, this.pendingRaceSeed ?? this.save.lastRaceSeed);
     } else {
       this.resolveCourse(this.save);
     }
@@ -510,7 +550,8 @@ export class Game {
     const vx = this.vehicle.body.linvel().x;
     const lookAhead = 5.3 + Math.max(0, vx) * 0.32;
     const aheadY = heightAt(camPose.x + lookAhead, this.seed, this.biome, this.mode);
-    this.follow.update(camPose.x, camPose.y, vx, Math.max(frameDt, PHYSICS_DT), aheadY);
+    if (this.photoMode) this.follow.applyPhoto(camPose.x, camPose.y, this.photoYaw, this.photoPitch, this.photoZoom);
+    else this.follow.update(camPose.x, camPose.y, vx, Math.max(frameDt, PHYSICS_DT), aheadY);
     this.view.followSun(camPose.x, camPose.y);
     this.view.syncPickups(this.pickups, now / 1000);
     this.view.syncObstacles(this.obstacles);

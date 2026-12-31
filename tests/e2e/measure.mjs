@@ -72,6 +72,7 @@ for (let i = 0; i < RESTARTS; i += 1) {
   await page.keyboard.up('KeyD');
   await page.getByTestId('pause-button').click();
   await page.getByTestId('restart-button').click();
+  await page.getByTestId('restart-confirm').click();
   await page.getByTestId('hud').waitFor();
   await page.keyboard.down('KeyD');
   restartMarks.push(await page.evaluate(() => performance.memory?.usedJSHeapSize ?? null));

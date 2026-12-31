@@ -22,6 +22,7 @@ for (let i = 0; i < CYCLES; i += 1) {
   await page.keyboard.up('KeyD');
   await page.getByTestId('pause-button').click();
   await page.getByTestId('restart-button').click();
+  await page.getByTestId('restart-confirm').click();
   await page.getByTestId('hud').waitFor();
   await page.getByTestId('pause-button').click();
   await page.getByRole('button', { name: 'Career' }).click();

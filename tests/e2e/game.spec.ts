@@ -22,6 +22,7 @@ test('pause, resume and restart keep the session alive', async ({ page }) => {
   await expect(page.getByTestId('hud')).toBeVisible();
   await page.getByTestId('pause-button').click();
   await page.getByTestId('restart-button').click();
+  await page.getByTestId('restart-confirm').click();
   await expect(page.getByTestId('hud')).toBeVisible();
 });
 
@@ -65,6 +66,7 @@ test('garage purchase and settings persist across reload', async ({ page }) => {
   await page.getByTestId('open-garage').click();
   await expect(page.getByTestId('garage-currency')).toHaveText('80');
   await page.getByTestId('upgrade-engine').click();
+  await page.getByTestId('upgrade-confirm').click();
   await expect(page.getByTestId('garage-currency')).not.toHaveText('80');
   await page.getByTestId('garage-back').click();
   await page.getByTestId('open-settings').click();

@@ -7,7 +7,7 @@ Progress is stored in one IndexedDB slot. There is no remote save service.
 - Database: `summit-rush`
 - Object store: `saves`
 - Key: `slot-1`
-- Current schema version: `2`
+- Current schema version: `3`
 
 If IndexedDB is unavailable, the game uses an in-memory fallback and shows a warning.
 
@@ -22,17 +22,31 @@ Version 2 keeps version 1 currency, upgrades, unlocks, selected vehicle, best di
 - achievements
 - music volume, effects volume, camera shake, reduced motion, and control layout
 
-Vehicle IDs remain `ridge-runner`, `summit-buggy`, and `peak-hauler`.
+Vehicle IDs remain `ridge-runner`, `summit-buggy`, and `peak-hauler`. V2 adds `rally-car` and `monster-truck`.
+
+## Version 3 fields
+
+Version 3 keeps version 2 progress and adds:
+
+- brakes upgrade level
+- tuning preset
+- career completion, medals, and claimed rewards
+- per-vehicle mastery counters
+- bounded ghost recordings
+- adaptive quality, touch scale, and tutorial flag
+- daily rotation claim dates
+
+Legacy `biome:mode` records are copied onto generator-versioned keys.
 
 ## Validation and migration
 
 `src/storage/schema.ts`:
 
-- migrates version 0 and version 1 payloads to version 2
+- migrates version 0, 1, and 2 payloads to version 3
 - clamps currency and upgrade levels
 - drops unknown vehicle, biome, paint, wheel, and achievement IDs
 - unlocks biomes from best distance when appropriate
-- preserves a version 1 fixture’s currency, upgrades, records, and settings
+- preserves version 1 and version 2 fixtures’ currency, upgrades, records, and settings
 
 Purchases and run settlement write the whole validated save. Currency cannot go negative through the purchase helpers. A run reward is ignored if `lastSettledRunId` already matches.
 

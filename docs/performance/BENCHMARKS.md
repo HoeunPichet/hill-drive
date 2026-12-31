@@ -9,55 +9,80 @@ Actual measurements only. Targets are listed separately in [PERFORMANCE_BUDGET.m
 - Graphics: Intel Graphics where previously identified
 - Production preview: `http://127.0.0.1:4173`
 - Host note: earlier blank-page sampling on this machine measured about 32 Hz `requestAnimationFrame` cadence
+- Overlay: V2 samples used `?perf=1`
 
-## Production transfer
-
-From the latest `pnpm build` after the evolution work:
+## V2 baseline, before V2 code changes
 
 | Asset | Gzip size |
 | --- | --- |
 | Menu JS | 30.42 KB |
-| CSS | 4.29 KB |
-| Garage preview JS | 0.77 KB |
-| Vehicle view JS | 139.13 KB |
+| CSS | 4.30 KB |
 | Game chunk, including inlined Rapier WASM | 1,680.39 KB |
+| Vehicle view JS | 139.13 KB |
 
-Menu transfer is under the 300 KB compressed target. First-play transfer, including the game and vehicle-view chunks, stays under the 5 MB compressed target. The compatibility Rapier package is larger than a separate `.wasm` file because the binary is inlined.
+1080p headed Chromium countryside sample: 32.00 FPS mean, frame p50 31.2 ms, p95 31.6 ms, p99 31.7 ms, distance 79 m, heap 18.6 MB. Draw calls were NOT RUN because the production overlay was disabled.
 
-## Play sample
+## Production transfer after V2
 
-Method: headed Chromium, 1920×1080, production preview, countryside adventure, 1.5 s warm-up, then 4 s of `requestAnimationFrame` samples while holding gas.
+From the latest `pnpm build`:
 
-| Metric | Result |
+| Asset | Gzip size |
 | --- | --- |
-| Frames | 128 |
-| Mean FPS | 32.00 |
-| Frame time p50 | 31.3 ms |
-| Frame time p95 | 31.6 ms |
-| Frame time p99 | 31.7 ms |
-| Distance at end of sample | 77 m |
+| Menu JS | 41.68 KB |
+| CSS | 4.47 KB |
+| Garage preview JS | 0.77 KB |
+| Vehicle view JS | 139.59 KB |
+| Game chunk, including inlined Rapier WASM | 1,684.95 KB |
 
-This matches the host cadence observed earlier. It does **not** confirm the 60 FPS desktop target.
+Menu transfer remains under the 300 KB compressed target. First-play transfer, including the game and vehicle-view chunks, stays under the 5 MB compressed target.
+
+## V2 play samples
+
+Method: headed Chromium, 1920×1080, production preview with `?perf=1`.
+
+| Sample | Result |
+| --- | --- |
+| Countryside after 18 s gas | Distance 278 m, FPS 32, Draws 85, Tris 11400, Chunks 12, Bodies 18, Quality low |
+| Jungle after 3.5 s gas | Distance 39 m, FPS 32, Draws 89, Tris 11296, Chunks 10, Bodies 12, Quality low |
+| Volcanic after 3.5 s gas | Distance 42 m, FPS 32, Draws 85, Tris 12494, Chunks 11, Bodies 17, Quality low |
+
+Adaptive quality dropped to low because this host’s ~31 ms frame cadence exceeds the 24 ms slow threshold. Manual quality override still works.
+
+These samples match the host cadence observed earlier. They do **not** confirm the 60 FPS desktop target.
+
+Low-quality draw calls stayed under 100 and triangles stayed under 150,000 in the recorded samples.
 
 ## Restarts and soak
 
-Method: same production preview session, `tests/e2e/measure.mjs`.
+Method: production preview, headed Chromium, 1920×1080, `?perf=1`, `tests/e2e/measure.mjs`, after the latest V2 build.
 
-- 20 pause/restart cycles completed with no console errors.
-- JS heap after those restarts stayed between about 18.9 MB and 22.1 MB and did not climb without bound.
-- A 10-minute soak then ran with repeated countryside runs. Distance samples reached about 597 m, then the run ended and a new run started. Empty HUD samples occurred on the results screen between runs.
-- Soak heap samples stayed between about 13.7 MB and 22.8 MB.
-- No page or console errors were recorded.
+Play sample at the start of that measurement:
+
+| Metric | Result |
+| --- | --- |
+| Frames | 127 |
+| Mean FPS | 31.88 |
+| Frame time p50 | 31.2 ms |
+| Frame time p95 | 31.7 ms |
+| Frame time p99 | 31.8 ms |
+| Distance | 77 m |
+| Overlay | FPS 32, Draws 93, Tris 12872, Chunks 12, Bodies 17, Quality low |
+
+- 20 pause/restart cycles completed with no console or page errors.
+- Restart heap samples stayed between 19,070,627 and 22,301,631 bytes.
+- The 10-minute soak completed with no console or page errors.
+- Soak heap samples stayed between 15,109,549 and 23,196,514 bytes.
+- Soak overlay samples, when the HUD was visible, showed Draws 83–85, Tris 11480–11544, Chunks 12, Bodies 16, Quality low, FPS 32.
+- Empty HUD samples occurred on the results screen between runs.
+- Hold-gas soak samples often showed about 223–228 m before a results screen. A separate 18 s hold-gas sample reached 278 m. A results screen observed during the soak showed 384 m after a rollover.
 
 These heap values are `performance.memory.usedJSHeapSize` snapshots. They are not a proof of zero leaks.
 
-## Not measured in the latest pass
+## Not measured
 
 | Check | Status |
 | --- | --- |
-| Draw calls, triangles, chunks, bodies during the latest soak | NOT RUN; production overlay is disabled |
 | Mid-range mobile FPS | NOT RUN |
 | Real phone touch session | NOT RUN |
 | 60 Hz desktop confirmation | NOT RUN |
-
-Earlier development play, before this evolution pass, observed about 30–65 draw calls, under 5k triangles, and at most 12 active chunks. Those older observations are not a substitute for a fresh low-quality capture.
+| Gamepad hardware | NOT RUN |

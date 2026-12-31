@@ -48,8 +48,9 @@ Defined in `src/game/modes/modes.ts`:
 | Endless Adventure | fuel, rollover, or crash | best distance |
 | Hill Challenge | finish at 320 m, or fail earlier | best time and medal |
 | Time Trial | finish at 480 m, or fail earlier | best time and medal |
+| Practice Course | fuel, rollover, or crash | none; no currency |
 
-Course identity uses `DEFAULT_SEED` plus biome and mode salts.
+Career challenges reuse these modes with authored seeds, finish distances, and objectives. Course identity uses `DEFAULT_SEED` plus biome and mode salts, or the challenge seed when a career event is active.
 
 ## Skill rewards
 
@@ -58,10 +59,17 @@ Implemented:
 - Clean landing bonus from grounded contact, pitch, and impact
 - Stunt chains within a bounded window, with a reward cap
 
+Also implemented in V2:
+
+- Career rewards settled once per challenge
+- Vehicle mastery run counters
+- Personal-best ghosts on fixed courses
+- Offline daily rotation keyed by local date, with one reward per date
+
 Not implemented:
 
 - Momentum Mastery
 
 ## Audio and HUD
 
-Audio uses persistent Web Audio nodes and separate music/effects buses. HUD values publish at 8 Hz. The development overlay can show FPS, frame time, draw calls, triangles, chunks, and bodies.
+Audio uses persistent Web Audio nodes and separate music/effects buses. HUD values publish at 8 Hz. The overlay can show FPS, frame time, draw calls, triangles, chunks, and bodies in development, or in production when the URL contains `?perf=1`.

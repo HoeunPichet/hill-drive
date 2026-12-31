@@ -6,9 +6,11 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 
 `WorldView` owns the gameplay renderer, lights, sky, distant mountains, terrain chunks, pickups, finish gate, and particles.
 
-- Terrain uses vertex colors from the active biome.
+- Terrain uses vertex colors from the active biome and surface profile.
 - Decorations are instanced and recycled with chunks.
-- Desert uses rocks. Countryside and snow use trees or pines.
+- Desert and volcanic biomes use rocks. Countryside, snow, and jungle use trees or pines.
+- Coins are gold discs with a rim and summit mark. Fuel cans have a cap, handle, and stripe.
+- Obstacles reuse shared log, rock, ramp, and puddle geometry.
 - A sky sphere uses a simple top/bottom gradient.
 - Particles are pooled and disabled on the low preset.
 
@@ -18,7 +20,9 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 
 ## Vehicles
 
-`VehicleView` builds original low-poly meshes per archetype. Wheels follow Rapier suspension length and spin. Garage preview uses the same vehicle view on a separate canvas, loaded on demand, and capped near 30 Hz. It does not run during active gameplay.
+`VehicleView` builds original low-poly meshes per archetype, including rally and monster truck. Wheels follow Rapier suspension length and spin. Garage preview uses the same vehicle view on a separate canvas, loaded on demand, and capped near 30 Hz. It does not run during active gameplay.
+
+Adaptive quality can change pixel ratio, shadows, and decorative cost with hysteresis. It does not change physics. A `?perf=1` query flag enables the runtime overlay on production builds for measurement.
 
 ## Quality presets
 

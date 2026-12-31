@@ -25,6 +25,7 @@ pnpm test:all
 | `tests/unit/save.test.ts` | Corruption fallback, v0/v1 migration, clamping, memory store |
 | `tests/unit/lifecycle.test.ts` | Fixed timestep, catch-up bound, pause/hidden lifecycle |
 | `tests/unit/evolution.test.ts` | Vehicle identity, biome seams, medals, achievements, input mapping, cosmetics |
+| `tests/unit/v2.test.ts` | Surfaces, practice, tuning, career, obstacles, ghosts, adaptive quality, v2 migration, rotation, icon coverage |
 
 ## Browser coverage
 
@@ -34,6 +35,8 @@ pnpm test:all
 - pause, resume, restart
 - garage purchase and settings persistence, including a version 1 save fixture
 - map select and expanded settings controls
+- career start, daily rotation panel, practice HUD, records
+- mobile viewport pedals and rotate hint
 
 ## Manual and device checks
 
@@ -50,4 +53,3 @@ These remain necessary:
 - full 10-minute soak inside the default Playwright suite
 - visual screenshot comparison
 - audio output verification
-- ghost or replay compatibility, because those features are not implemented

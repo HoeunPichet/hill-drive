@@ -15,8 +15,8 @@ src/
     physics/      Rapier world and raycast vehicle
     terrain/      seeded heightfield, biomes, chunk meshes
     gameplay/     fuel, pickups, scoring, run rules
-    modes/        adventure, challenge, time trial
-    progression/  local achievements
+    modes/        adventure, challenge, time trial, practice
+    progression/  achievements, career challenges, ghosts
     effects/      pooled particles
     input/        keyboard, touch, gamepad
     audio/        procedural Web Audio
@@ -40,7 +40,9 @@ src/
 - Terrain visuals and collision come from the same height samples.
 - Chunks stream ahead of and behind the vehicle and stay bounded.
 - Tuning lives in data files rather than UI code.
-- Existing vehicle IDs (`ridge-runner`, `summit-buggy`, `peak-hauler`) were kept so older saves still load. Display names are Trail Jeep, Dune Buggy, and Rock Crawler.
+- Existing vehicle IDs (`ridge-runner`, `summit-buggy`, `peak-hauler`) were kept so older saves still load. Display names are Trail Jeep, Dune Buggy, and Rock Crawler. V2 adds `rally-car` (Ridge Rally) and `monster-truck` (Crag Hauler).
+- Career is a progression layer over the existing modes. Practice awards no currency.
+- Save schema is version 3, with migrations from versions 0–2.
 
 ## Related documents
 

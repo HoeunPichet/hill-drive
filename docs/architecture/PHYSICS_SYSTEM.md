@@ -26,18 +26,20 @@ Drive uses Rapier engine force, brake, and friction slip. Each vehicle has its o
 | `ridge-runner` | Trail Jeep | Balanced starter |
 | `summit-buggy` | Dune Buggy | Higher top speed and air control, less climb stability |
 | `peak-hauler` | Rock Crawler | Stronger low-speed torque and suspension, lower top speed |
+| `rally-car` | Ridge Rally | Faster launch and top speed, less clearance |
+| `monster-truck` | Crag Hauler | More travel and clearance, higher rollover risk |
 
-Upgrades scale engine, grip, suspension, and fuel. Cosmetic paint and wheels do not change physics.
+Upgrades scale engine, tires/grip, suspension, brakes, and fuel. Tuning presets apply bounded multipliers and do not replace upgrade levels. Cosmetic paint and wheels do not change physics.
 
 ## Surfaces
 
-Biome grip multiplies wheel friction. Snow can apply a further icy-patch reduction. Speed-dependent slip reduces grip under heavy throttle or braking.
+`src/game/terrain/surfaces.ts` defines grass, sand, ice, mud, and rock. Each profile has bounded grip and rolling resistance. Surface choice is deterministic from seed, biome, and distance. Biome grip still multiplies the result. Speed-dependent slip remains in the drive step.
 
 ## Terrain fairness
 
 `src/game/terrain/height.ts` blends a safe opening, then generates biome-specific hills. Slope is clamped per biome. Pickups retry placement when the local slope is too steep.
 
-Generator version is `2` in `src/game/terrain/biomes.ts`.
+Generator version is `3` in `src/game/terrain/biomes.ts`. Career challenge seeds use a milder slope and jump scale so starter-vehicle courses stay finishable. Practice uses a gentler heightfield and skips solid obstacles.
 
 ## Limits
 

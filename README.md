@@ -1,12 +1,12 @@
 # Summit Rush
 
-Lightweight single-player 3D hill-climbing game that runs entirely in the browser. Drive original low-poly vehicles across seeded countryside, desert, and snow ridges, collect fuel and coins, upgrade the garage, and chase longer runs or timed finishes.
+Lightweight single-player 3D hill-climbing game that runs entirely in the browser. Drive original low-poly vehicles across seeded countryside, desert, snow, jungle, and volcanic ridges, collect fuel and coins, upgrade the garage, and chase career challenges or timed finishes.
 
 The game is fully client-side. It has no backend and no database server. Progress stays in the browser’s IndexedDB save slot.
 
 Documentation index: [`docs/README.md`](docs/README.md)
 
-Current next development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V1.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V1.md)
+Current development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V2.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V2.md)
 
 ## Setup
 
@@ -34,11 +34,11 @@ pnpm test:all
 
 ## Play
 
-- Start from the menu, or choose a map and mode first.
+- Start from the menu, practice, career, or choose a map and mode first.
 - Gas: `D`, `Right Arrow`, `W`, or `Up Arrow` on the standard layout. Touch: **Gas**.
 - Brake / reverse: `A`, `Left Arrow`, `S`, or `Down Arrow`. Touch: **Brake**.
 - Pause: `Esc`, `P`, or Pause. Restart: `R`.
-- Settings include volume buses, mute, quality, camera shake, reduced motion, and control layout.
+- Settings include volume buses, mute, quality, adaptive quality, camera shake, reduced motion, control layout, and touch size.
 
 Landscape is the intended mobile layout. Portrait remains playable and shows a rotate hint.
 
@@ -46,19 +46,20 @@ Landscape is the intended mobile layout. Portrait remains playable and shows a r
 
 Implemented:
 
-- Countryside, Desert, and Snow Highlands
-- Endless Adventure, Hill Challenge, and Time Trial
-- Trail Jeep, Dune Buggy, and Rock Crawler, plus upgrades and cosmetics
-- Local save schema v2 with version 1 migration
+- Countryside, Desert, Snow Highlands, Jungle Trail, and Volcanic Ridge
+- Endless Adventure, Hill Challenge, Time Trial, Practice, and a 12-challenge career
+- Trail Jeep, Dune Buggy, Rock Crawler, Ridge Rally, and Crag Hauler, plus upgrades, brakes, tuning, and cosmetics
+- Local save schema v3 with migration from versions 1 and 2
+- Personal-best ghosts, records, and an offline daily rotation
 
 Unverified or incomplete:
 
 - 60 FPS desktop target is unconfirmed on the current ~32 Hz host
 - Mid-range mobile performance and real-device touch testing were not run
 - Tire marks and Momentum Mastery are not implemented
-- Ghosts, PWA, weather, photo mode, and save export remain deferred
+- Branching routes, PWA, weather, photo mode, and save export remain deferred
 
-Details: [`docs/GAME_EVOLUTION_PROGRESS.md`](docs/GAME_EVOLUTION_PROGRESS.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
+Details: [`docs/roadmap/GAME_EVOLUTION_PROGRESS_V2.md`](docs/roadmap/GAME_EVOLUTION_PROGRESS_V2.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
 
 ## Documentation
 

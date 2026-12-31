@@ -17,32 +17,42 @@ export class GaragePreview {
   private lastX = 0;
   private yaw = 0.55;
   private reducedMotion = false;
+  private resizeObserver: ResizeObserver | null = null;
 
   mount(canvas: HTMLCanvasElement): void {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.scene.background = new THREE.Color(0x101214);
-    const hemi = new THREE.HemisphereLight(0xd7efff, 0x6a7a3a, 1.2);
-    const sun = new THREE.DirectionalLight(0xfff1c9, 1.35);
-    sun.position.set(-4, 8, 6);
-    const fill = new THREE.DirectionalLight(0xb9d4ff, 0.35);
-    fill.position.set(5, 3, -4);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.scene.background = new THREE.Color(0x101814);
+    const hemi = new THREE.HemisphereLight(0xd7efff, 0x3d5240, 1.05);
+    const sun = new THREE.DirectionalLight(0xfff1c9, 1.55);
+    sun.position.set(-4.2, 8.4, 5.4);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(512, 512);
+    const fill = new THREE.DirectionalLight(0xe8b423, 0.28);
+    fill.position.set(5.2, 2.6, -3.6);
+    const rim = new THREE.DirectionalLight(0x9dcea8, 0.32);
+    rim.position.set(0.4, 3.2, -5.4);
     this.floor = new THREE.Mesh(
-      new THREE.CircleGeometry(3.4, 24),
-      new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.9, metalness: 0.04 }),
+      new THREE.CircleGeometry(3.8, 28),
+      new THREE.MeshStandardMaterial({ color: 0x1a2820, roughness: 0.82, metalness: 0.08 }),
     );
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.position.y = -1.48;
-    this.scene.add(hemi, sun, fill, this.floor);
-    this.camera.position.set(-3.05, 1.45, 3.55);
-    this.camera.lookAt(0, 0.18, 0);
+    this.floor.receiveShadow = true;
+    this.scene.add(hemi, sun, fill, rim, this.floor);
+    this.camera.position.set(-3.45, 1.48, 4.05);
+    this.camera.lookAt(0, 0.22, 0);
     canvas.addEventListener('pointerdown', this.onPointerDown);
     canvas.addEventListener('pointermove', this.onPointerMove);
     canvas.addEventListener('pointerup', this.onPointerUp);
     canvas.addEventListener('pointerleave', this.onPointerUp);
     window.addEventListener('resize', this.resize);
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(canvas);
     this.resize();
   }
 
@@ -91,6 +101,8 @@ export class GaragePreview {
       this.canvas.removeEventListener('pointerleave', this.onPointerUp);
     }
     window.removeEventListener('resize', this.resize);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.view?.dispose();
     this.view = null;
     if (this.floor) {

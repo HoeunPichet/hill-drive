@@ -180,7 +180,7 @@ export class Game {
     this.view.scene.add(this.vehicleView.group);
     this.controls = createControls(
       () => this.events.onPauseRequest(),
-      () => this.restart(),
+      () => (this.events.onRestartRequest ? this.events.onRestartRequest() : this.restart()),
       this.save.settings.controlLayout,
     );
     this.applyAudioSettings();

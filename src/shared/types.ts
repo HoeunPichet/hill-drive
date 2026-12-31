@@ -226,6 +226,7 @@ export interface GameEvents {
   onHud: (hud: HudSnapshot) => void;
   onRunEnd: (result: RunResult) => void;
   onPauseRequest: () => void;
+  onRestartRequest?: () => void;
   onPerf?: (perf: PerfSnapshot) => void;
   onQuality?: (quality: QualityPreset) => void;
 }

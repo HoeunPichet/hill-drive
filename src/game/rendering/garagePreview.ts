@@ -15,13 +15,14 @@ export class GaragePreview {
   private dragging = false;
   private lastX = 0;
   private yaw = 0.55;
+  private reducedMotion = false;
 
   mount(canvas: HTMLCanvasElement): void {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.scene.background = new THREE.Color(0x1b2a1c);
+    this.scene.background = new THREE.Color(0x101214);
     const hemi = new THREE.HemisphereLight(0xd7efff, 0x6a7a3a, 1.2);
     const sun = new THREE.DirectionalLight(0xfff1c9, 1.35);
     sun.position.set(-4, 8, 6);
@@ -29,7 +30,7 @@ export class GaragePreview {
     fill.position.set(5, 3, -4);
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(3.4, 24),
-      new THREE.MeshStandardMaterial({ color: 0x243226, roughness: 0.9, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.9, metalness: 0.04 }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -1.48;
@@ -40,7 +41,12 @@ export class GaragePreview {
     canvas.addEventListener('pointermove', this.onPointerMove);
     canvas.addEventListener('pointerup', this.onPointerUp);
     canvas.addEventListener('pointerleave', this.onPointerUp);
+    window.addEventListener('resize', this.resize);
     this.resize();
+  }
+
+  setReducedMotion(value: boolean): void {
+    this.reducedMotion = value;
   }
 
   show(vehicleId: VehicleId, paint: PaintId, wheels: WheelStyleId): void {
@@ -66,14 +72,14 @@ export class GaragePreview {
     cancelAnimationFrame(this.raf);
   }
 
-  resize(): void {
+  resize = (): void => {
     if (!this.renderer || !this.canvas) return;
     const width = this.canvas.clientWidth || 320;
     const height = this.canvas.clientHeight || 180;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
-  }
+  };
 
   dispose(): void {
     this.stop();
@@ -83,6 +89,7 @@ export class GaragePreview {
       this.canvas.removeEventListener('pointerup', this.onPointerUp);
       this.canvas.removeEventListener('pointerleave', this.onPointerUp);
     }
+    window.removeEventListener('resize', this.resize);
     this.view?.dispose();
     this.view = null;
     this.renderer?.dispose();
@@ -111,7 +118,7 @@ export class GaragePreview {
     if (now - this.last < 1000 / 30) return;
     this.last = now;
     if (this.view) {
-      if (!this.dragging) this.yaw += 0.01;
+      if (!this.dragging && !this.reducedMotion) this.yaw += 0.01;
       this.view.group.rotation.y = this.yaw;
     }
     this.renderer.render(this.scene, this.camera);

@@ -39,7 +39,7 @@ describe('motorcycles and road obstacles', () => {
     }
   }, 60_000);
 
-  it.each(BIKES)('%s is rarely stopped by logs, rocks, and ramps', (vehicle) => {
+  it.each(BIKES)('%s is not stopped by logs, rocks, and ramps', (vehicle) => {
     let stops = 0;
     let revivals = 0;
     for (const biome of ['desert', 'countryside', 'snow', 'jungle', 'volcanic'] as BiomeId[]) {
@@ -56,6 +56,27 @@ describe('motorcycles and road obstacles', () => {
       }
     }
     expect(revivals).toBe(0);
-    expect(stops).toBeLessThanOrEqual(1);
+    expect(stops).toBe(0);
   }, 60_000);
+
+  it('lets a dirt bike cross the countryside log that used to throw it back', () => {
+    let previous = 0;
+    let stops = 0;
+    const run = driveCourse({
+      seed: 63352,
+      biome: 'countryside',
+      vehicle: 'dirt-bike',
+      distance: 120,
+      lookAhead: 20,
+      driver: holdThrottle,
+      obstacles: true,
+      onStep: (_x, speed) => {
+        if (previous > 8 && speed < previous * 0.4) stops += 1;
+        previous = speed;
+      },
+    });
+    expect(run.finished).toBe(true);
+    expect(run.revivals).toBe(0);
+    expect(stops).toBe(0);
+  }, 30_000);
 });

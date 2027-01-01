@@ -62,6 +62,7 @@ export const RACER_COLLISION_GROUPS = (0x0002 << 16) | 0x0001;
 /**
  * Cars use a box. Motorcycles ride lower over their wheels, so the nose is shorter and its lower corner is cut away:
  * a square corner stopped them dead on a log or a bridge that the front wheel was already climbing.
+ * The cut stays high enough that a held-throttle wheelie still clears a log instead of hitting the chassis.
  * The rear stays square because it limits wheelies.
  */
 function chassisShape(rapier: RapierModule, tuning: VehicleTuning): RAPIER.ColliderDesc {
@@ -69,7 +70,7 @@ function chassisShape(rapier: RapierModule, tuning: VehicleTuning): RAPIER.Colli
   if (tuning.wheelCount !== 2) return rapier.ColliderDesc.cuboid(hx, hy, hz);
   const nose = hx * 0.8;
   const points: number[] = [];
-  for (const z of [-hz, hz]) points.push(-hx, hy, z, -hx, -hy, z, hx * 0.5, -hy, z, nose, hy * 0.5, z, nose, hy, z);
+  for (const z of [-hz, hz]) points.push(-hx, hy, z, -hx, -hy, z, hx * 0.5, -hy, z, nose, hy * 0.72, z, nose, hy, z);
   return rapier.ColliderDesc.convexHull(new Float32Array(points)) ?? rapier.ColliderDesc.cuboid(hx, hy, hz);
 }
 
@@ -275,6 +276,11 @@ export function applyDrive(
       body.applyTorqueImpulse({ x: 0, y: 0, z: balance * tuning.airTorque * dt * 0.72 }, true);
       if (pitch > 0.62) {
         const recover = clamp(-(pitch - 0.4) * 13.5 - Math.max(0, ang) * 3.4, -16, 0);
+        body.applyTorqueImpulse({ x: 0, y: 0, z: recover * tuning.airTorque * dt }, true);
+      }
+      // Held throttle was lifting the front wheel, so a log or rock hit the chassis and threw the bike back.
+      if (!rush.wheelie && pitch < -0.26) {
+        const recover = clamp(-(pitch + 0.16) * 15.5 - Math.min(0, ang) * 3.6, 0, 16);
         body.applyTorqueImpulse({ x: 0, y: 0, z: recover * tuning.airTorque * dt }, true);
       }
     }

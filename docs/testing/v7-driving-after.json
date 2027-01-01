@@ -36,17 +36,17 @@
   },
   {
     "vehicleId": "dirt-bike",
-    "accelSteps": 86,
-    "cruise": 10.059051513671875,
-    "brakeSteps": 45,
-    "brakeDistance": 2.9661216735839844
+    "accelSteps": 84,
+    "cruise": 10.000839233398438,
+    "brakeSteps": 44,
+    "brakeDistance": 2.9178810119628906
   },
   {
     "vehicleId": "adventure-bike",
-    "accelSteps": 99,
-    "cruise": 10.052628517150879,
-    "brakeSteps": 53,
-    "brakeDistance": 3.6711301803588867
+    "accelSteps": 103,
+    "cruise": 10.00704288482666,
+    "brakeSteps": 54,
+    "brakeDistance": 3.5273170471191406
   },
   {
     "vehicleId": "modern-rally",

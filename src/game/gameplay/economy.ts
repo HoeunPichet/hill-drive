@@ -31,7 +31,7 @@ import type {
 } from '../../shared/types';
 import { BIOMES, recordKey } from '../terrain/biomes';
 import { betterMedal } from '../modes/modes';
-import { unlockAchievements } from '../progression/achievements';
+import { applyAchievementUnlocks } from '../progression/achievements';
 import { challengeById, evaluateChallenge } from '../progression/career';
 import { isDateKey, isWeekKey, rotationChallenge, weeklyChallenge } from '../progression/rotation';
 import { defaultRecord } from '../../storage/schema';
@@ -95,6 +95,11 @@ export interface SettleInput {
   rotationDate: string | null;
   weeklyKey: string | null;
   stuntChains: number;
+  coinsCollected: number;
+  flowPeak: number;
+  airtime?: number;
+  weather?: string;
+  weatherEffect?: string;
 }
 
 export function settleRun(
@@ -218,30 +223,13 @@ export function settleRun(
     stats.bestStuntChains = Math.max(stats.bestStuntChains, extra?.stuntChains ?? 0);
   }
 
-  const candidates = practice ? [] : ['first-ride'];
-  if (!practice && distance >= 100) candidates.push('century');
-  if (!practice && (extra?.cleanLandings ?? 0) > 0) candidates.push('clean-landing');
-  if (!practice && (extra?.flips ?? 0) > 0) candidates.push('flip-master');
-  if (!practice && biome === 'countryside' && distance >= 250) candidates.push('trail-regular');
-  if (!practice && (biome === 'desert' || unlockedBiomes.includes('desert'))) candidates.push('dune-crosser');
-  if (!practice && (biome === 'snow' || unlockedBiomes.includes('snow'))) candidates.push('snow-line');
-  if (!practice && (biome === 'jungle' || unlockedBiomes.includes('jungle'))) candidates.push('jungle-trail');
-  if (!practice && (biome === 'volcanic' || unlockedBiomes.includes('volcanic'))) candidates.push('ash-ridge');
-  if (!practice && save.unlockedVehicles.length >= 5) candidates.push('vehicle-mastery');
-  if (!practice && career.completed.length >= 4) candidates.push('career-start');
-  if (!practice && career.completed.length >= 12) candidates.push('career-summit');
-  if (!practice && (mastery[vehicleId]?.runs ?? 0) >= 8) candidates.push('vehicle-regular');
-  const achievements = unlockAchievements(save.achievements, candidates);
-
   const paid = practice ? 0 : Math.max(0, Math.floor(award)) + careerBonus + rotationBonus + weeklyBonus;
-
-  return {
+  const nextSave: SaveData = {
     ...save,
     currency: save.currency + paid,
     bestDistance,
     lastSettledRunId: runId,
     unlockedBiomes,
-    achievements: achievements.next,
     career,
     mastery,
     stats,
@@ -260,6 +248,24 @@ export function settleRun(
           },
         },
   };
+  return applyAchievementUnlocks(nextSave, {
+    distance,
+    biome,
+    vehicleId,
+    mode,
+    flips: extra?.flips,
+    cleanLandings: extra?.cleanLandings,
+    stuntChains: extra?.stuntChains,
+    finished,
+    practice,
+    coinsCollected: extra?.coinsCollected,
+    fuelLeft: extra?.fuelLeft,
+    elapsed,
+    flowPeak: extra?.flowPeak,
+    airtime: extra?.airtime,
+    weather: extra?.weather,
+    weatherEffect: extra?.weatherEffect,
+  }).save;
 }
 
 export function canBuyUpgrade(save: SaveData, id: UpgradeId): boolean {
@@ -272,13 +278,11 @@ export function buyUpgrade(save: SaveData, id: UpgradeId): SaveData {
   if (!canBuyUpgrade(save, id)) return save;
   const level = save.upgrades[id];
   const cost = upgradeCost(id, level);
-  const achievements = unlockAchievements(save.achievements, ['garage-hand']);
-  return {
+  return applyAchievementUnlocks({
     ...save,
     currency: save.currency - cost,
     upgrades: { ...save.upgrades, [id]: level + 1 },
-    achievements: achievements.next,
-  };
+  }).save;
 }
 
 export function canUnlockVehicle(save: SaveData, id: VehicleId): boolean {
@@ -289,17 +293,12 @@ export function canUnlockVehicle(save: SaveData, id: VehicleId): boolean {
 export function unlockVehicle(save: SaveData, id: VehicleId): SaveData {
   if (!canUnlockVehicle(save, id)) return save;
   const unlockedVehicles = [...save.unlockedVehicles, id];
-  const achievements = unlockAchievements(
-    save.achievements,
-    unlockedVehicles.length >= 5 ? ['vehicle-mastery'] : [],
-  );
-  return {
+  return applyAchievementUnlocks({
     ...save,
     currency: save.currency - VEHICLES[id].unlockCost,
     unlockedVehicles,
     selectedVehicle: id,
-    achievements: achievements.next,
-  };
+  }).save;
 }
 
 export function selectVehicle(save: SaveData, id: VehicleId): SaveData {
@@ -404,7 +403,7 @@ export function buyPaint(save: SaveData, id: PaintId): SaveData {
     return { ...save, cosmetics: { ...save.cosmetics, paint: id } };
   }
   if (!canBuyPaint(save, id)) return save;
-  return {
+  return applyAchievementUnlocks({
     ...save,
     currency: save.currency - PAINTS[id].cost,
     cosmetics: {
@@ -412,7 +411,7 @@ export function buyPaint(save: SaveData, id: PaintId): SaveData {
       paint: id,
       unlockedPaints: [...save.cosmetics.unlockedPaints, id],
     },
-  };
+  }).save;
 }
 
 export function canBuyWheels(save: SaveData, id: WheelStyleId): boolean {
@@ -425,7 +424,7 @@ export function buyWheels(save: SaveData, id: WheelStyleId): SaveData {
     return { ...save, cosmetics: { ...save.cosmetics, wheels: id } };
   }
   if (!canBuyWheels(save, id)) return save;
-  return {
+  return applyAchievementUnlocks({
     ...save,
     currency: save.currency - WHEEL_STYLES[id].cost,
     cosmetics: {
@@ -433,5 +432,5 @@ export function buyWheels(save: SaveData, id: WheelStyleId): SaveData {
       wheels: id,
       unlockedWheels: [...save.cosmetics.unlockedWheels, id],
     },
-  };
+  }).save;
 }

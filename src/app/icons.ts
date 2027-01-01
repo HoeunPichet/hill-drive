@@ -34,6 +34,12 @@ export type IconName =
   | 'crawler'
   | 'rally'
   | 'monster'
+  | 'bike'
+  | 'adventureBike'
+  | 'modern'
+  | 'suv'
+  | 'pickup'
+  | 'electric'
   | 'countryside'
   | 'desert'
   | 'snow'
@@ -56,7 +62,9 @@ export type IconName =
   | 'hard'
   | 'back'
   | 'camera'
-  | 'academy';
+  | 'academy'
+  | 'championship'
+  | 'helmet';
 
 export const ICON_PATHS: Record<IconName, string> = {
   coin: 'M12 2.6a9.4 9.4 0 1 0 0 18.8 9.4 9.4 0 0 0 0-18.8zm0 2.1a7.3 7.3 0 1 1 0 14.6 7.3 7.3 0 0 1 0-14.6zM9.2 11.1 12 6.8l2.8 4.3H13v5.4h-2v-5.4H9.2z',
@@ -94,6 +102,12 @@ export const ICON_PATHS: Record<IconName, string> = {
   crawler: 'M2.2 13.4h2.7l.8-2.3h4.5V7.8h5.4l1.5 3.3H21.2v4.5h-1.7a2.4 2.4 0 0 1-4.6 0H8.7a2.4 2.4 0 0 1-4.6 0H2.2v-2.2zm4.3 4.2a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zm8.8 0a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zM16.2 11h3.4v2.3h-3.4V11z',
   rally: 'M2.4 14.6h2.3l1.7-3.3 4.3-.8 5.4.4 2.3 2.5H21.2v2.9h-1.6a2.1 2.1 0 0 1-4 0H8.2a2.1 2.1 0 0 1-4 0H2.4v-1.7zm3.9 3.2a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2zm8.6 0a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2zM8 11.1h5.6l.6 1.5H7.4L8 11.1z',
   monster: 'M1.8 12.2h2.5l1-3.3h4.3V6.2h5.6l1.7 2.7H21.2v4.7h-1.5a2.9 2.9 0 0 1-5.4 0H8.5a2.9 2.9 0 0 1-5.4 0H1.8v-1.4zm4.1 5.7a1.55 1.55 0 1 0 0-3.1 1.55 1.55 0 0 0 0 3.1zm9.4 0a1.55 1.55 0 1 0 0-3.1 1.55 1.55 0 0 0 0 3.1z',
+  bike: 'M6.2 16.8a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8zm11.6 0a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8zM8.2 14.4h4.2l2.2-4.6H11l-.6 1.6H8.6L7.4 8.8h3.2l.8-2.2h2.2l1.6 3.4 2.2.8',
+  adventureBike: 'M5.8 17a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm12.4 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM7.8 14.6h4.6l2-4.2h-3.2l2.4-3.2h2.6l1.4 3.2 2.2.6M14.8 8.2h3.4v1.6h-3.4z',
+  modern: 'M2.6 14.8h2.2l1.8-3.4 4.6-.6 5.2.6 2.2 2.8H21.2v2.6h-1.6a2 2 0 0 1-3.8 0H8.2a2 2 0 0 1-3.8 0H2.6v-1.6zm3.8 3.2a1.05 1.05 0 1 0 0-2.1 1.05 1.05 0 0 0 0 2.1zm8.8 0a1.05 1.05 0 1 0 0-2.1 1.05 1.05 0 0 0 0 2.1zM8.4 11.2h5.2l.8 1.6H7.6z',
+  suv: 'M2.4 14.4h2.4l1-2.6h3.6V8.2h5.8l1.8 3.4H21.2v4.2h-1.6a2.2 2.2 0 0 1-4.2 0H8.6a2.2 2.2 0 0 1-4.2 0H2.4v-1.4zm4.2 3.6a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4zm8.8 0a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4zM10.2 9.2h3.8v2.2h-3.8z',
+  pickup: 'M2.2 14.2h2.5l.9-2.4h4.2V8h4.8l1.6 3.2H16v2.8h5.2v3.2h-1.6a2.3 2.3 0 0 1-4.4 0H8.6a2.3 2.3 0 0 1-4.4 0H2.2v-2zm4.2 3.8a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4zm8.8 0a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4zM16.2 12.2h3.6v1.8h-3.6z',
+  electric: 'M2.6 14.6h2.3l1.4-3.2 4.4-.4 5 .5 2.1 2.6H21.2v2.7h-1.6a2.05 2.05 0 0 1-3.9 0H8.3a2.05 2.05 0 0 1-3.9 0H2.6v-1.6zm3.8 3.3a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2zm8.7 0a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2zM11.2 6.2 9.4 10h2.1l-.7 3.2 3.4-4.4h-2.1l.9-2.6z',
   countryside: 'M2.8 18.2 8.2 8.6l3.1 4.1 3.2-6.4 7.1 12H2.8z',
   desert: 'M2.8 18.2c3.2-6.2 6.2-6.2 9.2 0 2.1-4.2 5.2-5.2 9.2 0H2.8zm4.2-8.2 2.1-4.2 2.1 4.2H7z',
   snow: 'M11.1 2.8h1.8v18.4h-1.8V2.8zM4.6 6.6l14.8 10.6-1.1 1.5L3.5 8.1 4.6 6.6zm14.8 0 1.1 1.5L5.7 18.7 4.6 17.2 19.4 6.6zM3.6 11.1h16.8v1.8H3.6v-1.8z',
@@ -117,6 +131,8 @@ export const ICON_PATHS: Record<IconName, string> = {
   back: 'M14.8 5.2 8.2 12l6.6 6.8 1.6-1.6L11.4 12l5-5.2-1.6-1.6z',
   camera: 'M4.2 7.4h3.1l1.3-2.2h6.8l1.3 2.2h3.1v11.2H4.2V7.4zm7.8 2.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zm0 1.8a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
   academy: 'M12 3.4 21 8.2v2.2L12 15 3 10.4V8.2L12 3.4zm-6.4 9.2 6.4 3.4 6.4-3.4v3.2L12 19.2 5.6 15.8v-3.2z',
+  championship: 'M7.2 3.4h9.6v2.6a4.8 4.8 0 0 1-3.6 4.6V14h2.8v2.1H8v-2.1h2.8v-3.4A4.8 4.8 0 0 1 7.2 6V3.4zM4.2 18.2h15.6v2.2H4.2v-2.2z',
+  helmet: 'M12 3.6c4.4 0 7.6 3.1 7.6 7.2v2.4H4.4v-2.4C4.4 6.7 7.6 3.6 12 3.6zm-6.4 11.2h12.8v2.1H5.6v-2.1z',
 };
 
 export function iconFor(map: Record<string, IconName>, id: string, fallback: IconName): IconName {
@@ -129,6 +145,12 @@ export const VEHICLE_ICONS: Record<string, IconName> = {
   'peak-hauler': 'crawler',
   'rally-car': 'rally',
   'monster-truck': 'monster',
+  'dirt-bike': 'bike',
+  'adventure-bike': 'adventureBike',
+  'modern-rally': 'modern',
+  'adventure-suv': 'suv',
+  'performance-pickup': 'pickup',
+  'electric-offroader': 'electric',
 };
 
 export const BIOME_ICONS: Record<string, IconName> = {

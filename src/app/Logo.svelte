@@ -13,7 +13,7 @@
   </svg>
   {#if !compact}
     <div class="sr-logo-type">
-      <span class="sr-logo-kicker">Ridge Plate Motorsport</span>
+      <span class="sr-logo-kicker">Odyssey Plate Motorsport</span>
       <strong>Summit Rush</strong>
     </div>
   {/if}

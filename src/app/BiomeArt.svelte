@@ -4,7 +4,7 @@
   let { biome, locked = false }: { biome: BiomeId; locked?: boolean } = $props();
 </script>
 
-<svg class={['sr-biome-art', locked ? 'is-locked' : '']} viewBox="0 0 320 140" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<svg class={['sr-biome-art', locked ? 'is-locked' : '']} viewBox="0 0 320 140" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
   {#if biome === 'countryside'}
     <rect width="320" height="140" fill="#7eb7dc"/>
     <path d="M0 92 48 48l36 28 40-46 52 62 44-30 100 78H0Z" fill="#3f7a3a"/>

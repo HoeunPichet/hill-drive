@@ -1054,10 +1054,10 @@ button,
 }
 
 .sr-menu .sr-menu-stage {
-  flex: 1 1 8rem;
+  flex: 1 1 5.6rem;
   height: auto;
-  min-height: 7.2rem;
-  max-height: min(26vh, 13.5rem);
+  min-height: 5.4rem;
+  max-height: min(16vh, 8.4rem);
 }
 
 .sr-menu-stage .sr-preview,
@@ -1085,6 +1085,12 @@ button,
 .sr-num {
   font-family: var(--font-hud);
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-height: 640px) {
+  .sr-hub-diorama {
+    display: none;
+  }
 }
 
 @media (max-width: 420px) {
@@ -1136,6 +1142,99 @@ button,
   .sr-career-nodes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.sr-hub-diorama {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #3d5248;
+  box-shadow: inset 0 3px 0 #e8b423;
+  max-height: 3.6rem;
+}
+
+.sr-hub-diorama .sr-biome-art {
+  display: block;
+  width: 100%;
+  height: 3.6rem;
+}
+
+.sr-hub .sr-menu-lead {
+  display: none;
+}
+
+.sr-hub .sr-logo-mark {
+  width: 2.8rem;
+  height: 2.2rem;
+}
+
+.sr-hub .sr-logo-type strong {
+  font-size: clamp(1.7rem, 4vw, 2.5rem);
+}
+
+.sr-hub-links {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.sr-hub-links button {
+  display: flex;
+  min-height: 2.8rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border: 1px solid #3d5248;
+  background: #16201b;
+  color: #f3ead4;
+  font-family: var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sr-rival-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.sr-rival-portrait {
+  margin: 0;
+  border: 1px solid #3d5248;
+  background: #16201b;
+  padding: 0.4rem;
+  text-align: center;
+}
+
+.sr-rival-portrait svg {
+  width: 100%;
+  height: auto;
+}
+
+.sr-rival-portrait strong,
+.sr-rival-portrait span {
+  display: block;
+}
+
+.sr-rival-portrait span {
+  color: #b7c0b4;
+  font-size: 0.78rem;
+  text-transform: capitalize;
+}
+
+.sr-driver-card {
+  display: grid;
+  grid-template-columns: 2.4rem 2.4rem 1fr;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.sr-helmet,
+.sr-outfit {
+  display: block;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 1px solid #3d5248;
 }
 
 .sr-play-hub {
@@ -1340,6 +1439,61 @@ button,
   .sr-menu .sr-menu-stage {
     max-height: min(34vh, 18.5rem);
   }
+}
+
+.sr-achievement-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+}
+
+.sr-achievement-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  border: 1px solid #3d5248;
+  background: #16201b;
+  padding: 0.85rem;
+}
+
+.sr-achievement-card.is-unlocked {
+  box-shadow: inset 0 0 0 1px #e8b423;
+}
+
+.sr-achievement-card.is-locked {
+  opacity: 0.78;
+}
+
+.sr-achievement-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.sr-achievement-tier {
+  margin-top: 0.2rem;
+  color: #e8b423;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sr-progress {
+  margin-top: 0.4rem;
+  height: 0.38rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #24312b;
+}
+
+.sr-progress span {
+  display: block;
+  height: 100%;
+  background: #e8b423;
+}
+
+.sr-badge.is-locked {
+  filter: grayscale(0.4);
 }
 
 @media (prefers-reduced-motion: reduce) {

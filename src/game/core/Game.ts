@@ -36,6 +36,7 @@ import { damp } from '../../shared/math';
 import { createAudioEngine, type AudioEngine } from '../audio/sfx';
 import { collectNearby, pickupsForChunk, type Pickup } from '../gameplay/pickups';
 import { settleRun } from '../gameplay/economy';
+import { applyAchievementUnlocks } from '../progression/achievements';
 import { addFuel, createFuel, consumeFuel, type FuelState } from '../gameplay/fuel';
 import {
   applyPickupRewards,
@@ -56,12 +57,16 @@ import {
   raceRecordKey,
 } from '../race/config';
 import { BOT_PROFILES, createBotMemory, decideBot, observeTerrain, type BotMemory } from '../race/bots';
+import { applyPersonality } from '../race/rivals';
+import { atmosphereFor, resolveTimeOfDay } from '../rendering/atmosphere';
 import { interpolateFinishTime, rankRacers, updateTrackProgress, type RankedRacer } from '../race/progress';
 import {
   beginRevival,
   completeRevival,
   createRevivalState,
   detectRevivalReason,
+  poseIsInvalid,
+  racerBelowTrack,
   safeRespawnX,
   safeRespawnY,
   tickRevival,
@@ -94,6 +99,7 @@ import {
   interpolateWheels,
   readPose,
   readWheelVisuals,
+  reacquireWheelContact,
   resetVehicle,
   spawnVehicle,
   upYFromPose,
@@ -107,15 +113,16 @@ import { webglAvailable } from '../rendering/quality';
 import { interpolatePose, VehicleView } from '../rendering/vehicleView';
 import { WorldView } from '../rendering/worldView';
 import { BIOMES, recordKey } from '../terrain/biomes';
-import { activeChunkIndicesForSpan, isChunkCountBounded } from '../terrain/chunks';
-import { heightAt } from '../terrain/height';
+import { activeChunkIndicesForSpan, chunksCoveringDistance, courseChunkSignature, isChunkCountBounded } from '../terrain/chunks';
+import { heightAt, slopeAt } from '../terrain/height';
 import { buildChunkMesh } from '../terrain/mesh';
 import { spawnObstacleBody, stepFerryBody } from '../physics/obstacleBody';
-import { ferryHeight, obstacleIsFair, obstaclesForChunk, type Obstacle } from '../terrain/obstacles';
+import { ferryHeight, obstacleIsFair, obstacleSignature, obstaclesForChunk, type Obstacle } from '../terrain/obstacles';
 import { advanceTutorial, createTutorialState, tutorialPrompt, type TutorialState } from '../progression/tutorial';
 import { SURFACES, boundedGrip, surfaceAt, surfaceProfile } from '../terrain/surfaces';
 import { weatherAt } from '../terrain/weather';
 import { inspectCourse, starterFitsCourse } from '../terrain/director';
+import { describeRaceCourse, type RaceCourseDescriptor } from '../race/course';
 import { updateFlow } from '../gameplay/flow';
 import { challengeById, evaluateChallenge } from '../progression/career';
 import { ghostKey, interpolateGhost, isCompatibleGhost, makeGhost, trimGhosts } from '../progression/ghosts';
@@ -183,7 +190,9 @@ export class Game {
   private controls: ControlBindings | null = null;
   private audio: AudioEngine = createAudioEngine();
   private physicsChunks = new Map<number, PhysicsChunk>();
-  private obstacleBodies = new Map<string, RAPIER.RigidBody>();
+  private obstacleBodies = new Map<string, { body: RAPIER.RigidBody; signature: string }>();
+  private courseSignature = '';
+  private raceCourse: RaceCourseDescriptor | null = null;
   private pickups: Pickup[] = [];
   private obstacles: Obstacle[] = [];
   private run: RunState | null = null;
@@ -263,10 +272,11 @@ export class Game {
       shake: this.save.settings.cameraShake,
       reducedMotion: this.save.settings.reducedMotion,
     });
-    this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels, this.liveQuality);
+    this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels, this.liveQuality, this.vehicleExtras());
     this.vehicleView.setDebug(this.showDebug);
     this.view.setDebug(this.showDebug);
     this.view.scene.add(this.vehicleView.group);
+    this.applyAtmosphere();
     this.controls = createControls(
       () => this.events.onPauseRequest(),
       () => (this.events.onRestartRequest ? this.events.onRestartRequest() : this.restart()),
@@ -286,7 +296,7 @@ export class Game {
     if (this.pendingRace) {
       this.biome = this.pendingRace.biome;
       this.mode = 'race';
-      this.seed = resolveRaceSeed(this.biome, this.pendingRaceSeed ?? this.save.lastRaceSeed);
+      this.seed = resolveRaceSeed(this.biome, this.pendingRaceSeed ?? this.save.lastRaceSeed, this.pendingRace.distance);
     } else {
       this.resolveCourse(save);
     }
@@ -299,6 +309,7 @@ export class Game {
     if (qualityChanged) this.rebuildVehicleViews();
     this.view?.setBiome(this.biome);
     this.view?.setMode(this.mode);
+    this.applyAtmosphere();
     this.audio.setBiome(this.biome);
     this.follow?.setFeel({
       shake: save.settings.cameraShake,
@@ -350,7 +361,7 @@ export class Game {
       biome: this.save.unlockedBiomes.includes(this.pendingRace.biome) ? this.pendingRace.biome : this.save.selectedBiome,
       vehicleId: this.save.selectedVehicle,
     };
-    this.pendingRaceSeed = resolveRaceSeed(this.pendingRace.biome, seed ?? this.save.lastRaceSeed);
+    this.pendingRaceSeed = resolveRaceSeed(this.pendingRace.biome, seed ?? this.save.lastRaceSeed, this.pendingRace.distance);
     this.photoMode = false;
     this.spawnRun();
     this.resume();
@@ -426,6 +437,7 @@ export class Game {
     this.vehicle = null;
     this.race = null;
     this.pendingRace = null;
+    delete (window as Window & { __SR_DROP?: () => void }).__SR_DROP;
   }
 
   private applyAudioSettings(): void {
@@ -439,13 +451,13 @@ export class Game {
 
   private spawnRun(): void {
     if (!this.rapier || !this.world || !this.view || !this.follow) return;
-    this.clearActors();
+    this.clearWorld();
     if (this.pendingRace) {
       this.biome = this.pendingRace.biome;
       this.mode = 'race';
       this.challenge = null;
       this.custom = null;
-      this.seed = resolveRaceSeed(this.biome, this.pendingRaceSeed ?? this.save.lastRaceSeed);
+      this.seed = resolveRaceSeed(this.biome, this.pendingRaceSeed ?? this.save.lastRaceSeed, this.pendingRace.distance);
     } else {
       this.resolveCourse(this.save);
     }
@@ -454,18 +466,19 @@ export class Game {
       this.view.scene.remove(this.vehicleView.group);
       this.vehicleView.dispose();
     }
-    this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels, this.liveQuality);
+    this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels, this.liveQuality, this.vehicleExtras());
     this.vehicleView.setDebug(this.showDebug);
     this.view.setDebug(this.showDebug);
     this.view.scene.add(this.vehicleView.group);
     this.view.setBiome(this.biome);
     this.view.setMode(this.mode);
+    this.applyAtmosphere();
     this.audio.setBiome(this.biome);
     this.throttleApplied = 0;
     this.brakeApplied = 0;
 
     const startX = 6;
-    const startY = heightAt(startX, this.seed, this.biome, this.mode) + 1.35 + (this.tuning.archetype === 'monster' ? 0.2 : 0);
+    const startY = heightAt(startX, this.seed, this.biome, this.mode) + 1.35 + (this.tuning.archetype === 'monster' ? 0.2 : this.tuning.wheelCount === 2 ? 0.18 : 0);
     const racing = this.mode === 'race' && this.pendingRace;
     const playerLane = racing ? RACE_PLAYER_LANE_Z : 0;
     this.vehicle = spawnVehicle(this.rapier, this.world, this.tuning, startX, startY, playerLane, Boolean(racing));
@@ -474,6 +487,10 @@ export class Game {
     const fuelCapacity = racing ? raceFuelCapacity(this.tuning.fuelCapacity, this.pendingRace!.distance) : this.tuning.fuelCapacity;
     this.run = createRun(crypto.randomUUID(), this.seed, fuelCapacity, this.biome, this.mode, finish);
     this.race = racing ? createRaceSession(this.pendingRace!) : null;
+    this.raceCourse = racing
+      ? describeRaceCourse(this.seed, this.biome, 'race', this.pendingRace!.distance)
+      : null;
+    if (this.raceCourse) this.courseSignature = this.raceCourse.signature;
     this.playerPrevX = startX;
     if (racing) this.spawnBots(startX, startY);
     this.settled = false;
@@ -484,13 +501,21 @@ export class Game {
     this.ghostVisible = false;
     this.hint = this.tutorialHint(0, 0);
     this.syncChunks(startX);
+    if (this.showDebug) {
+      (window as Window & { __SR_DROP?: () => void }).__SR_DROP = () => {
+        if (!this.vehicle) return;
+        const pose = readPose(this.vehicle);
+        const y = heightAt(pose.x, this.seed, this.biome, this.mode) - 3.2;
+        this.vehicle.body.setTranslation({ x: pose.x, y, z: pose.z }, true);
+      };
+    }
     this.view.setFinish(finish, this.seed, this.biome, this.mode, racing ? 4.15 : 1.6);
     this.prevPose = readPose(this.vehicle);
     this.currPose = this.prevPose;
     this.prevWheels = readWheelVisuals(this.vehicle);
     this.currWheels = this.prevWheels;
     this.follow.setRaceView(Boolean(racing));
-    this.follow.snap(startX, startY);
+    this.follow.snap(startX, startY, heightAt(startX, this.seed, this.biome, this.mode));
     this.controls?.clear();
     resetTimestep(this.timestep);
     this.hudTimer = 0;
@@ -499,8 +524,10 @@ export class Game {
     this.lastCleanLandings = 0;
     this.weatherLabel = 'Clear';
     this.weatherEffect = '';
+    this.surface = surfaceAt(startX, this.seed, this.biome);
     this.finishMoment = false;
-    const directed = inspectCourse(this.seed, this.biome, this.mode, 12);
+    const inspectDistance = Math.max(finish ?? 1000, racing ? this.pendingRace!.distance : 1000);
+    const directed = inspectCourse(this.seed, this.biome, this.mode, chunksCoveringDistance(inspectDistance));
     this.courseOk = directed.validation.ok && starterFitsCourse(this.seed, this.mode, this.biome);
     this.publishHud();
   }
@@ -540,19 +567,22 @@ export class Game {
     const pose = this.currPose && this.prevPose ? interpolatePose(this.prevPose, this.currPose, alpha) : this.currPose;
     const wheels =
       this.currWheels && this.prevWheels ? interpolateWheels(this.prevWheels, this.currWheels, alpha) : this.currWheels ?? undefined;
-    if (pose && this.vehicleView) this.vehicleView.sync(pose, this.vehicle, wheels);
+    const playerLean = this.tuning.wheelCount === 2 ? Math.max(-0.16, Math.min(0.16, (this.throttleApplied - this.brakeApplied) * 0.12)) : 0;
+    if (pose && this.vehicleView) this.vehicleView.sync(pose, this.vehicle, wheels, playerLean);
     for (const bot of this.bots) {
       const botPose = interpolatePose(bot.prevPose, bot.currPose, alpha);
       const botWheels = interpolateWheels(bot.prevWheels, bot.currWheels, alpha);
-      bot.view.sync(botPose, bot.vehicle, botWheels);
+      const botLean = this.tuning.wheelCount === 2 ? Math.max(-0.16, Math.min(0.16, (bot.throttle - bot.brake) * 0.12)) : 0;
+      bot.view.sync(botPose, bot.vehicle, botWheels, botLean);
     }
     const camPose = pose ?? readPose(this.vehicle);
     const vx = this.vehicle.body.linvel().x;
     const lookAhead = 5.3 + Math.max(0, vx) * 0.32;
     const aheadY = heightAt(camPose.x + lookAhead, this.seed, this.biome, this.mode);
+    const floorY = heightAt(camPose.x, this.seed, this.biome, this.mode);
     if (this.photoMode) this.follow.applyPhoto(camPose.x, camPose.y, this.photoYaw, this.photoPitch, this.photoZoom);
-    else this.follow.update(camPose.x, camPose.y, vx, Math.max(frameDt, PHYSICS_DT), aheadY);
-    this.view.followSun(camPose.x, camPose.y);
+    else this.follow.update(camPose.x, camPose.y, vx, Math.max(frameDt, PHYSICS_DT), aheadY, floorY);
+    this.view.followSun(camPose.x, Math.max(camPose.y, floorY));
     this.view.syncPickups(this.pickups, now / 1000);
     this.view.syncObstacles(this.obstacles);
     this.syncGhostVisual();
@@ -599,21 +629,24 @@ export class Game {
     applyDrive(this.vehicle, this.throttleApplied, this.brakeApplied, PHYSICS_DT, surface.grip, surface.rolling);
     this.simTime += PHYSICS_DT;
     for (const obstacle of this.obstacles) {
-      const body = this.obstacleBodies.get(obstacle.id);
-      if (!body || obstacle.kind !== 'ferry') continue;
-      stepFerryBody(body, obstacle, this.simTime);
+      const entry = this.obstacleBodies.get(obstacle.id);
+      if (!entry || obstacle.kind !== 'ferry') continue;
+      stepFerryBody(entry.body, obstacle, this.simTime);
       obstacle.y = ferryHeight(obstacle, this.simTime);
     }
     this.vehicle.controller.updateVehicle(PHYSICS_DT, this.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC);
     this.world.step();
     constrainPlanar(this.vehicle);
     clampVehicleSpeed(this.vehicle);
+    reacquireWheelContact(this.vehicle, heightAt(readPose(this.vehicle).x, this.seed, this.biome, this.mode));
+    const settledPose = readPose(this.vehicle);
+    const nearGround = settledPose.y - heightAt(settledPose.x, this.seed, this.biome, this.mode) < 1.15;
     const recovering =
-      this.mode === 'practice' &&
+      this.mode !== 'race' &&
       this.throttleApplied > 0.45 &&
-      isGrounded(this.vehicle) &&
+      (isGrounded(this.vehicle) || nearGround) &&
       Math.abs(this.vehicle.controller.currentVehicleSpeed()) < 0.55 &&
-      upYFromPose(readPose(this.vehicle)) > 0.55;
+      upYFromPose(settledPose) > 0.55;
     this.stuckTimer = recovering ? this.stuckTimer + PHYSICS_DT : 0;
     if (this.stuckTimer >= 0.9) {
       applyStuckRecovery(this.vehicle);
@@ -664,6 +697,7 @@ export class Game {
       this.tuning.fuelBurnRate,
       wheels,
       vy,
+      this.tuning.wheelCount === 2 ? 1 : 2,
     );
     const cleanLanding = this.run.cleanLandings > this.lastCleanLandings;
     this.lastCleanLandings = this.run.cleanLandings;
@@ -720,6 +754,14 @@ export class Game {
     if (!this.rapier || !this.world || !this.view || !this.run) return;
     const span = this.racerSpan(x);
     const active = activeChunkIndicesForSpan(span.min, span.max);
+    const signature = this.raceCourse?.signature ?? courseChunkSignature(this.seed, this.biome, this.mode);
+    if (signature !== this.courseSignature) {
+      for (const chunk of this.physicsChunks.values()) this.world.removeRigidBody(chunk.body);
+      for (const entry of this.obstacleBodies.values()) this.world.removeRigidBody(entry.body);
+      this.physicsChunks.clear();
+      this.obstacleBodies.clear();
+      this.courseSignature = signature;
+    }
     this.view.syncChunks(active, this.seed, this.biome, this.mode);
     const keep = new Set(active);
     for (const [index, chunk] of this.physicsChunks) {
@@ -770,21 +812,40 @@ export class Game {
         if (obstacleIsFair(obstacle, this.seed, this.biome, this.mode)) next.push(obstacle);
       }
     }
-    const keep = new Set(next.map((item) => item.id));
-    for (const [id, body] of this.obstacleBodies) {
-      if (!keep.has(id)) {
-        this.world.removeRigidBody(body);
+    const keep = new Map(next.map((item) => [item.id, item]));
+    for (const [id, entry] of this.obstacleBodies) {
+      const obstacle = keep.get(id);
+      if (!obstacle || !obstacle.solid || obstacleSignature(obstacle) !== entry.signature) {
+        this.world.removeRigidBody(entry.body);
         this.obstacleBodies.delete(id);
       }
     }
     for (const obstacle of next) {
       if (!obstacle.solid || this.obstacleBodies.has(obstacle.id)) continue;
-      this.obstacleBodies.set(obstacle.id, spawnObstacleBody(this.rapier, this.world, obstacle));
+      this.obstacleBodies.set(obstacle.id, {
+        body: spawnObstacleBody(this.rapier, this.world, obstacle),
+        signature: obstacleSignature(obstacle),
+      });
     }
     this.obstacles = next;
   }
 
-  private finishRun(): void {
+  abandonRun(): SaveData {
+    if (!this.run || this.settled) return this.save;
+    if (!this.run.ended) {
+      this.run.ended = true;
+      this.run.reason = this.run.reason ?? 'crash';
+    }
+    if (this.race) {
+      this.settled = true;
+      this.pause();
+      return this.save;
+    }
+    this.finishRun(false);
+    return this.save;
+  }
+
+  private finishRun(notify = true): void {
     if (!this.run || this.settled) return;
     if (this.race) {
       this.finishRace();
@@ -832,8 +893,29 @@ export class Game {
       rotationDate: this.save.selectedRotationDate,
       weeklyKey: this.save.selectedWeeklyKey,
       stuntChains: this.run.stuntChains,
+      coinsCollected: this.run.coins,
+      flowPeak: this.run.flow.peak,
+      airtime: this.run.airtime,
+      weather: this.weatherLabel,
+      weatherEffect: this.weatherEffect,
     });
-    const withGhost = practice ? settled : this.storeGhost(settled, finished);
+    const withGhost = applyAchievementUnlocks(practice ? settled : this.storeGhost(settled, finished), {
+      distance: this.run.distance,
+      biome: this.biome,
+      vehicleId: this.save.selectedVehicle,
+      mode: this.mode,
+      flips: this.run.flips,
+      cleanLandings: this.run.cleanLandings,
+      stuntChains: this.run.stuntChains,
+      finished,
+      practice,
+      coinsCollected: this.run.coins,
+      fuelLeft: this.run.fuel.fuel,
+      flowPeak: this.run.flow.peak,
+      airtime: this.run.airtime,
+      weather: this.weatherLabel,
+      weatherEffect: this.weatherEffect,
+    }).save;
     const gained = Math.max(0, withGhost.currency - this.save.currency - award);
     const rotationBonus =
       this.save.selectedRotationDate &&
@@ -893,7 +975,7 @@ export class Game {
       objectiveProgress: this.objectiveProgress(challengeOutcome?.complete ?? false),
     };
     this.save = withGhost;
-    this.events.onRunEnd(result);
+    if (notify) this.events.onRunEnd(result);
     this.pause();
   }
 
@@ -1007,13 +1089,16 @@ export class Game {
       x: pose.x,
       y: pose.y,
       terrain: heightAt(pose.x, this.seed, this.biome, this.mode),
+      slope: slopeAt(pose.x, this.seed, 0.5, this.biome, this.mode),
+      chunk: Math.floor(pose.x / CHUNK_LENGTH),
+      surface: this.surface,
+      clearance: pose.y - heightAt(pose.x, this.seed, this.biome, this.mode),
       grounded,
       speed: this.vehicle?.controller.currentVehicleSpeed() ?? 0,
       slip: this.vehicle ? averageSlip(this.vehicle) : 0,
       throttle,
       biome: this.biome,
       mode: this.mode,
-      surface: this.surface,
       weather: this.weatherLabel,
       flow: this.run?.flow.value ?? 0,
       elapsed: this.run?.elapsed ?? 0,
@@ -1022,7 +1107,22 @@ export class Game {
       contacts: wheels.map((wheel) => wheel.contact),
       suspension: wheels.map((wheel) => wheel.y),
       courseOk: this.courseOk,
+      obstacle: this.nearestObstacleLabel(pose.x),
+      course: this.courseSignature,
+      bots: this.bots.map((bot) => `${bot.id}:${bot.currPose.x.toFixed(1)}${bot.revival.active ? ':rev' : ''}`).join(' '),
+      revival: this.race?.playerRevival.active
+        ? `${this.race.playerRevival.reason ?? 'rev'} ${this.race.playerRevival.remaining.toFixed(1)}`
+        : 'none',
     };
+  }
+
+  private nearestObstacleLabel(x: number): string {
+    let nearest: { kind: string; x: number } | null = null;
+    for (const obstacle of this.obstacles) {
+      if (!nearest || Math.abs(obstacle.x - x) < Math.abs(nearest.x - x)) nearest = obstacle;
+    }
+    if (!nearest || Math.abs(nearest.x - x) > 18) return 'none';
+    return `${nearest.kind}@${nearest.x.toFixed(1)}`;
   }
 
   private publishDebug(): void {
@@ -1033,6 +1133,12 @@ export class Game {
       x: this.currPose.x,
       y: this.currPose.y,
       terrain: heightAt(this.currPose.x, this.seed, this.biome, this.mode),
+      slope: slopeAt(this.currPose.x, this.seed, 0.5, this.biome, this.mode),
+      chunk: Math.floor(this.currPose.x / CHUNK_LENGTH),
+      biome: this.biome,
+      mode: this.mode,
+      surface: this.surface,
+      clearance: this.currPose.y - heightAt(this.currPose.x, this.seed, this.biome, this.mode),
       speed: this.vehicle.controller.currentVehicleSpeed(),
       slip: averageSlip(this.vehicle),
       grounded: groundedCount(this.vehicle),
@@ -1043,6 +1149,10 @@ export class Game {
       geometries: this.view?.stats().geometries ?? 0,
       textures: this.view?.stats().textures ?? 0,
       courseOk: this.courseOk,
+      obstacle: String(payload.obstacle ?? 'none'),
+      course: String(payload.course ?? this.courseSignature),
+      bots: String(payload.bots ?? ''),
+      revival: String(payload.revival ?? 'none'),
     };
     this.events.onDebug?.(debug);
   }
@@ -1278,14 +1388,14 @@ export class Game {
     if (this.vehicleView) {
       this.view.scene.remove(this.vehicleView.group);
       this.vehicleView.dispose();
-      this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels, this.liveQuality);
+      this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels, this.liveQuality, this.vehicleExtras());
       this.vehicleView.setDebug(this.showDebug);
       this.view.scene.add(this.vehicleView.group);
     }
     for (const bot of this.bots) {
       this.view.scene.remove(bot.view.group);
       bot.view.dispose();
-      bot.view = new VehicleView(this.tuning, bot.paint, this.save.cosmetics.wheels, this.liveQuality);
+      bot.view = new VehicleView(this.tuning, bot.paint, this.save.cosmetics.wheels, this.liveQuality, { headlights: this.headlightsOn() });
       bot.view.setDebug(this.showDebug);
       this.view.scene.add(bot.view.group);
     }
@@ -1299,7 +1409,7 @@ export class Game {
       const roster = BOT_ROSTER[i]!;
       const vehicle = spawnVehicle(this.rapier, this.world, this.tuning, startX, startY, roster.laneZ, true);
       constrainPlanar(vehicle, roster.laneZ);
-      const view = new VehicleView(this.tuning, roster.paint, this.save.cosmetics.wheels, this.liveQuality);
+      const view = new VehicleView(this.tuning, roster.paint, this.save.cosmetics.wheels, this.liveQuality, { headlights: this.headlightsOn() });
       view.setDebug(this.showDebug);
       this.view.scene.add(view.group);
       const pose = readPose(vehicle);
@@ -1351,7 +1461,7 @@ export class Game {
           heightAt(x, this.seed, this.biome, this.mode),
         );
         const decision = decideBot(
-          BOT_PROFILES[this.race.config.difficulty],
+          applyPersonality(BOT_PROFILES[this.race.config.difficulty], rosterPersonality(bot.id)),
           {
             x: pose.x,
             speed: bot.vehicle.controller.currentVehicleSpeed(),
@@ -1378,9 +1488,9 @@ export class Game {
 
     this.simTime += PHYSICS_DT;
     for (const obstacle of this.obstacles) {
-      const body = this.obstacleBodies.get(obstacle.id);
-      if (!body || obstacle.kind !== 'ferry') continue;
-      stepFerryBody(body, obstacle, this.simTime);
+      const entry = this.obstacleBodies.get(obstacle.id);
+      if (!entry || obstacle.kind !== 'ferry') continue;
+      stepFerryBody(entry.body, obstacle, this.simTime);
       obstacle.y = ferryHeight(obstacle, this.simTime);
     }
 
@@ -1389,9 +1499,11 @@ export class Game {
     this.world.step();
     constrainPlanar(this.vehicle, RACE_PLAYER_LANE_Z);
     clampVehicleSpeed(this.vehicle);
+    reacquireWheelContact(this.vehicle, heightAt(readPose(this.vehicle).x, this.seed, this.biome, this.mode));
     for (const bot of this.bots) {
       constrainPlanar(bot.vehicle, bot.laneZ);
       clampVehicleSpeed(bot.vehicle);
+      reacquireWheelContact(bot.vehicle, heightAt(readPose(bot.vehicle).x, this.seed, this.biome, this.mode));
     }
 
     this.prevPose = this.currPose;
@@ -1441,6 +1553,7 @@ export class Game {
       wheels,
       vy,
       racingLive,
+      this.tuning.wheelCount === 2 ? 1 : 2,
     );
     if (racingLive) this.race.elapsed = this.run.elapsed;
 
@@ -1488,6 +1601,10 @@ export class Game {
   private driveActor(vehicle: VehicleHandles, laneZ: number, throttle: number, brake: number, frozen: boolean): void {
     const pose = readPose(vehicle);
     const surface = this.surfaceGrip(pose.x);
+    if (vehicle === this.vehicle && this.surface !== surface.id) {
+      this.surface = surface.id;
+      this.view?.particles.setColor(SURFACES[this.surface].particle);
+    }
     if (frozen) {
       vehicle.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       vehicle.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
@@ -1505,6 +1622,11 @@ export class Game {
     if (ready) {
       this.respawnActor(this.vehicle, RACE_PLAYER_LANE_Z, this.run.distance, this.run.fuel);
       completeRevival(this.race.playerRevival);
+      this.snapRaceCamera();
+      return;
+    }
+    if (this.race.playerRevival.active) {
+      this.recoverFallenRacer(this.vehicle, RACE_PLAYER_LANE_Z, this.run.distance, this.run.fuel, true);
       return;
     }
     if (this.race.phase !== 'running' && this.race.phase !== 'settling') return;
@@ -1525,7 +1647,12 @@ export class Game {
       mode: this.mode,
       state: this.race.playerRevival,
     });
-    if (reason) beginRevival(this.race.playerRevival, reason);
+    if (reason) {
+      beginRevival(this.race.playerRevival, reason);
+      if (reason === 'crash' || reason === 'invalid') {
+        this.recoverFallenRacer(this.vehicle, RACE_PLAYER_LANE_Z, this.run.distance, this.run.fuel, true);
+      }
+    }
   }
 
   private stepBotProgress(bot: BotActor, racingLive: boolean): void {
@@ -1549,6 +1676,11 @@ export class Game {
       bot.currPose = readPose(bot.vehicle);
       return;
     }
+    if (bot.revival.active) {
+      this.recoverFallenRacer(bot.vehicle, bot.laneZ, bot.progress, bot.fuel, false);
+      bot.currPose = readPose(bot.vehicle);
+      return;
+    }
     if (racingLive) {
       const reason = detectRevivalReason({
         x: pose.x,
@@ -1567,7 +1699,13 @@ export class Game {
         mode: this.mode,
         state: bot.revival,
       });
-      if (reason) beginRevival(bot.revival, reason);
+      if (reason) {
+        beginRevival(bot.revival, reason);
+        if (reason === 'crash' || reason === 'invalid') {
+          this.recoverFallenRacer(bot.vehicle, bot.laneZ, bot.progress, bot.fuel, false);
+          bot.currPose = readPose(bot.vehicle);
+        }
+      }
     }
     const finishTime = interpolateFinishTime(bot.prevX, pose.x, this.race.config.distance, this.race.elapsed, PHYSICS_DT);
     bot.prevX = pose.x;
@@ -1590,10 +1728,38 @@ export class Game {
 
   private respawnActor(vehicle: VehicleHandles, laneZ: number, progress: number, fuel: FuelState): void {
     const x = safeRespawnX(progress, this.seed, this.biome, this.mode);
-    const y = safeRespawnY(x, this.seed, this.biome, this.mode, this.tuning.archetype === 'monster');
+    const y = safeRespawnY(
+      x,
+      this.seed,
+      this.biome,
+      this.mode,
+      this.tuning.archetype === 'monster',
+      this.tuning.wheelCount === 2,
+    );
     resetVehicle(vehicle, x, y, laneZ);
     constrainPlanar(vehicle, laneZ);
     if (fuel.fuel < RACE_FUEL_FLOOR) fuel.fuel = Math.min(fuel.capacity, RACE_FUEL_FLOOR);
+  }
+
+  private recoverFallenRacer(
+    vehicle: VehicleHandles,
+    laneZ: number,
+    progress: number,
+    fuel: FuelState,
+    snapCamera: boolean,
+  ): boolean {
+    const pose = readPose(vehicle);
+    const terrainY = heightAt(pose.x, this.seed, this.biome, this.mode);
+    if (!poseIsInvalid(pose.x, pose.y, pose.z) && !racerBelowTrack(pose.y, terrainY)) return false;
+    this.respawnActor(vehicle, laneZ, progress, fuel);
+    if (snapCamera) this.snapRaceCamera();
+    return true;
+  }
+
+  private snapRaceCamera(): void {
+    if (!this.vehicle || !this.follow) return;
+    const pose = readPose(this.vehicle);
+    this.follow.snap(pose.x, pose.y, heightAt(pose.x, this.seed, this.biome, this.mode));
   }
 
   private finishRace(): void {
@@ -1608,6 +1774,7 @@ export class Game {
       vehicleId: this.save.selectedVehicle,
     });
     const previousBest = this.save.raceStats.bestTimes[key] ?? null;
+    const beforeAchievements = new Set(this.save.achievements);
     const settled = settleRace(
       this.save,
       this.run.runId,
@@ -1616,6 +1783,17 @@ export class Game {
       standings,
       this.race.playerFinishTime,
       this.race.playerRevival.count,
+      {
+        flips: this.run.flips,
+        cleanLandings: this.run.cleanLandings,
+        stuntChains: this.run.stuntChains,
+        coinsCollected: this.run.coins,
+        fuelLeft: this.run.fuel.fuel,
+        flowPeak: this.run.flow.peak,
+        airtime: this.run.airtime,
+        weather: this.weatherLabel,
+        weatherEffect: this.weatherEffect,
+      },
     );
     const newBest = Boolean(
       player?.finished &&
@@ -1649,7 +1827,7 @@ export class Game {
       flips: this.run.flips,
       stuntChains: this.run.stuntChains,
       fuelLeft: this.run.fuel.fuel,
-      newAchievements: [],
+      newAchievements: settled.achievements.filter((id) => !beforeAchievements.has(id)),
       challengeId: null,
       challengeComplete: false,
       practice: false,
@@ -1672,13 +1850,34 @@ export class Game {
     this.clearActors();
     if (this.world) {
       for (const chunk of this.physicsChunks.values()) this.world.removeRigidBody(chunk.body);
-      for (const body of this.obstacleBodies.values()) this.world.removeRigidBody(body);
+      for (const entry of this.obstacleBodies.values()) this.world.removeRigidBody(entry.body);
     }
     this.physicsChunks.clear();
     this.obstacleBodies.clear();
+    this.courseSignature = '';
+    this.raceCourse = null;
     this.pickups = [];
     this.obstacles = [];
+    this.view?.clearCourse();
   }
+
+  private vehicleExtras(): { accessory: SaveData['cosmetics']['accessory']; headlights: boolean } {
+    return { accessory: this.save.cosmetics.accessory, headlights: this.headlightsOn() };
+  }
+
+  private headlightsOn(): boolean {
+    const time = resolveTimeOfDay(this.save.timeOfDay, this.seed);
+    return atmosphereFor(this.biome, time, this.save.headlights).headlights;
+  }
+
+  private applyAtmosphere(): void {
+    const time = resolveTimeOfDay(this.save.timeOfDay, this.seed);
+    this.view?.setAtmosphere(time);
+  }
+}
+
+function rosterPersonality(id: string): 'aggressive' | 'consistent' | 'risk' {
+  return BOT_ROSTER.find((item) => item.id === id)?.personality ?? 'consistent';
 }
 
 export function chunkLength(): number {

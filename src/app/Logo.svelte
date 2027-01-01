@@ -4,17 +4,14 @@
 
 <div class={['sr-logo', compact ? 'is-compact' : '']} aria-hidden="true">
   <svg class="sr-logo-mark" viewBox="0 0 72 56" fill="none">
-    <path d="M6 8h22l-5 8H6V8Zm28 0h22l-5 8H34V8Z" fill="#e8b423"/>
-    <path d="M8 42 24 16l10 12 12-18 18 32H8Z" fill="#2f7a48"/>
-    <path d="M8 42h56v6H8z" fill="#6a4630"/>
-    <path d="M18 40h34l-3-9H24l-6 9Z" fill="#e8b423"/>
-    <circle cx="26" cy="44" r="3.4" fill="#141816"/>
-    <circle cx="44" cy="44" r="3.4" fill="#141816"/>
+    <path d="M2 50 26 12l9 13 11-19 24 44H54L45 33l-5 9-6-8-10 16Z" fill="#e8b423" />
+    <path d="m46 6 9 17-7-3-4 5-4-7Z" fill="#f3ead4" />
+    <path d="M30 50c8-1 12-5 14-11 3 5 6 8 10 11Z" fill="#d4532a" />
   </svg>
   {#if !compact}
     <div class="sr-logo-type">
-      <span class="sr-logo-kicker">Odyssey Plate Motorsport</span>
-      <strong>Summit Rush</strong>
+      <strong><span>Summit</span> Rush</strong>
+      <span class="sr-logo-kicker">Hill climb racing</span>
     </div>
   {/if}
 </div>

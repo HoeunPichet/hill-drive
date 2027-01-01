@@ -56,7 +56,6 @@
     selectWeekly,
     selectTuning,
     selectVehicle,
-    settleRun,
     unlockVehicle,
   } from '../game/gameplay/economy';
   import { ACHIEVEMENTS, ACHIEVEMENT_CATEGORIES, achievementProgress, type AchievementCategory } from '../game/progression/achievements';
@@ -91,6 +90,7 @@
   import {
     abandonChampionship,
     applyChampionshipResult,
+    buildChampionshipEvents,
     championshipRaceConfig,
     championshipSeed,
     clearCompletedChampionship,
@@ -123,6 +123,7 @@
   import Dialog from './ui/Dialog.svelte';
   import StatPips from './ui/StatPips.svelte';
   import RivalPortrait from './RivalPortrait.svelte';
+  import ScreenHead from './ui/ScreenHead.svelte';
 
   let screen = $state<ScreenId>('boot');
   let save = $state<SaveData>(defaultSave());
@@ -170,6 +171,7 @@
     quality: 'medium',
     racePlace: 0,
     raceField: 0,
+    finishDistance: 0,
     raceRemaining: 0,
     raceCountdown: '',
     raceRevival: 0,
@@ -198,8 +200,13 @@
   let settingsReturn = $state<ScreenId>('menu');
   let portrait = $state(false);
   let rotateHintDismissed = $state(false);
+  const touchPlay = window.matchMedia('(pointer: coarse)').matches;
   let previewVehicle = $state<VehicleId>('ridge-runner');
   let persistQueue: Promise<void> = Promise.resolve();
+  let latestSave: SaveData | null = null;
+  let previewToken = 0;
+  let thumbs = $state<Partial<Record<VehicleId, string>>>({});
+  let thumbsLoading = false;
   let recordBiome = $state<BiomeId | 'all'>('all');
   let recordMode = $state<ModeId | 'all'>('all');
   let customBiome = $state<BiomeId>('countryside');
@@ -247,6 +254,38 @@
 
   const fuelRatio = $derived(hud.fuel / Math.max(1, hud.fuelCapacity));
   const fuelLow = $derived(fuelRatio <= 0.22);
+  const callouts = $derived([...new Set([hud.stuntLabel, hud.rushLabel, hud.flowLabel].filter(Boolean))]);
+  const cupEvents = $derived(
+    save.championship.events.length ? save.championship.events : buildChampionshipEvents(save.unlockedBiomes),
+  );
+
+  const SPEED_DIAL_MAX = 160;
+  const SPEED_ARC = 75;
+  const speedArc = $derived(Math.min(1, hud.speedKph / SPEED_DIAL_MAX) * SPEED_ARC);
+
+  function cupEventDone(index: number): boolean {
+    const { status, eventIndex } = save.championship;
+    return status === 'complete' || (status === 'active' && index < eventIndex);
+  }
+
+  function rivalFor(id: string) {
+    return NAMED_RIVALS.find((rival) => rival.id === id);
+  }
+
+  function courseFacts(mode: ModeId, biome: BiomeId, vehicleId: VehicleId) {
+    const def = BIOMES[biome];
+    const record = save.records[recordKey(biome, mode, vehicleId)];
+    const medals = MODES[mode];
+    return [
+      { label: 'Course', value: medals.finishDistance ? `${medals.finishDistance} m` : 'Endless' },
+      { label: 'Grip', value: def.grip >= 0.95 ? 'High' : def.grip >= 0.76 ? 'Medium' : 'Low' },
+      { label: 'Climbs', value: def.hillAmp >= 1.1 ? 'Steep' : def.hillAmp >= 1 ? 'Rolling' : 'Gentle' },
+      {
+        label: 'Your best',
+        value: record ? (record.bestTime != null ? `${record.bestTime.toFixed(1)} s` : `${record.bestDistance.toFixed(0)} m`) : 'None yet',
+      },
+    ];
+  }
 
   function updatePortrait() {
     portrait = window.innerHeight > window.innerWidth && window.innerWidth < 900;
@@ -260,9 +299,14 @@
 
   async function persist(next: SaveData) {
     save = next;
+    latestSave = next;
+    // The engine settles runs from its own copy. Keep both on one save or a later exit brings the old one back.
+    game?.syncSave(next);
     if (!store) return;
     const current = store;
     persistQueue = persistQueue.then(async () => {
+      // A slider drag queues many saves. Only the newest one needs to reach storage.
+      if (next !== latestSave) return;
       try {
         await current.save(next);
       } catch {
@@ -274,8 +318,8 @@
 
   async function boot() {
     store = await createSaveStore();
-    persistWarning = store.warning;
     save = sanitizeFreePlay(await store.load());
+    persistWarning = store.warning;
     previewVehicle = save.selectedVehicle;
     playMode = save.lastPlay?.mode ?? (save.selectedMode === 'practice' ? 'adventure' : save.selectedMode);
     playBiome = save.selectedBiome;
@@ -327,7 +371,7 @@
         },
       });
       await game.init();
-      await game.unlockAudio();
+      game.unlockAudio();
       engineLive = true;
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Failed to start the game engine.';
@@ -736,32 +780,14 @@
 
   async function handleRunEnd(runResult: RunResult) {
     result = runResult;
-    const live = game?.currentSave() ?? save;
-    const next =
-      live.lastSettledRunId === runResult.runId || runResult.mode === 'race'
-        ? live
-        : settleRun(live, runResult.runId, runResult.practice ? 0 : runResult.totalAward - runResult.careerBonus - runResult.rotationBonus - runResult.weeklyBonus, runResult.distance, {
-            biome: runResult.biome,
-            mode: runResult.mode,
-            elapsed: runResult.elapsed,
-            medal: runResult.medal,
-            vehicleId: live.selectedVehicle,
-            cleanLandings: runResult.cleanLandings,
-            flips: runResult.flips,
-            finished: runResult.reason === 'finish',
-            fuelLeft: runResult.fuelLeft,
-            challengeId: runResult.challengeId,
-            practice: runResult.practice,
-            rotationDate: live.selectedRotationDate,
-            weeklyKey: live.selectedWeeklyKey,
-            stuntChains: runResult.stuntChains,
-          });
+    // The engine has already settled this run into its save.
+    const next = game?.currentSave() ?? save;
     const withCup =
       runResult.mode === 'race' && cupRace && runResult.raceStandings
         ? applyChampionshipResult(next, runResult.runId, runResult.raceStandings)
         : next;
-    await persist(withCup);
     screen = 'results';
+    await persist(withCup);
   }
 
   async function beginChampionship() {
@@ -787,6 +813,7 @@
     raceBiome = config.biome;
     raceVehicle = config.vehicleId;
     await startRace('setup');
+    if (!game) cupRace = false;
   }
 
   async function abandonCup() {
@@ -851,18 +878,32 @@
   }
 
   async function updateSettings(partial: Partial<SaveData['settings']>) {
-    const next = { ...save, settings: { ...save.settings, ...partial } };
-    await persist(next);
+    await updateSave({ ...save, settings: { ...save.settings, ...partial } });
+  }
+
+  async function updateSave(next: SaveData) {
+    // Apply before the sync in persist(), so the engine can see what changed.
     game?.applySave(next);
+    await persist(next);
   }
 
   async function resetProgress() {
     const fresh = defaultSave();
     fresh.settings = save.settings;
+    // Drop a paused run first. Settling it later would pay the old run into the new save.
+    disposeGame();
+    result = null;
+    cupRace = false;
+    settingsReturn = 'menu';
     await persist(fresh);
     confirmReset = false;
     previewVehicle = fresh.selectedVehicle;
-    game?.applySave(fresh);
+    playBiome = fresh.selectedBiome;
+    playVehicle = fresh.selectedVehicle;
+    playMode = 'adventure';
+    raceBiome = fresh.selectedBiome;
+    raceVehicle = fresh.selectedVehicle;
+    championshipVehicle = fresh.selectedVehicle;
   }
 
   function setPedal(kind: 'gas' | 'brake', held: boolean) {
@@ -882,12 +923,14 @@
   }
 
   async function startPreview(target: HTMLCanvasElement, expected: ScreenId) {
+    const token = ++previewToken;
     const module = await import('../game/rendering/garagePreview');
-    if (screen !== expected) return;
+    if (screen !== expected || token !== previewToken) return;
     preview = new module.GaragePreview();
     preview.mount(target);
     preview.setReducedMotion(save.settings.reducedMotion);
-    preview.setWorkshop(expected === 'garage');
+    if (expected === 'garage') preview.setWorkshop();
+    else setPreviewRoad();
     preview.show(
       expected === 'menu' ? save.selectedVehicle : expected === 'play' ? (playMode === 'race' ? raceVehicle : playVehicle) : previewVehicle,
       save.cosmetics.paint,
@@ -898,7 +941,32 @@
     preview.start();
   }
 
+  function setPreviewRoad() {
+    const time = save.timeOfDay === 'seeded' ? 'day' : save.timeOfDay;
+    if (screen === 'menu') preview?.setRoad(save.selectedBiome, time, true);
+    if (screen === 'play') preview?.setRoad(playMode === 'race' ? raceBiome : playBiome, time);
+  }
+
+  /** Small pictures of every vehicle, drawn once from the real models. */
+  async function loadThumbs() {
+    if (thumbsLoading) return;
+    thumbsLoading = true;
+    try {
+      const module = await import('../game/rendering/vehicleThumbs');
+      await module.vehicleThumbs(
+        (id, url) => { thumbs[id] = url; },
+        () => screen === 'playing' || screen === 'loading',
+      );
+    } catch (error) {
+      // The vehicle icons stay in place, so the screens still work without pictures.
+      console.warn('Vehicle pictures are unavailable.', error);
+    } finally {
+      thumbsLoading = false;
+    }
+  }
+
   function stopPreview() {
+    previewToken += 1;
     preview?.dispose();
     preview = null;
   }
@@ -906,8 +974,12 @@
   function recordRows() {
     return Object.entries(save.records)
       .map(([key, value]) => {
-        const [biome, mode, gen, vehicle] = key.split(':');
-        return { key, biome, mode, gen, vehicle, ...value };
+        const [biome, mode, gen, vehicle, scope] = key.split(':');
+        const seed = scope ? Number(scope.slice(1)) : null;
+        const career = CAREER_CHALLENGES.find((item) => item.seed === seed && item.biome === biome);
+        const local = save.customChallenges.find((item) => item.seed === seed && item.biome === biome);
+        const course = seed == null ? '' : (career?.name ?? local?.name ?? 'Daily or weekly');
+        return { key, biome, mode, gen, vehicle, course, ...value };
       })
       .filter((row) => (recordBiome === 'all' || row.biome === recordBiome) && (recordMode === 'all' || row.mode === recordMode))
       .sort((a, b) => Number(b.gen === `g${GENERATOR_VERSION}`) - Number(a.gen === `g${GENERATOR_VERSION}`));
@@ -932,11 +1004,16 @@
 
   $effect(() => {
     if (screen === 'play' && preview) {
+      setPreviewRoad();
       preview.show(playMode === 'race' ? raceVehicle : playVehicle, save.cosmetics.paint, save.cosmetics.wheels, save.cosmetics.accessory, save.trophies.length);
     }
     if (screen === 'garage' && preview) {
       preview.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels, save.cosmetics.accessory, save.trophies.length);
     }
+  });
+
+  $effect(() => {
+    if (screen === 'garage' || screen === 'play' || screen === 'championship') void loadThumbs();
   });
 
   onMount(() => {
@@ -959,13 +1036,30 @@
   });
 </script>
 
+{#snippet vehiclePicture(id: VehicleId)}
+  <span class="sr-vehicle-art">
+    {#if thumbs[id]}<img src={thumbs[id]} alt="" width="264" height="150" draggable="false" />{:else}<Icon name={iconFor(VEHICLE_ICONS, id, 'jeep')} size={34} />{/if}
+  </span>
+{/snippet}
+
+{#snippet achievementList(ids: string[])}
+  {#if ids.length}
+    <ul class="sr-results-achievements">
+      {#each ACHIEVEMENTS.filter((entry) => ids.includes(entry.id)).slice(0, ids.length > 5 ? 4 : 5) as entry}
+        <li><AchievementBadge category={entry.category} tier={entry.tier} size={34} /> <span><small>Achievement</small>{entry.name}</span></li>
+      {/each}
+      {#if ids.length > 5}<li>and {ids.length - 4} more in Records</li>{/if}
+    </ul>
+  {/if}
+{/snippet}
+
 <div class="relative h-full w-full bg-ridge text-sand">
   {#key canvasEpoch}
     <canvas
       bind:this={canvas}
       class={[
         'absolute inset-0 h-full w-full',
-        screen === 'menu' || screen === 'boot' || screen === 'garage' || screen === 'settings' || screen === 'maps' || screen === 'play' || screen === 'career' || screen === 'records' || screen === 'race' || screen === 'championship' ? 'opacity-0' : '',
+        screen === 'playing' || screen === 'paused' || screen === 'results' ? '' : 'opacity-0',
       ]}
       data-testid="game-canvas"
       data-engine-live={engineLive ? 'true' : 'false'}
@@ -989,51 +1083,41 @@
 
   {#if screen === 'menu'}
     <main class="sr-screen sr-menu-screen" data-testid="main-menu">
-      <div class="sr-shell sr-menu sr-hub">
+      <canvas bind:this={menuCanvas} class="sr-menu-canvas" data-testid="menu-preview" aria-label={`${VEHICLES[save.selectedVehicle].name} in ${BIOMES[save.selectedBiome].name}`}></canvas>
+      <div class="sr-menu">
         <header class="sr-menu-brand">
           <Logo />
           <h1 class="sr-only">{GAME_TITLE}</h1>
-          <p class="sr-kicker mt-2">Adventure Hub · {BIOMES[save.selectedBiome].name}</p>
-          <p class="sr-muted sr-menu-lead mt-1">Every race is an adventure. Choose a road, a rival, or the workshop.</p>
         </header>
-        <div class="sr-hub-diorama" aria-hidden="true">
-          <BiomeArt biome={save.selectedBiome} />
-        </div>
-        <div class="sr-menu-stage">
-          <canvas bind:this={menuCanvas} class="sr-preview" data-testid="menu-preview" aria-label="Selected vehicle preview"></canvas>
-        </div>
-        <div class="sr-menu-meta">
-          <p>{VEHICLES[save.selectedVehicle].name} · Best <span class="sr-num">{save.bestDistance.toFixed(0)}</span> m</p>
-          <p class="flex items-center justify-center gap-2"><Icon name="coin" /> <span class="sr-num" data-testid="menu-currency">{save.currency}</span></p>
-          {#if save.trophies.includes('summit-cup')}
-            <p class="sr-muted">Summit Cup collected</p>
-          {/if}
-        </div>
-        <div class="sr-menu-actions">
+        <p class="sr-coin-plate sr-menu-coins"><Icon name="coin" /> <strong class="sr-num" data-testid="menu-currency">{save.currency}</strong></p>
+        <nav class="sr-menu-nav" aria-label="Main">
           <button class="sr-action-plate" data-testid="start-run" onclick={() => openPlay('modes')}>
-            <span>
-              <strong>Play</strong>
-              <span>Choose a mode, ridge, and vehicle</span>
-            </span>
-            <Icon name="play" size={28} />
+            <span class="sr-plate-copy"><strong>Play</strong><span>Mode, ridge, vehicle</span></span>
+            <Icon name="play" size={30} />
           </button>
-        </div>
-        <div class="sr-hub-links">
-          <button data-testid="hub-race" onclick={() => openPlay('config', 'race')}><Icon name="race" /> Bot Race</button>
-          <button data-testid="hub-championship" onclick={() => (screen = 'championship')}><Icon name="championship" /> Championship</button>
-          <button data-testid="hub-maps" onclick={() => openPlay('config', 'adventure')}><Icon name="maps" /> Maps</button>
-        </div>
-        <div class="sr-dock sr-dock-four">
-          <button data-testid="open-garage" onclick={() => { garageTab = 'vehicles'; screen = 'garage'; }}><Icon name="garage" /> Garage</button>
-          <button data-testid="open-career" onclick={() => (screen = 'career')}><Icon name="career" /> Career</button>
-          <button data-testid="open-records" aria-label="Personal Records" onclick={() => (screen = 'records')}><Icon name="records" /> Records</button>
-          <button data-testid="open-settings" onclick={() => openSettings('menu')}><Icon name="settings" /> Settings</button>
-        </div>
-        <div class="sr-menu-foot">
-          <p class="sr-muted text-sm">
-            {#if save.championship.status === 'active'}Championship race {save.championship.eventIndex + 1} of {save.championship.events.length} · {/if}
-            {#if nextChallenge(save)}Next career: {nextChallenge(save)?.name} · {/if}Daily: {rotationHistory()[0]?.challenge.name} · Weekly: {weeklyChallenge(localWeekKey()).name}
-          </p>
+          <button class="sr-menu-item" data-testid="hub-race" onclick={() => openPlay('config', 'race')}>
+            <Icon name="flag" size={24} />
+            <span class="sr-plate-copy"><strong>Bot Race</strong><span>{save.raceStats.races ? `${save.raceStats.wins} of ${save.raceStats.races} won` : 'Three rivals, one gate'}</span></span>
+          </button>
+          <button class="sr-menu-item" data-testid="hub-championship" onclick={() => (screen = 'championship')}>
+            <Icon name="trophy" size={24} />
+            <span class="sr-plate-copy"><strong>Championship</strong><span>{save.championship.status === 'active' ? `Race ${save.championship.eventIndex + 1} of ${save.championship.events.length} is next` : save.trophies.includes('summit-cup') ? 'Summit Cup won' : 'Race for the Summit Cup'}</span></span>
+          </button>
+          <button class="sr-menu-item" data-testid="hub-maps" onclick={() => openPlay('config', 'adventure')}>
+            <Icon name="maps" size={24} />
+            <span class="sr-plate-copy"><strong>Maps</strong><span>{save.unlockedBiomes.length} of {Object.keys(BIOMES).length} open</span></span>
+          </button>
+        </nav>
+        <aside class="sr-menu-plate">
+          <p class="sr-kicker">{BIOMES[save.selectedBiome].name}</p>
+          <p class="sr-menu-vehicle">{VEHICLES[save.selectedVehicle].name}</p>
+          <p class="sr-menu-best">Best <strong class="sr-num">{save.bestDistance.toFixed(0)}</strong> m</p>
+        </aside>
+        <div class="sr-dock">
+          <button data-testid="open-garage" onclick={() => { garageTab = 'vehicles'; screen = 'garage'; }}><Icon name="garage" size={24} /> Garage</button>
+          <button data-testid="open-career" onclick={() => (screen = 'career')}><Icon name="career" size={24} /> Career</button>
+          <button data-testid="open-records" aria-label="Personal Records" onclick={() => (screen = 'records')}><Icon name="records" size={24} /> Records</button>
+          <button data-testid="open-settings" onclick={() => openSettings('menu')}><Icon name="settings" size={24} /> Settings</button>
         </div>
       </div>
     </main>
@@ -1042,58 +1126,75 @@
   {#if screen === 'championship'}
     <main class="sr-screen" data-testid="championship-screen">
       <div class="sr-shell">
-        <div class="sr-page-head">
-          <p class="sr-kicker">Summit Championship</p>
-          <h2 class="sr-heading mt-2 flex items-center justify-center gap-2"><Icon name="championship" size={28} /> Three ridges, one cup</h2>
-          <p class="sr-muted text-sm">Four racers. Points 10 / 6 / 4 / 2. Unfinished racers score nothing.</p>
-        </div>
-        <div class="sr-rival-row">
-          {#each NAMED_RIVALS as rival}
-            <RivalPortrait name={rival.name} color={rival.color} personality={rival.personality} />
+        <ScreenHead title="Summit Championship" kicker="Three ridges, one cup" icon="trophy" onback={() => (screen = 'menu')} />
+        <ol class="sr-cup-events">
+          {#each cupEvents as event, index}
+            <li class={['sr-cup-event', save.championship.status === 'active' && index === save.championship.eventIndex ? 'is-next' : '']}>
+              <BiomeArt biome={event.biome} />
+              <p class="sr-cup-number">{index + 1}</p>
+              <div><strong>{event.name}</strong><span>{BIOMES[event.biome].name} · {event.distance.toLocaleString()} m</span></div>
+              {#if cupEventDone(index)}<span class="sr-tag"><Icon name="check" size={14} /> Done</span>{:else if save.championship.status === 'active' && index === save.championship.eventIndex}<span class="sr-tag is-hot">Next</span>{/if}
+            </li>
           {/each}
-        </div>
-        {#if save.championship.status === 'active' || save.championship.status === 'complete'}
-          <section class="sr-ticket" data-testid="championship-standings">
-            <p class="sr-kicker">{save.championship.status === 'complete' ? 'Final standings' : 'Current standings'}</p>
-            {#each rankChampionship(save.championship.standings) as row}
-              <p class="sr-row"><span>{row.rank}{row.shared ? '=' : ''} · {row.name}</span><span class="sr-num">{row.points} pts</span></p>
-            {/each}
+        </ol>
+        <div class="sr-cup-body">
+          <section>
+            <h3 class="sr-subhead">Your rivals</h3>
+            <div class="sr-rival-row">
+              {#each NAMED_RIVALS as rival}
+                <RivalPortrait name={rival.name} color={rival.color} personality={rival.personality} blurb={rival.blurb} />
+              {/each}
+            </div>
+            <p class="sr-muted mt-3 text-sm">Points for each race: 10, 6, 4, 2. A racer who does not finish scores nothing.</p>
           </section>
-          {#if save.championship.status === 'active'}
-            <p class="mt-3">Next: {currentChampionshipEvent(save.championship)?.name} · {BIOMES[currentChampionshipEvent(save.championship)?.biome ?? 'countryside'].name}</p>
-            <UiButton variant="primary" block testid="championship-continue" onclick={() => void startChampionshipRace()}>Continue championship</UiButton>
-            <UiButton block testid="championship-abandon" onclick={() => void abandonCup()}>Abandon series</UiButton>
-          {:else}
-            <p class="mt-3">{save.championship.trophyAwarded ? 'Summit Cup awarded.' : 'Series complete.'}</p>
-            <UiButton block testid="championship-done" onclick={() => { void persist(clearCompletedChampionship(save)); screen = 'menu'; }}>Back to hub</UiButton>
-          {/if}
-        {:else}
-          <fieldset class="mt-3">
-            <legend class="sr-kicker">Vehicle</legend>
-            <div class="sr-vehicle-strip mt-2">
-              {#each save.unlockedVehicles as id}
-                <button class={['sr-vehicle-chip', championshipVehicle === id ? 'is-selected' : '']} data-testid={`championship-vehicle-${id}`} onclick={() => (championshipVehicle = id)}>
-                  <strong>{VEHICLES[id].name}</strong>
-                </button>
-              {/each}
-            </div>
-          </fieldset>
-          <fieldset class="mt-3">
-            <legend class="sr-kicker">Difficulty</legend>
-            <div class="sr-opponent-picks mt-2">
-              {#each RACE_DIFFICULTIES as difficulty}
-                <button class={['sr-choice', championshipDifficulty === difficulty ? 'is-selected' : '']} data-testid={`championship-difficulty-${difficulty}`} onclick={() => (championshipDifficulty = difficulty)}>
-                  <strong>{RACE_DIFFICULTY_COPY[difficulty].name}</strong>
-                </button>
-              {/each}
-            </div>
-          </fieldset>
-          {#if championshipError}
-            <p class="mt-2 text-sm text-amber" data-testid="championship-error">{championshipError}</p>
-          {/if}
-          <UiButton variant="primary" block testid="championship-start" onclick={() => void beginChampionship()}>Start championship</UiButton>
-        {/if}
-        <UiButton block onclick={() => (screen = 'menu')}>Back</UiButton>
+          <section class="sr-panel">
+            {#if save.championship.status === 'active' || save.championship.status === 'complete'}
+              <div data-testid="championship-standings">
+                <h3 class="sr-subhead">{save.championship.status === 'complete' ? 'Final standings' : 'Standings'}</h3>
+                <ol class="sr-standings">
+                  {#each rankChampionship(save.championship.standings) as row}
+                    <li class={['sr-standing', row.id === 'player' ? 'is-player' : '', row.rank === 1 ? 'is-first' : '']}>
+                      <span class="sr-standing-place">{row.rank}{row.shared ? '=' : ''}</span><strong>{row.name}</strong><span class="sr-num">{row.points} pts</span>
+                    </li>
+                  {/each}
+                </ol>
+              </div>
+              {#if save.championship.status === 'active'}
+                <UiButton variant="primary" block testid="championship-continue" onclick={() => void startChampionshipRace()}>Race {currentChampionshipEvent(save.championship)?.name}</UiButton>
+                <UiButton variant="ghost" block testid="championship-abandon" onclick={() => void abandonCup()}>Abandon series</UiButton>
+              {:else}
+                <p>{save.championship.trophyAwarded ? 'You won the Summit Cup.' : 'Series complete. Only the winner takes the cup.'}</p>
+                <UiButton variant="primary" block testid="championship-done" onclick={() => { void persist(clearCompletedChampionship(save)); screen = 'menu'; }}>Close series</UiButton>
+              {/if}
+            {:else}
+              <fieldset>
+                <legend class="sr-subhead">Vehicle</legend>
+                <div class="sr-vehicle-strip is-tight">
+                  {#each save.unlockedVehicles as id}
+                    <button class={['sr-vehicle-chip', championshipVehicle === id ? 'is-selected' : '']} aria-pressed={championshipVehicle === id} data-testid={`championship-vehicle-${id}`} onclick={() => (championshipVehicle = id)}>
+                      {@render vehiclePicture(id)}
+                      <strong>{VEHICLES[id].name}</strong>
+                    </button>
+                  {/each}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend class="sr-subhead">Difficulty</legend>
+                <div class="sr-segments">
+                  {#each RACE_DIFFICULTIES as difficulty}
+                    <button class={['sr-choice', championshipDifficulty === difficulty ? 'is-selected' : '']} aria-pressed={championshipDifficulty === difficulty} data-testid={`championship-difficulty-${difficulty}`} onclick={() => (championshipDifficulty = difficulty)}>
+                      <Icon name={difficulty} /><strong>{RACE_DIFFICULTY_COPY[difficulty].name}</strong>
+                    </button>
+                  {/each}
+                </div>
+              </fieldset>
+              {#if championshipError}
+                <p class="text-sm text-amber" role="alert" data-testid="championship-error">{championshipError}</p>
+              {/if}
+              <UiButton variant="primary" block testid="championship-start" onclick={() => void beginChampionship()}>Start championship</UiButton>
+            {/if}
+          </section>
+        </div>
       </div>
     </main>
   {/if}
@@ -1102,29 +1203,21 @@
     <main class="sr-screen" data-testid="play-hub">
       {#if playStep === 'modes'}
         <div class="sr-shell sr-play-hub">
-          <div class="sr-page-head">
-            <p class="sr-kicker">Play Hub</p>
-            <h2 class="sr-heading mt-2 flex items-center justify-center gap-2"><Icon name="play" size={28} /> Choose a mode</h2>
-            <p class="sr-muted text-sm">Pick the kind of drive first. Environment and vehicle come next.</p>
-          </div>
+          <ScreenHead title="Choose a mode" kicker="Play" onback={() => void returnToMenu()} />
           {#if resolveLastPlay(save)}
             <button class="sr-action-plate" data-testid="play-quick" onclick={() => void startQuickPlay()}>
-              <span>
-                <strong>Quick Play</strong>
+              <span class="sr-plate-copy">
+                <strong>Quick play</strong>
                 <span>{lastPlayLabel(resolveLastPlay(save)!)}</span>
               </span>
               <Icon name="restart" size={28} />
             </button>
           {/if}
           <div class="sr-play-modes">
-            {#each PLAY_MODES as mode}
-              <button
-                class={['sr-play-mode', playMode === mode ? 'is-selected' : '']}
-                data-testid={`play-mode-${mode}`}
-                onclick={() => choosePlayMode(mode)}
-              >
-                <span class="sr-play-mode-art"><Icon name={iconFor(MODE_ICONS, mode, 'adventure')} size={34} /></span>
-                <span>
+            {#each PLAY_MODES as mode, index}
+              <button class={['sr-play-mode', `is-${mode}`]} data-testid={`play-mode-${mode}`} onclick={() => choosePlayMode(mode)}>
+                <BiomeArt biome={(['countryside', 'volcanic', 'desert', 'snow', 'jungle'] as const)[index % 5]!} />
+                <span class="sr-play-mode-copy">
                   <em>{PLAY_MODE_COPY[mode].kicker}</em>
                   <strong>{MODES[mode].name}</strong>
                   <span>{PLAY_MODE_COPY[mode].summary}</span>
@@ -1139,30 +1232,22 @@
               <span class="sr-muted">Four short practice lessons. Skip any time.</span>
             </span>
           </button>
-          <UiButton block onclick={() => void returnToMenu()}>Back</UiButton>
         </div>
       {:else}
         <div class="sr-shell sr-race-setup" data-testid={playMode === 'race' ? 'race-setup' : 'play-config'}>
+          <div class="sr-setup-head">
+            <ScreenHead title={MODES[playMode].name} kicker={PLAY_MODE_COPY[playMode].kicker} backTestid="play-back" onback={() => (playStep = 'modes')} />
+          </div>
           <section>
-            <p class="sr-kicker">{PLAY_MODE_COPY[playMode].kicker}</p>
-            <h2 class="sr-heading mt-2 flex items-center gap-2"><Icon name={iconFor(MODE_ICONS, playMode, 'adventure')} size={28} /> {MODES[playMode].name}</h2>
-            <p class="sr-muted mt-2">{MODES[playMode].blurb}</p>
-            <div class="sr-menu-stage mt-4">
+            <div class="sr-stage">
               <canvas bind:this={menuCanvas} class="sr-preview" data-testid={playMode === 'race' ? 'race-preview' : 'play-preview'} aria-label="Selected vehicle preview"></canvas>
-            </div>
-            <p class="mt-3 text-sm">{VEHICLES[playMode === 'race' ? raceVehicle : playVehicle].name} · {BIOMES[playMode === 'race' ? raceBiome : playBiome].name}</p>
-            {#if playMode === 'race'}
-              <div class="sr-ticket mt-3">
-                <p class="sr-kicker">Grid</p>
-                <p class="mt-1 flex items-center gap-2"><Icon name="jeep" /> You · {VEHICLES[raceVehicle].name}</p>
-                {#each BOT_ROSTER.slice(0, raceOpponents) as bot}
-                  <p class="mt-1 flex items-center gap-2 sr-muted"><Icon name="opponent" /> {bot.mark} · {bot.name} · {bot.personality}</p>
-                {/each}
-                <p class="mt-2 flex items-center gap-2 text-sm"><Icon name="revival" /> Revival 1 s · clock keeps running</p>
+              <div class="sr-stage-plate">
+                <p class="sr-kicker">{BIOMES[playMode === 'race' ? raceBiome : playBiome].name}</p>
+                <p class="sr-stage-name">{VEHICLES[playMode === 'race' ? raceVehicle : playVehicle].name}</p>
               </div>
-            {/if}
-            <fieldset class="mt-3">
-              <legend class="sr-kicker">Environment</legend>
+            </div>
+            <fieldset class="mt-4">
+              <legend class="sr-subhead">Environment</legend>
               {#if playMode === 'race'}
                 <select class="sr-only" bind:value={raceBiome} data-testid="race-biome" aria-label="Environment">
                   {#each Object.values(BIOMES) as biome}
@@ -1170,10 +1255,11 @@
                   {/each}
                 </select>
               {/if}
-              <div class="sr-map-grid mt-2">
+              <div class="sr-map-grid">
                 {#each Object.values(BIOMES) as biome}
                   <button
-                    class={['sr-map-card text-left', (playMode === 'race' ? raceBiome : playBiome) === biome.id ? 'is-selected' : '', !save.unlockedBiomes.includes(biome.id) ? 'is-locked' : '']}
+                    aria-pressed={(playMode === 'race' ? raceBiome : playBiome) === biome.id}
+                    class={['sr-map-card', (playMode === 'race' ? raceBiome : playBiome) === biome.id ? 'is-selected' : '', !save.unlockedBiomes.includes(biome.id) ? 'is-locked' : '']}
                     data-testid={`map-${biome.id}`}
                     disabled={!save.unlockedBiomes.includes(biome.id)}
                     onclick={() => {
@@ -1185,15 +1271,15 @@
                     <span class="sr-map-body block">
                       <strong>{biome.name}</strong>
                       {#if !save.unlockedBiomes.includes(biome.id)}
-                        <span class="mt-1 flex items-center gap-1 text-sm text-amber"><Icon name="lock" size={16} /> Unlocks at {biome.unlockDistance} m</span>
+                        <span class="sr-lock"><Icon name="lock" size={14} /> Drive {biome.unlockDistance} m</span>
                       {/if}
                     </span>
                   </button>
                 {/each}
               </div>
             </fieldset>
-            <fieldset class="mt-3">
-              <legend class="sr-kicker">Vehicle</legend>
+            <fieldset class="mt-4">
+              <legend class="sr-subhead">Vehicle</legend>
               {#if playMode === 'race'}
                 <select class="sr-only" bind:value={raceVehicle} data-testid="race-vehicle" aria-label="Vehicle">
                   {#each save.unlockedVehicles as id}
@@ -1201,9 +1287,10 @@
                   {/each}
                 </select>
               {/if}
-              <div class="sr-vehicle-strip mt-2" style="grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr));">
+              <div class="sr-vehicle-strip">
                 {#each Object.values(VEHICLES) as vehicle}
                   <button
+                    aria-pressed={(playMode === 'race' ? raceVehicle : playVehicle) === vehicle.id}
                     class={['sr-vehicle-chip', (playMode === 'race' ? raceVehicle : playVehicle) === vehicle.id ? 'is-selected' : '']}
                     data-testid={`play-vehicle-${vehicle.id}`}
                     disabled={!save.unlockedVehicles.includes(vehicle.id)}
@@ -1212,31 +1299,37 @@
                       if (playMode === 'race') raceVehicle = vehicle.id;
                     }}
                   >
-                    <Icon name={iconFor(VEHICLE_ICONS, vehicle.id, 'jeep')} size={26} />
+                    {@render vehiclePicture(vehicle.id)}
                     <strong>{vehicle.name}</strong>
-                    <span class="sr-muted text-xs">{save.unlockedVehicles.includes(vehicle.id) ? 'Owned' : `Locked · ${vehicle.unlockCost}`}</span>
+                    {#if !save.unlockedVehicles.includes(vehicle.id)}<span class="sr-lock"><Icon name="lock" size={14} /> {vehicle.unlockCost} coins</span>{/if}
                   </button>
                 {/each}
               </div>
             </fieldset>
           </section>
-          <section class="flex flex-col gap-4">
+          <section class="sr-panel">
             {#if playMode === 'race'}
+              <div class="sr-grid-line" role="group" aria-label="Starting grid">
+                {#each BOT_ROSTER.slice(0, raceOpponents) as bot}
+                  <RivalPortrait name={bot.name} color={rivalFor(bot.id)?.color ?? '#3d5248'} personality={bot.personality} />
+                {/each}
+              </div>
               <fieldset>
-                <legend class="sr-kicker">Distance</legend>
-                <div class="mt-2 flex flex-wrap gap-2">
+                <legend class="sr-subhead">Distance</legend>
+                <div class="sr-segments is-wrap">
                   {#each RACE_DISTANCE_PRESETS as preset}
                     <button
-                      class={['sr-btn', Number(raceDistanceInput) === preset ? 'sr-btn-primary' : '']}
+                      class={['sr-choice', Number(raceDistanceInput) === preset ? 'is-selected' : '']}
+                      aria-pressed={Number(raceDistanceInput) === preset}
                       data-testid={`race-preset-${preset}`}
                       onclick={() => { raceDistanceInput = String(preset); raceDistanceError = null; }}
                     >
-                      {preset.toLocaleString()} m
+                      <strong>{preset.toLocaleString()} m</strong>
                     </button>
                   {/each}
                 </div>
-                <label class="mt-3 flex flex-col gap-2 text-sm">
-                  Custom meters
+                <label class="sr-field-row mt-3">
+                  <span>Custom metres</span>
                   <input
                     class="sr-input"
                     data-testid="race-distance"
@@ -1249,17 +1342,18 @@
                   />
                 </label>
                 {#if raceDistanceError}
-                  <p class="mt-2 text-sm text-amber" data-testid="race-distance-error">{raceDistanceError}</p>
+                  <p class="mt-2 text-sm text-amber" role="alert" data-testid="race-distance-error">{raceDistanceError}</p>
                 {:else}
-                  <p class="sr-muted mt-2 text-sm">Minimum {RACE_MIN_DISTANCE.toLocaleString()} m · Maximum {RACE_MAX_DISTANCE.toLocaleString()} m</p>
+                  <p class="sr-muted mt-2 text-sm">From {RACE_MIN_DISTANCE.toLocaleString()} to {RACE_MAX_DISTANCE.toLocaleString()} m</p>
                 {/if}
               </fieldset>
               <fieldset>
-                <legend class="sr-kicker">Difficulty</legend>
-                <div class="sr-opponent-picks mt-2">
+                <legend class="sr-subhead">Difficulty</legend>
+                <div class="sr-segments">
                   {#each RACE_DIFFICULTIES as difficulty}
                     <button
                       class={['sr-choice', raceDifficulty === difficulty ? 'is-selected' : '']}
+                      aria-pressed={raceDifficulty === difficulty}
                       data-testid={`race-difficulty-${difficulty}`}
                       onclick={() => (raceDifficulty = difficulty)}
                     >
@@ -1271,33 +1365,30 @@
                 <p class="sr-muted mt-2 text-sm">{RACE_DIFFICULTY_COPY[raceDifficulty].blurb}</p>
               </fieldset>
               <fieldset>
-                <legend class="sr-kicker">Opponents</legend>
-                <div class="sr-opponent-picks mt-2" data-testid="race-opponents">
+                <legend class="sr-subhead">Opponents</legend>
+                <div class="sr-segments" data-testid="race-opponents">
                   {#each [1, 2, 3] as count}
                     <button
                       class={['sr-choice', raceOpponents === count ? 'is-selected' : '']}
+                      aria-pressed={raceOpponents === count}
                       data-testid={`race-opponents-${count}`}
                       onclick={() => (raceOpponents = count)}
                     >
                       <strong>{count}</strong>
-                      <span>{count === 1 ? 'bot' : 'bots'}</span>
                     </button>
                   {/each}
                 </div>
+                <p class="sr-muted mt-2 text-sm">Revival 1 s after a wreck, for you and for every rival.</p>
               </fieldset>
-              <section class="sr-ticket" data-testid="race-presets">
-                <p class="sr-kicker">Saved race presets</p>
-                <p class="sr-muted mt-1 text-sm">Keep up to five named setups. Saving never overwrites another name.</p>
-                <label class="mt-3 flex flex-col gap-2 text-sm">
-                  Preset name
-                  <input class="sr-input" data-testid="preset-name" maxlength="24" bind:value={presetName} />
-                </label>
+              <section class="sr-presets" data-testid="race-presets">
+                <h3 class="sr-subhead">Saved setups</h3>
+                <div class="sr-preset-form">
+                  <input class="sr-input" data-testid="preset-name" maxlength="24" placeholder="Name this setup" aria-label="Setup name" bind:value={presetName} />
+                  <UiButton testid="preset-save" onclick={() => void persistPreset()}>{editingPresetId ? 'Update' : 'Save'}</UiButton>
+                </div>
                 {#if presetError}
                   <p class="mt-2 text-sm text-amber" data-testid="preset-error">{presetError}</p>
                 {/if}
-                <div class="mt-3">
-                  <UiButton testid="preset-save" onclick={() => void persistPreset()}>{editingPresetId ? 'Update preset' : 'Save preset'}</UiButton>
-                </div>
                 {#each save.racePresets as preset}
                   <div class="sr-row">
                     <p class="text-sm">{preset.name} · {preset.config.distance} m · {preset.config.difficulty}</p>
@@ -1308,31 +1399,43 @@
                     </div>
                   </div>
                 {:else}
-                  <p class="sr-muted mt-2 text-sm">No race presets yet.</p>
+                  <p class="sr-muted mt-2 text-sm">Keep up to five.</p>
                 {/each}
               </section>
             {:else}
-              <div class="sr-ticket">
-                <p class="sr-kicker">This drive</p>
-                <p class="mt-1 text-sm">{playSummary(playMode, playBiome, VEHICLES[playVehicle].name)}</p>
-                <p class="sr-muted mt-2 text-sm">{MODES[playMode].blurb}</p>
+              <p class="text-lg">{MODES[playMode].blurb}</p>
+              <p class="sr-muted text-sm">{BIOMES[playBiome].blurb}</p>
+              <dl class="sr-facts">
+                {#each courseFacts(playMode, playBiome, playVehicle) as fact}
+                  <div><dt>{fact.label}</dt><dd>{fact.value}</dd></div>
+                {/each}
+              </dl>
+              {#if MODES[playMode].goldTime != null}
+                <p class="sr-medals"><span class="is-gold">{MODES[playMode].goldTime} s</span><span class="is-silver">{MODES[playMode].silverTime} s</span><span class="is-bronze">{MODES[playMode].bronzeTime} s</span></p>
+              {/if}
+              <div>
+                <h3 class="sr-subhead">{VEHICLES[playVehicle].name}</h3>
+                <p class="sr-muted text-sm">{VEHICLES[playVehicle].blurb}</p>
+                <div class="sr-bars">
+                  <p><span>Speed</span><StatPips value={vehicleBars(playVehicle).speed} label="Speed" /></p>
+                  <p><span>Torque</span><StatPips value={vehicleBars(playVehicle).torque} label="Torque" /></p>
+                  <p><span>Grip</span><StatPips value={vehicleBars(playVehicle).grip} label="Grip" /></p>
+                </div>
               </div>
             {/if}
             {#if playError}
-              <p class="text-sm text-amber" data-testid="play-error">{playError}</p>
+              <p class="text-sm text-amber" role="alert" data-testid="play-error">{playError}</p>
             {/if}
-            <div class="sr-maps-spacer" aria-hidden="true"></div>
             <div class="sr-sticky-actions">
               {#if playMode === 'race'}
                 <UiButton variant="primary" block testid="start-race" disabled={Boolean(raceDistanceError)} onclick={() => void startConfiguredPlay()}>
-                  Start Game
+                  Start race
                 </UiButton>
               {:else}
                 <UiButton variant="primary" block testid="play-start" onclick={() => void startConfiguredPlay()}>
-                  Start Game
+                  Start drive
                 </UiButton>
               {/if}
-              <UiButton block testid="play-back" onclick={() => (playStep = 'modes')}>Back</UiButton>
             </div>
           </section>
         </div>
@@ -1343,17 +1446,17 @@
   {#if screen === 'career'}
     <main class="sr-screen" data-testid="career-screen">
       <div class="sr-shell">
-        <div class="sr-page-head">
-          <h2 class="sr-heading flex items-center justify-center gap-2"><Icon name="career" size={28} /> Career</h2>
-          <p class="sr-muted text-sm">Twelve seeded challenges across three chapters. Free play starts from Play.</p>
-        </div>
+        <ScreenHead title="Career" kicker={`${save.career.completed.length} of ${CAREER_CHALLENGES.length} complete`} icon="career" onback={() => void returnToMenu()}>
+          <p class="sr-coin-plate"><Icon name="coin" /> <strong class="sr-num">{save.currency}</strong></p>
+        </ScreenHead>
         {#if nextChallenge(save)}
-          <section class="sr-ticket" data-testid="career-next">
-            <p class="sr-kicker">Next recommended</p>
-            <p class="mt-1 text-xl">{nextChallenge(save)?.name}</p>
-            <p class="sr-muted">{nextChallenge(save)?.blurb}</p>
-            <p class="mt-1 text-sm">Reward {nextChallenge(save)?.reward} · {medalLabel(save.career.medals[nextChallenge(save)?.id ?? ''])}</p>
-            <div class="mt-3">
+          <section class="sr-career-next" data-testid="career-next">
+            <BiomeArt biome={nextChallenge(save)!.biome} />
+            <div>
+              <p class="sr-kicker">Next up · {BIOMES[nextChallenge(save)!.biome].name}</p>
+              <p class="sr-stage-name">{nextChallenge(save)?.name}</p>
+              <p>{nextChallenge(save)?.blurb}</p>
+              <p class="sr-muted text-sm">{medalTargets(nextChallenge(save)!)} · {nextChallenge(save)?.reward} coins</p>
               <UiButton variant="primary" testid="career-next-start" onclick={() => void startCareer(nextChallenge(save)!.id)}>
                 Start {nextChallenge(save)?.name}
               </UiButton>
@@ -1393,33 +1496,33 @@
             </button>
           </section>
         </div>
-        {#each ['introductory', 'intermediate', 'advanced'] as tier}
+        {#each ['introductory', 'intermediate', 'advanced'] as tier, chapter}
           <section>
-            <h3 class="sr-kicker">{tier}</h3>
-            <div class="sr-career-nodes mt-2">
+            <h3 class="sr-chapter"><span>{chapter + 1}</span> {tier} <small>{CAREER_CHALLENGES.filter((item) => item.tier === tier && save.career.completed.includes(item.id)).length} / {CAREER_CHALLENGES.filter((item) => item.tier === tier).length}</small></h3>
+            <div class="sr-career-nodes">
               {#each CAREER_CHALLENGES.filter((item) => item.tier === tier) as challenge}
                 <article class={['sr-node', !challengeUnlocked(save, challenge) ? 'is-locked' : '', save.career.completed.includes(challenge.id) ? 'is-selected' : '']}>
                   <BiomeArt biome={challenge.biome} locked={!challengeUnlocked(save, challenge)} />
-                  <p class="mt-2 flex items-center gap-2 text-lg">
-                    <Icon name={iconFor(BIOME_ICONS, challenge.biome, 'countryside')} />
-                    {challenge.name}
-                    {#if save.career.completed.includes(challenge.id)}<Icon name="check" label="Completed" />{/if}
-                    {#if !challengeUnlocked(save, challenge)}<Icon name="lock" size={16} />{/if}
-                  </p>
-                  <p class="sr-muted text-sm">{challenge.blurb}</p>
-                  <p class="mt-1 flex items-center gap-2 text-sm"><Icon name="medal" size={16} /> {medalLabel(save.career.medals[challenge.id])} · {save.career.best[challenge.id]?.distance?.toFixed(0) ?? 0} m · {challenge.reward} coins</p>
-                  <p class="sr-muted text-sm">{medalTargets(challenge)}</p>
-                  {#if !challengeUnlocked(save, challenge)}
-                    <p class="text-sm text-amber">Complete the previous challenge to unlock.</p>
-                  {/if}
-                  <button
-                    class="sr-btn mt-3"
-                    data-testid={`career-${challenge.id}`}
-                    disabled={!challengeUnlocked(save, challenge)}
-                    onclick={() => void startCareer(challenge.id)}
-                  >
-                    {save.career.completed.includes(challenge.id) ? 'Replay' : 'Start'}
-                  </button>
+                  <div class="sr-node-body">
+                    <p class="sr-node-name">
+                      {challenge.name}
+                      {#if save.career.completed.includes(challenge.id)}<span class={['sr-medal', `is-${save.career.medals[challenge.id] ?? 'none'}`]}><Icon name="medal" size={18} label={medalLabel(save.career.medals[challenge.id])} /></span>{/if}
+                    </p>
+                    <p class="sr-muted text-sm">{challenge.blurb}</p>
+                    <p class="text-sm">{medalTargets(challenge)}</p>
+                    <div class="sr-node-foot">
+                      <span class="sr-muted text-sm">{challenge.reward} coins{#if save.career.best[challenge.id]?.distance} · best {save.career.best[challenge.id]?.distance?.toFixed(0)} m{/if}</span>
+                      <button
+                        class="sr-btn"
+                        data-testid={`career-${challenge.id}`}
+                        disabled={!challengeUnlocked(save, challenge)}
+                        title={challengeUnlocked(save, challenge) ? undefined : 'Complete the previous challenge to unlock.'}
+                        onclick={() => void startCareer(challenge.id)}
+                      >
+                        {#if !challengeUnlocked(save, challenge)}<Icon name="lock" size={16} /> Locked{:else}{save.career.completed.includes(challenge.id) ? 'Replay' : 'Start'}{/if}
+                      </button>
+                    </div>
+                  </div>
                 </article>
               {/each}
             </div>
@@ -1467,52 +1570,31 @@
             {/each}
           {/if}
         </section>
-        <UiButton block onclick={() => void returnToMenu()}>Back</UiButton>
       </div>
     </main>
   {/if}
 
   {#if screen === 'records'}
     <main class="sr-screen" data-testid="records-screen">
-      <div class="sr-shell sr-narrow">
-        <div class="sr-page-head">
-          <h2 class="sr-heading flex items-center justify-center gap-2"><Icon name="records" size={28} /> Personal Records</h2>
-          <p class="sr-muted text-sm">A local profile built only from settled runs, medals, and race results.</p>
-        </div>
+      <div class="sr-shell">
+        <ScreenHead title="Personal Records" kicker="Driver profile" icon="records" onback={() => void returnToMenu()} />
         <section class="sr-profile-hero" data-testid="profile-hero">
-          <p class="sr-kicker">Ridge profile</p>
-          <p class="mt-1 text-2xl">{VEHICLES[save.selectedVehicle].name}</p>
-          <p class="sr-muted">{BIOMES[save.selectedBiome].name} · Best {save.bestDistance.toFixed(0)} m · {save.currency} coins</p>
-          <div class="sr-stat-grid mt-3">
+          <RivalPortrait name="You" color={HELMETS[save.driver.helmet].color} suit={OUTFITS[save.driver.outfit].color} personality="driver" caption={false} />
+          <div>
+            <p class="sr-kicker">Longest drive</p>
+            <p class="sr-profile-best">{save.bestDistance.toFixed(0)} <span>m</span></p>
+            <p class="sr-muted">{VEHICLES[save.selectedVehicle].name} · {BIOMES[save.selectedBiome].name}</p>
+          </div>
+          <div class="sr-stat-grid is-hero">
             <article class="sr-stat-card"><p class="sr-kicker">Career medals</p><p class="sr-num mt-1 text-3xl">{careerMedalCount()}</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Achievements</p><p class="sr-num mt-1 text-3xl">{save.achievements.length} / {ACHIEVEMENTS.length}</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Race wins</p><p class="sr-num mt-1 text-3xl">{save.raceStats.wins}</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Podiums</p><p class="sr-num mt-1 text-3xl">{save.raceStats.podiums}</p></article>
           </div>
         </section>
-        <div class="sr-filter-row" data-testid="record-filters">
-          <div>
-            <p class="sr-kicker">Biome</p>
-            <div class="mt-2 flex flex-wrap gap-2">
-              <button class={['sr-btn', recordBiome === 'all' ? 'sr-btn-primary' : '']} onclick={() => (recordBiome = 'all')}>All</button>
-              {#each Object.values(BIOMES) as biome}
-                <button class={['sr-btn', recordBiome === biome.id ? 'sr-btn-primary' : '']} onclick={() => (recordBiome = biome.id)}>{biome.name}</button>
-              {/each}
-            </div>
-          </div>
-          <div>
-            <p class="sr-kicker">Mode</p>
-            <div class="mt-2 flex flex-wrap gap-2">
-              <button class={['sr-btn', recordMode === 'all' ? 'sr-btn-primary' : '']} onclick={() => (recordMode = 'all')}>All</button>
-              {#each Object.values(MODES) as mode}
-                <button class={['sr-btn', recordMode === mode.id ? 'sr-btn-primary' : '']} onclick={() => (recordMode = mode.id)}>{mode.name}</button>
-              {/each}
-            </div>
-          </div>
-        </div>
         <section data-testid="stats-panel">
-          <h3 class="text-xl">Local statistics</h3>
-          <div class="sr-stat-grid mt-3">
+          <h3 class="sr-subhead">Career totals</h3>
+          <div class="sr-stat-grid">
             <article class="sr-stat-card"><p class="sr-kicker">Runs settled</p><p class="sr-num mt-1 text-3xl">{save.stats.totalRuns}</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Best flips</p><p class="sr-num mt-1 text-3xl">{save.stats.bestFlips}</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Clean landings</p><p class="sr-num mt-1 text-3xl">{save.stats.bestCleanLandings}</p></article>
@@ -1524,15 +1606,15 @@
           <p class="sr-only">Bot Race: {save.raceStats.races} {save.raceStats.races === 1 ? 'race' : 'races'} · {save.raceStats.wins} {save.raceStats.wins === 1 ? 'win' : 'wins'} · {save.raceStats.podiums} {save.raceStats.podiums === 1 ? 'podium' : 'podiums'}</p>
           <div class="sr-mastery-grid mt-3">
             {#each Object.values(VEHICLES) as vehicle}
-              <article class="sr-stat-card">
-                <p class="flex items-center gap-2 text-sm"><Icon name={iconFor(VEHICLE_ICONS, vehicle.id, 'jeep')} /> {vehicle.name}</p>
-                <p class="sr-muted mt-1 text-sm">{save.mastery[vehicle.id]?.runs ?? 0} runs · best {(save.mastery[vehicle.id]?.bestDistance ?? 0).toFixed(0)} m</p>
+              <article class="sr-mastery">
+                <p>{vehicle.name}</p>
+                <p class="sr-muted text-sm">{save.mastery[vehicle.id]?.runs ?? 0} runs · best {(save.mastery[vehicle.id]?.bestDistance ?? 0).toFixed(0)} m</p>
               </article>
             {/each}
           </div>
         </section>
         <section>
-          <h3 class="text-xl">Bot Race times</h3>
+          <h3 class="sr-subhead">Bot Race times</h3>
           <ul>
             {#each Object.entries(save.raceStats.bestTimes) as [key, time]}
               <li class="sr-row text-sm">
@@ -1545,11 +1627,31 @@
           </ul>
         </section>
         <section>
-          <h3 class="text-xl">Course records</h3>
+          <h3 class="sr-subhead">Course records</h3>
+        <div class="sr-filter-row" data-testid="record-filters">
+          <div>
+            <p class="sr-muted text-sm">Biome</p>
+            <div class="sr-filters">
+              <button class={['sr-filter', recordBiome === 'all' ? 'is-selected' : '']} aria-pressed={recordBiome === 'all'} onclick={() => (recordBiome = 'all')}>All</button>
+              {#each Object.values(BIOMES) as biome}
+                <button class={['sr-filter', recordBiome === biome.id ? 'is-selected' : '']} aria-pressed={recordBiome === biome.id} onclick={() => (recordBiome = biome.id)}>{biome.name}</button>
+              {/each}
+            </div>
+          </div>
+          <div>
+            <p class="sr-muted text-sm">Mode</p>
+            <div class="sr-filters">
+              <button class={['sr-filter', recordMode === 'all' ? 'is-selected' : '']} aria-pressed={recordMode === 'all'} onclick={() => (recordMode = 'all')}>All</button>
+              {#each Object.values(MODES) as mode}
+                <button class={['sr-filter', recordMode === mode.id ? 'is-selected' : '']} aria-pressed={recordMode === mode.id} onclick={() => (recordMode = mode.id)}>{mode.name}</button>
+              {/each}
+            </div>
+          </div>
+        </div>
           <ul>
             {#each recordRows() as row}
               <li class="sr-row text-sm">
-                <span>{BIOMES[row.biome as BiomeId]?.name ?? 'Ridge'} · {MODES[row.mode as ModeId]?.name ?? 'Mode'}{row.vehicle ? ` · ${VEHICLES[row.vehicle as VehicleId]?.name ?? 'Vehicle'}` : ''}</span>
+                <span>{BIOMES[row.biome as BiomeId]?.name ?? 'Ridge'} · {MODES[row.mode as ModeId]?.name ?? 'Mode'}{row.vehicle ? ` · ${VEHICLES[row.vehicle as VehicleId]?.name ?? 'Vehicle'}` : ''}{#if row.course}<small class="sr-tag">{row.course}</small>{/if}</span>
                 <span class="sr-num">{row.bestDistance.toFixed(0)} m{#if row.bestTime != null} · {row.bestTime.toFixed(1)} s{/if} · {medalLabel(row.medal)}</span>
               </li>
             {:else}
@@ -1558,8 +1660,8 @@
           </ul>
         </section>
         <section>
-          <h3 class="flex items-center gap-2 text-xl"><Icon name="trophy" /> Achievements</h3>
-          <p class="sr-muted mt-1 text-sm">{save.achievements.length} / {ACHIEVEMENTS.length} unlocked · {Math.round((save.achievements.length / ACHIEVEMENTS.length) * 100)}% complete</p>
+          <h3 class="sr-subhead">Achievements</h3>
+          <p class="sr-muted text-sm">{save.achievements.length} / {ACHIEVEMENTS.length} unlocked · {Math.round((save.achievements.length / ACHIEVEMENTS.length) * 100)}% complete</p>
           <div class="sr-tabs mt-3" data-testid="achievement-filters">
             {#each ACHIEVEMENT_CATEGORIES as category}
               <button class={['sr-tab', achievementFilter === category.id ? 'is-selected' : '']} onclick={() => (achievementFilter = category.id)}>{category.name}</button>
@@ -1568,7 +1670,7 @@
           <ul class="sr-achievement-grid mt-3">
             {#each ACHIEVEMENTS.filter((item) => achievementFilter === 'all' || item.category === achievementFilter) as item}
               <li class={['sr-achievement-card', save.achievements.includes(item.id) ? 'is-unlocked' : 'is-locked', `is-${item.tier}`]}>
-                <AchievementBadge category={item.category} tier={item.tier} locked={!save.achievements.includes(item.id)} />
+                <AchievementBadge category={item.category} tier={item.tier} locked={!save.achievements.includes(item.id)} size={46} />
                 <div>
                   <p class="sr-achievement-name">{item.name}</p>
                   <p class="sr-muted text-sm">{item.blurb}</p>
@@ -1586,84 +1688,82 @@
             {/each}
           </ul>
         </section>
-        <UiButton block onclick={() => void returnToMenu()}>Back</UiButton>
       </div>
     </main>
   {/if}
 
   {#if (screen === 'playing' || screen === 'paused') && !photoHudHidden}
     <div class="sr-hud" data-testid="hud">
-      <div class="sr-hud-cluster">
-        <p class="sr-hud-speed">{hud.speedKph.toFixed(0)} <span>km/h</span></p>
-        <p class="flex items-center gap-1"><Icon name="distance" size={16} /> <strong class="sr-hud-num" data-testid="hud-distance">{hud.distance.toFixed(0)} m</strong></p>
-        <p class="flex items-center gap-1"><Icon name="coin" size={16} /> <span class="sr-hud-num">{hud.coins}</span></p>
+      <div class="sr-hud-left">
         {#if hud.mode === 'race'}
-          <p class="sr-hud-num" data-testid="hud-place">{hud.racePlace}/{hud.raceField}</p>
-          <p class="sr-hud-num" data-testid="hud-remain">{hud.raceRemaining.toFixed(0)} m left</p>
-          <p class="sr-hud-num">{hud.elapsed.toFixed(1)} s</p>
-        {:else if hud.mode !== 'adventure' && hud.mode !== 'practice'}
-          <p class="sr-hud-num">{hud.elapsed.toFixed(1)} s</p>
-        {/if}
-        <p class="sr-muted">{hud.objective}</p>
-        <p class="sr-muted" data-testid="hud-surface">{hud.surface} · {hud.weather}{#if hud.weatherEffect} · {hud.weatherEffect}{/if}</p>
-        {#if hud.eventWarning}
-          <p class="text-amber" data-testid="hud-event">{hud.eventWarning}</p>
-        {/if}
-        {#if hud.flow >= 8}
-          <p data-testid="hud-flow">Flow {hud.flow.toFixed(0)}</p>
-        {/if}
-        {#if hud.abilityEnabled}
-          <div class="sr-rush-meter" data-testid="hud-ability">
-            <p class="sr-hud-num">{hud.abilityActive ? `${hud.abilityName} ${hud.abilityRemaining.toFixed(1)} s` : `${hud.abilityName} ${hud.abilityEnergy.toFixed(0)}`}</p>
-            <div class="sr-rush-track" aria-hidden="true">
-              <span style={`width:${hud.abilityActive ? (hud.abilityRemaining / 2.4) * 100 : hud.abilityEnergy}%`}></span>
+          <div class="sr-hud-main">
+            <p class="sr-hud-place" data-testid="hud-place"><strong>{hud.racePlace}</strong>/{hud.raceField}</p>
+            <div>
+              <p class="sr-hud-num"><span data-testid="hud-remain">{hud.raceRemaining.toFixed(0)} m left</span></p>
+              <p class="sr-hud-sub"><Icon name="timer" size={14} /> {hud.elapsed.toFixed(1)} s · <span data-testid="hud-distance">{hud.distance.toFixed(0)} m</span></p>
             </div>
           </div>
-        {/if}
-        {#if hud.rushEnabled}
-          <div class="sr-rush-meter" data-testid="hud-rush">
-            <p class="sr-hud-num">{hud.rushActive ? `Rush ${hud.rushRemaining.toFixed(1)} s` : hud.rushReady ? 'Rush ready' : `Rush ${hud.rush.toFixed(0)}`}</p>
-            <div class="sr-rush-track" aria-hidden="true">
-              <span style={`width:${hud.rushActive ? (hud.rushRemaining / 5) * 100 : hud.rush}%`}></span>
-            </div>
-            {#if hud.rushLabel}
-              <p class="text-amber" data-testid="hud-rush-label">{hud.rushLabel}</p>
-            {/if}
+        {:else}
+          <div class="sr-hud-main">
+            <Icon name="distance" size={22} />
+            <p class="sr-hud-distance" data-testid="hud-distance">{hud.distance.toFixed(0)} <span>m</span></p>
+            {#if hud.mode !== 'adventure' && hud.mode !== 'practice'}<p class="sr-hud-num"><Icon name="timer" size={16} /> {hud.elapsed.toFixed(1)} s</p>{/if}
           </div>
+          <p class="sr-hud-objective">{hud.objective}</p>
         {/if}
-        {#if hud.stuntLabel}
-          <p class="text-amber" data-testid="hud-stunt">{hud.stuntLabel}</p>
-        {/if}
-        {#if hud.flowLabel}
-          <p class="text-amber" data-testid="hud-flow-label">{hud.flowLabel}</p>
-        {/if}
+        <p class="sr-hud-sub" data-testid="hud-surface">{hud.surface} · {hud.weather}{#if hud.weatherEffect} · {hud.weatherEffect}{/if}</p>
         {#if hud.ghostVisible}
-          <p class="flex items-center gap-1"><Icon name="ghost" size={16} /> Rival ghost</p>
+          <p class="sr-hud-sub"><Icon name="ghost" size={14} /> Your best run</p>
         {/if}
       </div>
-      <div class="sr-hud-cluster min-w-36 flex-col items-stretch">
-        <p class="flex items-center gap-1"><Icon name="fuel" size={16} /> Fuel {#if fuelLow}<strong>LOW</strong>{/if}</p>
-        <Meter value={hud.fuel} max={hud.fuelCapacity} low={fuelLow} label="Fuel" />
-        <p class="sr-hud-num" data-testid="hud-fuel">{hud.fuel.toFixed(0)} / {hud.fuelCapacity.toFixed(0)}</p>
+      {#if hud.mode === 'race'}
+        <div class="sr-race-strip" data-testid="race-strip">
+          {#each hud.raceRacers as racer, index (racer.id)}
+            <p class={['sr-race-chip', racer.isPlayer ? 'is-player' : '']} style={`--rival:${rivalFor(racer.id)?.color ?? '#e8b423'}`}>
+              <span>{index + 1}</span>
+              <strong>{racer.name}</strong>
+              <span>{racer.finished ? 'FIN' : racer.reviving ? 'Reviving' : `${racer.remaining.toFixed(0)} m`}</span>
+            </p>
+          {/each}
+        </div>
+      {/if}
+      <div class="sr-hud-centre">
+        {#if hud.finishDistance > 0}
+          <div class="sr-rail" aria-hidden="true">
+            {#each hud.mode === 'race' ? hud.raceRacers : [{ id: 'player', mark: '', progress: hud.distance, isPlayer: true }] as racer (racer.id)}
+              <span
+                class={['sr-rail-mark', racer.isPlayer ? 'is-player' : '']}
+                style={`left:${Math.max(0, Math.min(100, (racer.progress / hud.finishDistance) * 100))}%;--rival:${rivalFor(racer.id)?.color ?? '#e8b423'}`}
+              ></span>
+            {/each}
+            <span class="sr-rail-flag"><Icon name="flag" size={16} /></span>
+          </div>
+        {/if}
+        {#if hud.eventWarning}
+          <p class="sr-hud-event" role="status" data-testid="hud-event">{hud.eventWarning}</p>
+        {/if}
+        {#if screen === 'playing' && !hud.raceCountdown}
+          {#each callouts as label (label)}
+            <p class="sr-callout" data-testid={label === hud.stuntLabel ? 'hud-stunt' : label === hud.rushLabel ? 'hud-rush-label' : 'hud-flow-label'}>{label}</p>
+          {/each}
+        {/if}
       </div>
-      <button class="pointer-events-auto sr-btn min-w-12 px-3" data-testid="pause-button" onclick={pauseGame} aria-label="Pause">
-        <Icon name="pause" />
-      </button>
+      <div class="sr-hud-right">
+        <div class={['sr-hud-fuel', fuelLow ? 'is-low' : '']}>
+          <p><Icon name="fuel" size={18} /> <span>{fuelLow ? 'Low fuel' : 'Fuel'}</span> <span class="sr-hud-num" data-testid="hud-fuel">{hud.fuel.toFixed(0)} / {hud.fuelCapacity.toFixed(0)}</span></p>
+          <Meter value={hud.fuel} max={hud.fuelCapacity} low={fuelLow} label="Fuel" />
+          {#if hud.mode !== 'race' && hud.mode !== 'practice'}<p class="sr-hud-coins"><Icon name="coin" size={16} /> <span class="sr-hud-num">{hud.coins}</span></p>{/if}
+        </div>
+        <button class="sr-pause" data-testid="pause-button" onclick={pauseGame} aria-label="Pause"><Icon name="pause" /></button>
+      </div>
     </div>
-    {#if hud.mode === 'race'}
-      <div class="sr-race-strip" data-testid="race-strip">
-        {#each hud.raceRacers as racer}
-          <p class={['sr-race-chip', racer.isPlayer ? 'is-player' : '']}>
-            <strong>{racer.mark}</strong>
-            <span>{racer.name}</span>
-            <span>{racer.finished ? 'FIN' : `${racer.remaining.toFixed(0)} m`}</span>
-            {#if racer.reviving}<span>REV</span>{/if}
-          </p>
-        {/each}
-      </div>
-    {/if}
     {#if hud.raceCountdown && screen === 'playing'}
-      <p class="sr-countdown" data-testid="race-countdown">{hud.raceCountdown}</p>
+      <div class={['sr-countdown', hud.raceCountdown === 'GO' ? 'is-go' : '']}>
+        <div class="sr-lights" aria-hidden="true">
+          {#each [3, 2, 1] as step}<span class={hud.raceCountdown === 'GO' || Number(hud.raceCountdown) <= step ? 'is-on' : ''}></span>{/each}
+        </div>
+        {#key hud.raceCountdown}<p data-testid="race-countdown">{hud.raceCountdown}</p>{/key}
+      </div>
     {/if}
     {#if hud.raceRevival > 0 && screen === 'playing'}
       <p class="sr-revival" data-testid="race-revival">Revival {hud.raceRevival.toFixed(1)} s</p>
@@ -1684,8 +1784,8 @@
       </div>
     {/if}
     {#if hud.hint && screen === 'playing' && hud.mode !== 'race' && !academyActive}
-      <div class="absolute top-20 left-1/2 z-10 flex w-[min(92vw,28rem)] -translate-x-1/2 flex-col items-center gap-2">
-        <p class="bg-ridge/90 px-4 py-2 text-center text-sm" data-testid="tutorial-hint">{hud.hint}</p>
+      <div class="sr-tutorial">
+        <p data-testid="tutorial-hint">{hud.hint}</p>
         {#if !save.settings.tutorialSeen}
           <button class="pointer-events-auto sr-btn" data-testid="tutorial-skip" onclick={() => void skipTutorial()}>Skip lesson</button>
         {/if}
@@ -1694,10 +1794,10 @@
   {/if}
 
   {#if screen === 'playing' && !photoHudHidden}
-    <div class="absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div class="sr-controls">
       <button
         class={['sr-pedal', brakeHeld ? 'is-held-brake' : '']}
-        style={`min-height:${5 * save.settings.touchScale}rem; min-width:${6.4 * save.settings.touchScale}rem`}
+        style={`--touch:${save.settings.touchScale}`}
         data-testid="brake-pedal"
         aria-label="Brake or reverse"
         onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setPedal('brake', true); }}
@@ -1705,34 +1805,49 @@
         onpointercancel={() => setPedal('brake', false)}
         onlostpointercapture={() => setPedal('brake', false)}
       ><Icon name="brake" size={26} /> Brake</button>
-      {#if hud.abilityEnabled}
-        <button
-          class={['sr-rush-btn', hud.abilityReady || hud.abilityActive ? 'is-ready' : '', abilityHeld ? 'is-held' : '']}
-          data-testid="ability-button"
-          aria-label={`Activate ${hud.abilityName}`}
-          disabled={!hud.abilityReady && !hud.abilityActive}
-          onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setAbilityHold(true); }}
-          onpointerup={() => setAbilityHold(false)}
-          onpointercancel={() => setAbilityHold(false)}
-          onlostpointercapture={() => setAbilityHold(false)}
-        >{hud.abilityName}</button>
-      {/if}
-      {#if hud.rushEnabled}
-        <button
-          class={['sr-rush-btn', hud.rushReady || hud.rushActive ? 'is-ready' : '', rushHeld ? 'is-held' : '']}
-          data-testid="rush-button"
-          aria-label="Activate Rush"
-          disabled={!hud.rushReady && !hud.rushActive}
-          onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setRushHold(true); }}
-          onpointerup={() => setRushHold(false)}
-          onpointercancel={() => setRushHold(false)}
-          onlostpointercapture={() => setRushHold(false)}
-        >Rush</button>
-      {/if}
-      <p class="hidden pb-3 text-sm text-sand/80 sm:block">{CONTROL_LAYOUTS[save.settings.controlLayout].label}{#if hud.abilityEnabled} · Q ability{/if}{#if hud.rushEnabled} · E / Shift Rush{/if} · Esc pause</p>
+      <div class="sr-dash">
+        {#if hud.abilityEnabled}
+          <div class="sr-boost-slot" data-testid="hud-ability">
+            <button
+              class={['sr-boost', hud.abilityReady ? 'is-ready' : '', hud.abilityActive ? 'is-active' : '', abilityHeld ? 'is-held' : '']}
+              style={`--fill:${hud.abilityActive ? (hud.abilityRemaining / 2.4) * 100 : hud.abilityEnergy}%`}
+              data-testid="ability-button"
+              aria-label={`Activate ${hud.abilityName}`}
+              disabled={!hud.abilityReady && !hud.abilityActive}
+              onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setAbilityHold(true); }}
+              onpointerup={() => setAbilityHold(false)}
+              onpointercancel={() => setAbilityHold(false)}
+              onlostpointercapture={() => setAbilityHold(false)}
+            ><span>{hud.abilityName}</span><small>{hud.abilityActive ? `${hud.abilityRemaining.toFixed(1)} s` : hud.abilityReady ? (touchPlay ? 'Tap' : 'Press Q') : `${hud.abilityEnergy.toFixed(0)}%`}</small></button>
+          </div>
+        {/if}
+        <div class="sr-dial">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="sr-dial-track" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray={`${SPEED_ARC} 100`} />
+            <circle class="sr-dial-value" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray={`${speedArc} 100`} />
+          </svg>
+          <p class="sr-hud-speed">{hud.speedKph.toFixed(0)}<span>km/h</span></p>
+          {#if hud.flow >= 8 && hud.mode !== 'race'}<p class="sr-flow" data-testid="hud-flow">Flow {hud.flow.toFixed(0)}</p>{/if}
+        </div>
+        {#if hud.rushEnabled}
+          <div class="sr-boost-slot" data-testid="hud-rush">
+            <button
+              class={['sr-boost is-rush', hud.rushReady ? 'is-ready' : '', hud.rushActive ? 'is-active' : '', rushHeld ? 'is-held' : '']}
+              style={`--fill:${hud.rushActive ? (hud.rushRemaining / 5) * 100 : hud.rush}%`}
+              data-testid="rush-button"
+              aria-label="Activate Rush"
+              disabled={!hud.rushReady && !hud.rushActive}
+              onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setRushHold(true); }}
+              onpointerup={() => setRushHold(false)}
+              onpointercancel={() => setRushHold(false)}
+              onlostpointercapture={() => setRushHold(false)}
+            ><span>Rush</span><small>{hud.rushActive ? `${hud.rushRemaining.toFixed(1)} s` : hud.rushReady ? (touchPlay ? 'Tap' : 'Press E') : `${hud.rush.toFixed(0)}%`}</small></button>
+          </div>
+        {/if}
+      </div>
       <button
         class={['sr-pedal', throttleHeld ? 'is-held-gas' : '']}
-        style={`min-height:${5 * save.settings.touchScale}rem; min-width:${6.4 * save.settings.touchScale}rem`}
+        style={`--touch:${save.settings.touchScale}`}
         data-testid="gas-pedal"
         aria-label="Accelerate"
         onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setPedal('gas', true); }}
@@ -1741,6 +1856,10 @@
         onlostpointercapture={() => setPedal('gas', false)}
       ><Icon name="gas" size={26} /> Gas</button>
     </div>
+    {#if hud.distance < 4 && hud.elapsed < 12}
+      <p class="sr-keys">{CONTROL_LAYOUTS[save.settings.controlLayout].label} to drive{#if hud.abilityEnabled} · Q ability{/if}{#if hud.rushEnabled} · E Rush{/if} · Esc pause</p>
+    {/if}
+    {#if hud.rushActive}<div class="sr-rush-frame" aria-hidden="true"></div>{/if}
   {/if}
 
   {#if screen === 'paused' && photoOpen}
@@ -1762,7 +1881,7 @@
       </div>
     </div>
   {:else if screen === 'paused'}
-    <Dialog title="Paused" testid="pause-menu">
+    <Dialog title="Paused" testid="pause-menu" kicker={`${MODES[hud.mode].name} · ${hud.distance.toFixed(0)} m`}>
       <div class="mt-4 flex flex-col gap-3">
         <UiButton variant="primary" block testid="resume-button" onclick={resumeGame}>Resume</UiButton>
         {#if !confirmRestart}
@@ -1792,18 +1911,18 @@
 
   {#if screen === 'results' && result}
     <div class="sr-dialog-scrim" data-testid="results-screen">
-      <div class="sr-dialog sr-results">
+      <div class={['sr-results', result.reason === 'finish' ? 'is-finish' : '', result.mode === 'race' && result.racePlace === 1 && result.reason === 'finish' ? 'is-win' : '']}>
         {#if result.mode === 'race'}
           <header class="sr-results-head">
             <p class="sr-kicker">Bot Race · {result.raceDifficulty} · {result.raceDistance?.toFixed(0)} m</p>
             <h2 class="sr-heading">{result.racePlace === 1 && result.reason === 'finish' ? 'Victory' : result.reason === 'finish' ? `Place ${result.racePlace}` : 'Race over'}</h2>
-            <p class="sr-muted">Matched class. Automatic revival was enabled for every racer.</p>
           </header>
           <ol class="sr-podium" data-testid="race-podium">
             {#each result.raceStandings ?? [] as row}
               <li class={['sr-podium-row', row.isPlayer ? 'is-player' : '', row.place === 1 ? 'is-first' : '']}>
                 <span class="sr-podium-place">{row.place}</span>
-                <span class="sr-podium-name">{row.mark} · {row.name}</span>
+                <RivalPortrait name={row.name} color={row.isPlayer ? HELMETS[save.driver.helmet].color : (rivalFor(row.id)?.color ?? '#3d5248')} suit={row.isPlayer ? OUTFITS[save.driver.outfit].color : undefined} personality={row.isPlayer ? 'driver' : (rivalFor(row.id)?.personality ?? 'consistent')} caption={false} />
+                <span class="sr-podium-name">{row.name}</span>
                 <span class="sr-podium-meta">{formatRaceStanding(row, result.raceDistance ?? 0)} · {row.revivals} revival{row.revivals === 1 ? '' : 's'}</span>
               </li>
             {/each}
@@ -1813,19 +1932,20 @@
             <article class="sr-stat-card"><p class="sr-kicker">Best time</p><p class="sr-num mt-1 text-2xl">{result.raceBestTime != null ? `${result.raceBestTime.toFixed(2)} s` : '—'}</p>{#if result.raceNewBest}<p class="mt-1 text-sm text-amber">New best</p>{/if}</article>
             <article class="sr-stat-card"><p class="sr-kicker">Revivals</p><p class="sr-num mt-1 text-2xl">{result.raceRevivals ?? 0}</p></article>
           </div>
+          {@render achievementList(result.newAchievements)}
           <div class="sr-results-foot">
             <div class="sr-results-award">
-              <p>Awarded <strong class="sr-num" data-testid="results-award">{result.totalAward}</strong></p>
-              <p>Currency <span class="sr-num" data-testid="results-currency">{save.currency}</span></p>
+              <p>Earned <strong class="sr-num" data-testid="results-award">{result.totalAward}</strong></p>
+              <p>Total <span class="sr-num" data-testid="results-currency">{save.currency}</span></p>
             </div>
             <div class="sr-results-actions">
               {#if cupRace}
                 {#if save.championship.status === 'active'}
                   <UiButton variant="primary" block testid="championship-next" onclick={() => void startChampionshipRace()}>Next championship race</UiButton>
                 {:else}
-                  <UiButton variant="primary" block testid="championship-results" onclick={() => { cupRace = false; screen = 'championship'; }}>Championship standings</UiButton>
+                  <UiButton variant="primary" block testid="championship-results" onclick={() => leaveGameplay('championship')}>Championship standings</UiButton>
                 {/if}
-                <UiButton block onclick={() => { cupRace = false; screen = 'championship'; }}>Championship</UiButton>
+                <UiButton block onclick={() => leaveGameplay('championship')}>Championship</UiButton>
               {:else}
                 <UiButton variant="primary" block testid="results-retry" onclick={() => void startRace('rematch')}>Rematch · same ridge</UiButton>
                 <UiButton block testid="race-again" onclick={() => void startRace('fresh')}>Race Again · new seed</UiButton>
@@ -1849,14 +1969,14 @@
             <p class="sr-kicker">Distance</p>
             <p class="sr-results-distance">{result.distance.toFixed(0)} <span>m</span></p>
             {#if result.newBest}
-              <p class="sr-results-flag">New best</p>
+              <p class="sr-results-flag">{result.mode === 'adventure' && result.distance + 0.5 < result.bestDistance ? 'Best with this vehicle here' : 'New best'}</p>
             {/if}
             {#if result.mode === 'adventure' || result.mode === 'practice'}
               <p class="sr-muted text-sm">Best {result.bestDistance.toFixed(0)} m</p>
             {:else}
-              <p class="sr-muted flex items-center justify-center gap-2 text-sm"><Icon name="medal" size={16} /> {result.elapsed.toFixed(1)} s · {medalLabel(result.medal)} · Best {result.bestTime != null ? `${result.bestTime.toFixed(1)} s` : '—'}</p>
+              <p class="sr-muted flex items-center gap-2 text-sm"><Icon name="medal" size={16} /> {result.elapsed.toFixed(1)} s · {medalLabel(result.medal)} · Best {result.bestTime != null ? `${result.bestTime.toFixed(1)} s` : '—'}</p>
             {/if}
-            <p class="sr-results-hero-award">Awarded <strong class="sr-num" data-testid="results-award">{result.totalAward}</strong> · Currency <span class="sr-num" data-testid="results-currency">{save.currency}</span></p>
+            <p class="sr-results-hero-award">Earned <strong class="sr-num" data-testid="results-award">{result.totalAward}</strong> · Total <span class="sr-num" data-testid="results-currency">{save.currency}</span></p>
           </div>
           <div class="sr-results-skills">
             <article class="sr-stat-card"><p class="sr-kicker">Landings</p><p class="sr-num mt-1 text-2xl">{result.cleanLandings}</p></article>
@@ -1878,15 +1998,7 @@
             {#if result.rotationBonus}<p class="sr-results-line"><span>Daily reward</span><span class="sr-num">{result.rotationBonus}</span></p>{/if}
             {#if result.weeklyBonus}<p class="sr-results-line"><span>Weekly reward</span><span class="sr-num">{result.weeklyBonus}</span></p>{/if}
           </section>
-          {#if result.newAchievements.length}
-            <div class="sr-results-achievements">
-              {#each result.newAchievements as id}
-                {#if ACHIEVEMENTS.find((entry) => entry.id === id)}
-                  <p class="flex items-center gap-2"><AchievementBadge category={ACHIEVEMENTS.find((entry) => entry.id === id)!.category} tier={ACHIEVEMENTS.find((entry) => entry.id === id)!.tier} size={28} /> {ACHIEVEMENTS.find((entry) => entry.id === id)!.name}</p>
-                {/if}
-              {/each}
-            </div>
-          {/if}
+          {@render achievementList(result.newAchievements)}
           <div class="sr-results-actions">
             <UiButton variant="primary" block testid="results-retry" onclick={() => void startRun()}>Drive again</UiButton>
             <div class="sr-results-secondary">
@@ -1908,85 +2020,78 @@
   {#if screen === 'garage'}
     <main class="sr-screen" data-testid="garage-screen">
       <div class="sr-shell">
-        <div class="sr-topbar">
-          <h2 class="sr-heading flex items-center gap-2"><Icon name="garage" size={28} /> Garage</h2>
-          <p class="sr-coin-plate"><Icon name="coin" /> <strong data-testid="garage-currency">{save.currency}</strong></p>
-        </div>
+        <ScreenHead title="Garage" icon="garage" backTestid="garage-back" onback={() => { if (result) { game?.unsuspend(); screen = 'results'; } else void returnToMenu(); }}>
+          <p class="sr-coin-plate"><Icon name="coin" /> <strong class="sr-num" data-testid="garage-currency">{save.currency}</strong></p>
+        </ScreenHead>
         <div class="sr-garage">
-          <section>
-            <div class="sr-menu-stage">
-              <canvas bind:this={garageCanvas} class="sr-preview" data-testid="garage-preview"></canvas>
+          <section class="sr-garage-bay">
+            <div class="sr-stage is-tall">
+              <canvas bind:this={garageCanvas} class="sr-preview" data-testid="garage-preview" aria-label={`${VEHICLES[previewVehicle].name}. Drag to turn it.`}></canvas>
+              <div class="sr-stage-plate">
+                <p class="sr-kicker">{VEHICLE_PERSONALITY[previewVehicle]}</p>
+                <p class="sr-stage-name">{VEHICLES[previewVehicle].name}</p>
+              </div>
             </div>
-            <p class="mt-2 text-sm sr-muted">Drag to orbit the vehicle.</p>
-            <p class="mt-2 text-lg">{VEHICLES[previewVehicle].name}</p>
-            <p class="sr-muted text-sm">{vehicleStats(previewVehicle)}</p>
-            <div class="mt-3 grid gap-2">
-              <p class="flex items-center justify-between gap-3 text-sm"><span>Speed</span><StatPips value={vehicleBars(previewVehicle).speed} label="Speed" /></p>
-              <p class="flex items-center justify-between gap-3 text-sm"><span>Torque</span><StatPips value={vehicleBars(previewVehicle).torque} label="Torque" /></p>
-              <p class="flex items-center justify-between gap-3 text-sm"><span>Grip</span><StatPips value={vehicleBars(previewVehicle).grip} label="Grip" /></p>
+            <div class="sr-tabs is-small mt-3" data-testid="garage-class-filters">
+              {#each [['all', 'All'], ['trail', 'Trail'], ['bike', 'Motorcycle'], ['modern', 'Modern']] as const as [id, label]}
+                <button class={['sr-tab', garageClass === id ? 'is-selected' : '']} aria-pressed={garageClass === id} onclick={() => (garageClass = id)}>{label}</button>
+              {/each}
             </div>
-            <div class="sr-ticket mt-3" data-testid="vehicle-compare">
-              <p class="sr-kicker">Compare with selected</p>
-              <p class="mt-1 text-sm">{VEHICLES[previewVehicle].name} vs {VEHICLES[save.selectedVehicle].name}</p>
-              <p class="sr-muted mt-1 text-sm">Speed {formatDelta(vehicleDelta(previewVehicle).speed)} · Torque {formatDelta(vehicleDelta(previewVehicle).torque, 0)} · Grip {formatDelta(vehicleDelta(previewVehicle).grip)}</p>
-              {#if !save.unlockedVehicles.includes(previewVehicle)}
-                <p class="mt-1 text-sm text-amber">Locked · {VEHICLES[previewVehicle].unlockCost} coins</p>
-              {/if}
-            </div>
-            <div class="sr-tabs mt-4" data-testid="garage-class-filters">
-              <button class={['sr-tab', garageClass === 'all' ? 'is-selected' : '']} onclick={() => (garageClass = 'all')}>All</button>
-              <button class={['sr-tab', garageClass === 'trail' ? 'is-selected' : '']} onclick={() => (garageClass = 'trail')}>Trail</button>
-              <button class={['sr-tab', garageClass === 'bike' ? 'is-selected' : '']} onclick={() => (garageClass = 'bike')}>Motorcycle</button>
-              <button class={['sr-tab', garageClass === 'modern' ? 'is-selected' : '']} onclick={() => (garageClass = 'modern')}>Modern</button>
-            </div>
-            <div class="sr-vehicle-strip mt-4" style="grid-template-columns: repeat(auto-fill, minmax(8.4rem, 1fr));">
+            <div class="sr-vehicle-strip mt-3">
               {#each Object.values(VEHICLES).filter((vehicle) => garageClass === 'all' || vehicle.vehicleClass === garageClass) as vehicle}
-                <button
-                  class={['sr-vehicle-chip', previewVehicle === vehicle.id ? 'is-selected' : '']}
-                  onclick={() => {
-                    previewVehicle = vehicle.id;
-                    preview?.show(vehicle.id, save.cosmetics.paint, save.cosmetics.wheels, save.cosmetics.accessory, save.trophies.length);
-                  }}
-                >
-                  <Icon name={iconFor(VEHICLE_ICONS, vehicle.id, 'jeep')} size={28} />
+                <button class={['sr-vehicle-chip', previewVehicle === vehicle.id ? 'is-selected' : '']} aria-pressed={previewVehicle === vehicle.id} onclick={() => (previewVehicle = vehicle.id)}>
+                  {@render vehiclePicture(vehicle.id)}
                   <strong>{vehicle.name}</strong>
-                  <span class="sr-muted text-xs">{save.unlockedVehicles.includes(vehicle.id) ? (save.selectedVehicle === vehicle.id ? 'Selected' : 'Owned') : `Locked · ${vehicle.unlockCost}`}</span>
+                  {#if save.selectedVehicle === vehicle.id}<span class="sr-chip-note">Driving</span>{:else if !save.unlockedVehicles.includes(vehicle.id)}<span class="sr-lock"><Icon name="lock" size={14} /> {vehicle.unlockCost} coins</span>{/if}
                 </button>
               {/each}
             </div>
           </section>
-          <section>
+          <section class="sr-panel">
             <div class="sr-tabs">
-              <button class={['sr-tab', garageTab === 'vehicles' ? 'is-selected' : '']} data-testid="garage-tab-vehicles" onclick={() => (garageTab = 'vehicles')}>Vehicles</button>
+              <button class={['sr-tab', garageTab === 'vehicles' ? 'is-selected' : '']} data-testid="garage-tab-vehicles" onclick={() => (garageTab = 'vehicles')}>Vehicle</button>
               <button class={['sr-tab', garageTab === 'upgrades' ? 'is-selected' : '']} data-testid="garage-tab-upgrades" onclick={() => (garageTab = 'upgrades')}>Upgrades</button>
               <button class={['sr-tab', garageTab === 'setup' ? 'is-selected' : '']} data-testid="garage-tab-setup" onclick={() => (garageTab = 'setup')}>Setup</button>
-              <button class={['sr-tab', garageTab === 'collection' ? 'is-selected' : '']} data-testid="garage-tab-collection" onclick={() => (garageTab = 'collection')}>Collection</button>
+              <button class={['sr-tab', garageTab === 'collection' ? 'is-selected' : '']} data-testid="garage-tab-collection" onclick={() => (garageTab = 'collection')}>Driver</button>
             </div>
             {#if garageTab === 'vehicles'}
-              <article class="sr-ticket mt-3">
-                <p class="flex items-center gap-2 text-lg"><Icon name={iconFor(VEHICLE_ICONS, previewVehicle, 'jeep')} /> {VEHICLES[previewVehicle].name}</p>
-                <p class="sr-muted mt-1 text-sm">{VEHICLES[previewVehicle].blurb}</p>
-                <p class="sr-muted mt-1 text-sm">{save.unlockedVehicles.includes(previewVehicle) ? `${save.mastery[previewVehicle]?.runs ?? 0} runs · best ${(save.mastery[previewVehicle]?.bestDistance ?? 0).toFixed(0)} m` : `Unlock · ${VEHICLES[previewVehicle].unlockCost}`}</p>
-                <div class="mt-3">
-                  {#if save.unlockedVehicles.includes(previewVehicle)}
-                    <button class="sr-btn" disabled={save.selectedVehicle === previewVehicle} onclick={() => void chooseVehicle(previewVehicle)}>
-                      {save.selectedVehicle === previewVehicle ? 'Selected' : 'Select'}
-                    </button>
-                  {:else}
-                    <button class="sr-btn sr-btn-primary" disabled={!canUnlockVehicle(save, previewVehicle)} onclick={() => (pendingUnlock = previewVehicle)}>
-                      Unlock
-                    </button>
-                  {/if}
-                </div>
-              </article>
+              <p>{VEHICLES[previewVehicle].blurb}</p>
+              <div class="sr-bars">
+                <p><span>Speed</span><StatPips value={vehicleBars(previewVehicle).speed} label="Speed" /></p>
+                <p><span>Torque</span><StatPips value={vehicleBars(previewVehicle).torque} label="Torque" /></p>
+                <p><span>Grip</span><StatPips value={vehicleBars(previewVehicle).grip} label="Grip" /></p>
+              </div>
+              <div data-testid="vehicle-compare">
+                {#if previewVehicle !== save.selectedVehicle}
+                  <h3 class="sr-subhead">Against your {VEHICLES[save.selectedVehicle].name}</h3>
+                  <dl class="sr-facts">
+                    <div><dt>Speed</dt><dd>{formatDelta(vehicleDelta(previewVehicle).speed)}</dd></div>
+                    <div><dt>Torque</dt><dd>{formatDelta(vehicleDelta(previewVehicle).torque, 0)}</dd></div>
+                    <div><dt>Grip</dt><dd>{formatDelta(vehicleDelta(previewVehicle).grip)}</dd></div>
+                  </dl>
+                {:else}
+                  <p class="sr-muted text-sm">{vehicleStats(previewVehicle)}</p>
+                {/if}
+              </div>
+              {#if save.unlockedVehicles.includes(previewVehicle)}
+                <p class="sr-muted text-sm">{save.mastery[previewVehicle]?.runs ?? 0} runs · best {(save.mastery[previewVehicle]?.bestDistance ?? 0).toFixed(0)} m</p>
+                <button class={['sr-btn sr-btn-block', save.selectedVehicle === previewVehicle ? '' : 'sr-btn-primary']} disabled={save.selectedVehicle === previewVehicle} onclick={() => void chooseVehicle(previewVehicle)}>
+                  {save.selectedVehicle === previewVehicle ? 'Selected' : 'Select'}
+                </button>
+              {:else}
+                {#if save.currency < VEHICLES[previewVehicle].unlockCost}<p class="sr-muted text-sm">You need {VEHICLES[previewVehicle].unlockCost - save.currency} more coins.</p>{/if}
+                <button class="sr-btn sr-btn-primary sr-btn-block" disabled={!canUnlockVehicle(save, previewVehicle)} onclick={() => (pendingUnlock = previewVehicle)}>
+                  Unlock · {VEHICLES[previewVehicle].unlockCost}
+                </button>
+              {/if}
             {:else if garageTab === 'upgrades'}
+              <p class="sr-muted text-sm">Upgrades apply to every vehicle you own.</p>
               {#each upgrades as item}
-                <article class="sr-row">
+                <article class="sr-row" title={item.blurb}>
                   <div>
                     <h3 class="flex items-center gap-2 text-lg"><Icon name={iconFor(UPGRADE_ICONS, item.id, 'engine')} /> {item.label}</h3>
-                    <p class="sr-muted text-sm">{item.blurb}</p>
                     <StatPips value={save.upgrades[item.id]} max={UPGRADE_MAX_LEVEL} label={`${item.label} level`} />
-                    <p class="mt-1">Level {save.upgrades[item.id]} / {UPGRADE_MAX_LEVEL}</p>
+                    <p class="mt-1 text-sm">Level {save.upgrades[item.id]} / {UPGRADE_MAX_LEVEL}</p>
                     <p class="sr-muted text-sm" data-testid={`upgrade-preview-${item.id}`}>{upgradePreview(item.id)}</p>
                   </div>
                   <button
@@ -2000,88 +2105,90 @@
                 </article>
               {/each}
             {:else if garageTab === 'setup'}
-              <h3 class="mt-4 text-xl">Tuning preset</h3>
+              <h3 class="sr-subhead">Tuning</h3>
+              <div class="sr-stack">
               {#each Object.values(TUNING_PRESETS) as preset}
                 <button
-                  class={['sr-btn sr-btn-block mt-2 text-left', save.tuningPreset === preset.id ? 'sr-btn-primary' : '']}
+                  class={['sr-choice', save.tuningPreset === preset.id ? 'is-selected' : '']}
+                  aria-pressed={save.tuningPreset === preset.id}
                   data-testid={`tuning-${preset.id}`}
                   onclick={() => void chooseTuning(preset.id)}
                 >
-                  <span class="block">{preset.name}</span>
-                  <span class="block text-sm opacity-80">{preset.blurb}</span>
+                  <strong>{preset.name}</strong>
+                  <span>{preset.blurb}</span>
                 </button>
               {/each}
-              <h3 class="mt-4 flex items-center gap-2 text-xl"><Icon name="paint" /> Paint</h3>
-              <div class="mt-2 flex flex-wrap gap-2">
+              </div>
+              <h3 class="sr-subhead">Paint</h3>
+              <div class="sr-tiles">
                 {#each Object.values(PAINTS) as paint}
                   <button
-                    class="sr-btn"
+                    class={['sr-tile', save.cosmetics.paint === paint.id ? 'is-selected' : '']}
+                    aria-pressed={save.cosmetics.paint === paint.id}
                     disabled={!save.cosmetics.unlockedPaints.includes(paint.id) && !canBuyPaint(save, paint.id)}
                     onclick={() => void choosePaint(paint.id)}
                   >
-                    <span class={['sr-swatch mr-2', save.cosmetics.paint === paint.id ? 'is-selected' : '']} style={`background:${paintHex(paint.id, save.selectedVehicle)}`}></span>
-                    {save.cosmetics.paint === paint.id ? `${paint.name} · on` : save.cosmetics.unlockedPaints.includes(paint.id) ? paint.name : `${paint.name} · ${paint.cost}`}
+                    <span class="sr-swatch" style={`background:${paintHex(paint.id, save.selectedVehicle)}`}></span>
+                    <strong>{paint.name}</strong>{#if !save.cosmetics.unlockedPaints.includes(paint.id)}<small>{paint.cost} coins</small>{/if}
                   </button>
                 {/each}
               </div>
-              <h3 class="mt-4 flex items-center gap-2 text-xl"><Icon name="wheels" /> Wheels</h3>
-              <div class="mt-2 flex flex-wrap gap-2">
+              <h3 class="sr-subhead">Wheels</h3>
+              <div class="sr-tiles">
                 {#each Object.values(WHEEL_STYLES) as wheels}
                   <button
-                    class="sr-btn"
+                    class={['sr-tile', save.cosmetics.wheels === wheels.id ? 'is-selected' : '']}
+                    aria-pressed={save.cosmetics.wheels === wheels.id}
                     disabled={!save.cosmetics.unlockedWheels.includes(wheels.id) && !canBuyWheels(save, wheels.id)}
                     onclick={() => void chooseWheels(wheels.id)}
                   >
-                    <span class={['sr-wheel mr-2', save.cosmetics.wheels === wheels.id ? 'is-selected' : '']}><Icon name="wheels" /></span>
-                    {save.cosmetics.wheels === wheels.id ? `${wheels.name} · on` : save.cosmetics.unlockedWheels.includes(wheels.id) ? wheels.name : `${wheels.name} · ${wheels.cost}`}
+                    <span class="sr-wheel"><Icon name="wheels" size={30} /></span>
+                    <strong>{wheels.name}</strong>{#if !save.cosmetics.unlockedWheels.includes(wheels.id)}<small>{wheels.cost} coins</small>{/if}
                   </button>
                 {/each}
               </div>
             {:else}
-              <section class="sr-ticket mt-3" data-testid="garage-collection">
-                <p class="sr-kicker">Collection</p>
-                <p class="sr-muted mt-1 text-sm">Cosmetics change appearance only. Physics stay with upgrades and tuning.</p>
-                <div class="sr-driver-card mt-3" data-testid="driver-portrait">
-                  <span class="sr-helmet" style={`background:${HELMETS[save.driver.helmet].color}`}></span>
-                  <span class="sr-outfit" style={`background:${OUTFITS[save.driver.outfit].color}`}></span>
-                  <p>{HELMETS[save.driver.helmet].name} · {OUTFITS[save.driver.outfit].name}</p>
+              <section class="sr-collection" data-testid="garage-collection">
+                <div class="sr-driver-card" data-testid="driver-portrait">
+                  <RivalPortrait name="You" color={HELMETS[save.driver.helmet].color} suit={OUTFITS[save.driver.outfit].color} personality="driver" caption={false} />
+                  <div><p class="sr-stage-name">Your driver</p><p class="sr-muted text-sm">{HELMETS[save.driver.helmet].name} helmet · {OUTFITS[save.driver.outfit].name} suit</p><p class="sr-muted text-sm">Looks only. These never change how you drive.</p></div>
                 </div>
-                <h3 class="mt-4 text-xl">Accessories</h3>
-                <div class="mt-2 flex flex-wrap gap-2">
+                <h3 class="sr-subhead">Vehicle accessory</h3>
+                <div class="sr-tiles">
                   {#each Object.values(ACCESSORIES) as item}
-                    <button class="sr-btn" data-testid={`accessory-${item.id}`} disabled={!save.cosmetics.unlockedAccessories.includes(item.id) && !canBuyAccessory(save, item.id)} onclick={() => void chooseAccessory(item.id)}>
-                      {save.cosmetics.accessory === item.id ? `${item.name} · on` : save.cosmetics.unlockedAccessories.includes(item.id) ? item.name : `${item.name} · ${item.cost}`}
+                    <button class={['sr-tile', save.cosmetics.accessory === item.id ? 'is-selected' : '']} aria-pressed={save.cosmetics.accessory === item.id} data-testid={`accessory-${item.id}`} disabled={!save.cosmetics.unlockedAccessories.includes(item.id) && !canBuyAccessory(save, item.id)} onclick={() => void chooseAccessory(item.id)}>
+                      <strong>{item.name}</strong>{#if !save.cosmetics.unlockedAccessories.includes(item.id)}<small>{item.cost} coins</small>{/if}
                     </button>
                   {/each}
                 </div>
-                <h3 class="mt-4 flex items-center gap-2 text-xl"><Icon name="helmet" /> Helmets</h3>
-                <div class="mt-2 flex flex-wrap gap-2">
+                <h3 class="sr-subhead">Helmet</h3>
+                <div class="sr-tiles">
                   {#each Object.values(HELMETS) as item}
-                    <button class="sr-btn" data-testid={`helmet-${item.id}`} disabled={!save.driver.unlockedHelmets.includes(item.id) && !canBuyHelmet(save, item.id)} onclick={() => void chooseHelmet(item.id)}>
-                      {save.driver.helmet === item.id ? `${item.name} · on` : save.driver.unlockedHelmets.includes(item.id) ? item.name : `${item.name} · ${item.cost}`}
+                    <button class={['sr-tile', save.driver.helmet === item.id ? 'is-selected' : '']} aria-pressed={save.driver.helmet === item.id} data-testid={`helmet-${item.id}`} disabled={!save.driver.unlockedHelmets.includes(item.id) && !canBuyHelmet(save, item.id)} onclick={() => void chooseHelmet(item.id)}>
+                      <span class="sr-swatch" style={`background:${item.color}`}></span><strong>{item.name}</strong>{#if !save.driver.unlockedHelmets.includes(item.id)}<small>{item.cost} coins</small>{/if}
                     </button>
                   {/each}
                 </div>
-                <h3 class="mt-4 text-xl">Outfits</h3>
-                <div class="mt-2 flex flex-wrap gap-2">
+                <h3 class="sr-subhead">Suit</h3>
+                <div class="sr-tiles">
                   {#each Object.values(OUTFITS) as item}
-                    <button class="sr-btn" data-testid={`outfit-${item.id}`} disabled={!save.driver.unlockedOutfits.includes(item.id) && !canBuyOutfit(save, item.id)} onclick={() => void chooseOutfit(item.id)}>
-                      {save.driver.outfit === item.id ? `${item.name} · on` : save.driver.unlockedOutfits.includes(item.id) ? item.name : `${item.name} · ${item.cost}`}
+                    <button class={['sr-tile', save.driver.outfit === item.id ? 'is-selected' : '']} aria-pressed={save.driver.outfit === item.id} data-testid={`outfit-${item.id}`} disabled={!save.driver.unlockedOutfits.includes(item.id) && !canBuyOutfit(save, item.id)} onclick={() => void chooseOutfit(item.id)}>
+                      <span class="sr-swatch" style={`background:${item.color}`}></span><strong>{item.name}</strong>{#if !save.driver.unlockedOutfits.includes(item.id)}<small>{item.cost} coins</small>{/if}
                     </button>
                   {/each}
                 </div>
-                <p class="mt-3 text-sm">Trophies: {save.trophies.length ? save.trophies.join(', ') : 'None yet'}</p>
+                <h3 class="sr-subhead">Trophies</h3>
+                <p class="text-sm">{save.trophies.includes('summit-cup') ? 'Summit Cup, on the workshop shelf.' : 'None yet. Win the championship to put the Summit Cup in your workshop.'}</p>
               </section>
             {/if}
           </section>
         </div>
-        <button class="sr-btn sr-btn-block" data-testid="garage-back" onclick={() => { if (result) { game?.unsuspend(); screen = 'results'; } else void returnToMenu(); }}>Back</button>
       </div>
     </main>
   {/if}
 
   {#if pendingUpgrade}
-    <Dialog title="Confirm upgrade" testid="upgrade-dialog">
+    <Dialog title="Confirm upgrade" testid="upgrade-dialog" onclose={() => (pendingUpgrade = null)}>
       <p class="mt-3">{upgrades.find((item) => item.id === pendingUpgrade)?.label}: {upgradePreview(pendingUpgrade)}</p>
       <p class="sr-muted mt-1 text-sm">Cost {upgradeCost(pendingUpgrade, save.upgrades[pendingUpgrade])} coins.</p>
       <div class="mt-4 flex flex-col gap-3">
@@ -2092,7 +2199,7 @@
   {/if}
 
   {#if pendingUnlock}
-    <Dialog title="Confirm unlock" testid="unlock-dialog">
+    <Dialog title="Confirm unlock" testid="unlock-dialog" onclose={() => (pendingUnlock = null)}>
       <p class="mt-3">Unlock {VEHICLES[pendingUnlock].name} for {VEHICLES[pendingUnlock].unlockCost} coins?</p>
       <div class="mt-4 flex flex-col gap-3">
         <UiButton variant="primary" block testid="unlock-confirm" onclick={() => void unlock(pendingUnlock!)}>Confirm unlock</UiButton>
@@ -2104,15 +2211,15 @@
   {#if screen === 'settings'}
     <main class="sr-screen" data-testid="settings-screen">
       <div class="sr-shell sr-narrow sr-settings-shell">
-        <h2 class="sr-heading flex items-center justify-center gap-2"><Icon name="settings" size={28} /> Settings</h2>
+        <ScreenHead title="Settings" icon="settings" onback={() => { if (settingsReturn === 'paused') { game?.unsuspend(); screen = 'paused'; } else void returnToMenu(); }} />
         <div class="sr-settings">
           <div class="sr-tabs">
             <button class={['sr-tab', settingsTab === 'audio' ? 'is-selected' : '']} onclick={() => (settingsTab = 'audio')}><Icon name="audio" /> Audio</button>
             <button class={['sr-tab', settingsTab === 'graphics' ? 'is-selected' : '']} onclick={() => (settingsTab = 'graphics')}><Icon name="graphics" /> Graphics</button>
             <button class={['sr-tab', settingsTab === 'controls' ? 'is-selected' : '']} onclick={() => (settingsTab = 'controls')}><Icon name="access" /> Controls</button>
-            <button class={['sr-tab', settingsTab === 'data' ? 'is-selected' : '']} onclick={() => (settingsTab = 'data')}>Data</button>
+            <button class={['sr-tab', settingsTab === 'data' ? 'is-selected' : '']} onclick={() => (settingsTab = 'data')}><Icon name="records" /> Data</button>
           </div>
-          <div>
+          <div class="sr-panel">
             {#if settingsTab === 'audio'}
               <section>
                 <h3 class="sr-kicker">Audio</h3>
@@ -2151,14 +2258,14 @@
                 </label>
                 <label class="mt-3 flex flex-col gap-2">
                   Time of day
-                  <select class="sr-select" data-testid="time-of-day" value={save.timeOfDay} onchange={(e) => void persist({ ...save, timeOfDay: e.currentTarget.value as TimeOfDaySetting })}>
+                  <select class="sr-select" data-testid="time-of-day" value={save.timeOfDay} onchange={(e) => void updateSave({ ...save, timeOfDay: e.currentTarget.value as TimeOfDaySetting })}>
                     {#each TIME_OF_DAY_OPTIONS as option}
-                      <option value={option}>{option}</option>
+                      <option value={option}>{option === 'seeded' ? 'Different for each course' : `${option.slice(0, 1).toUpperCase()}${option.slice(1)}`}</option>
                     {/each}
                   </select>
                 </label>
                 <label class="mt-3 flex min-h-12 items-center gap-3">
-                  <input class="sr-check" type="checkbox" data-testid="headlights-toggle" checked={save.headlights} onchange={(e) => void persist({ ...save, headlights: e.currentTarget.checked })} />
+                  <input class="sr-check" type="checkbox" data-testid="headlights-toggle" checked={save.headlights} onchange={(e) => void updateSave({ ...save, headlights: e.currentTarget.checked })} />
                   Headlights
                 </label>
               </section>
@@ -2207,7 +2314,6 @@
             {/if}
           </div>
         </div>
-        <UiButton block onclick={() => { if (settingsReturn === 'paused') { game?.unsuspend(); screen = 'paused'; } else void returnToMenu(); }}>Back</UiButton>
       </div>
     </main>
   {/if}
@@ -2224,8 +2330,8 @@
     </div>
   {/if}
 
-  {#if portrait && !rotateHintDismissed && (screen === 'playing' || screen === 'paused')}
-    <div class="absolute inset-x-0 bottom-28 z-20 mx-auto flex w-[min(92vw,24rem)] items-center gap-2 bg-ridge/90 px-4 py-2 text-center text-sm" data-testid="rotate-hint">
+  {#if portrait && !rotateHintDismissed && screen === 'playing'}
+    <div class="sr-rotate-hint" data-testid="rotate-hint">
       <p class="flex-1">Landscape gives a wider view of the ridge. You can still drive in portrait.</p>
       <button class="pointer-events-auto sr-btn min-h-11 px-3" type="button" onclick={() => (rotateHintDismissed = true)}>Dismiss</button>
     </div>

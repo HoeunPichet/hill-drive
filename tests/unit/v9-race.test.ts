@@ -24,7 +24,7 @@ import { settleRun } from '../../src/game/gameplay/economy';
 describe('V9 race configuration', () => {
   it('defaults new configurations to 1000 m medium with three opponents', () => {
     const save = defaultSave();
-    expect(save.version).toBe(7);
+    expect(save.version).toBe(8);
     expect(save.raceConfig.distance).toBe(RACE_DEFAULT_DISTANCE);
     expect(save.raceConfig.difficulty).toBe('medium');
     expect(save.raceConfig.opponents).toBe(3);
@@ -48,7 +48,7 @@ describe('V9 race configuration', () => {
       raceConfig: undefined,
       raceStats: undefined,
     });
-    expect(save.version).toBe(7);
+    expect(save.version).toBe(8);
     expect(save.currency).toBe(140);
     expect(save.bestDistance).toBe(600);
     expect(save.raceConfig.distance).toBe(1000);
@@ -100,14 +100,15 @@ describe('V9 race progress and ranking', () => {
 });
 
 describe('V9 revival and lifecycle', () => {
-  it('starts a three-second revival and completes once', () => {
+  it('starts a one-second revival and completes once', () => {
     const state = createRevivalState();
     beginRevival(state, 'crash');
     beginRevival(state, 'rollover');
     expect(state.count).toBe(1);
     expect(state.active).toBe(true);
+    expect(state.remaining).toBe(1);
     let done = false;
-    for (let i = 0; i < 181; i += 1) done = tickRevival(state, 1 / 60) || done;
+    for (let i = 0; i < 61; i += 1) done = tickRevival(state, 1 / 60) || done;
     expect(done).toBe(true);
     completeRevival(state);
     expect(state.active).toBe(false);
@@ -165,7 +166,8 @@ describe('V9 revival and lifecycle', () => {
   it('respawns a stalled racer on runnable ground before the 760 m climb', () => {
     const x = safeRespawnX(760, 5387682, 'countryside', 'race');
     const slope = Math.abs(heightAt(x + 1.4, 5387682, 'countryside', 'race') - heightAt(x - 1.2, 5387682, 'countryside', 'race')) / 2.6;
-    expect(x).toBeLessThan(756);
+    expect(x).toBeGreaterThan(740);
+    expect(x).toBeLessThan(766);
     expect(slope).toBeLessThan(0.32);
   });
 

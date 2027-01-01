@@ -19,10 +19,10 @@ describe('v3 vehicle catalog and wheel transforms', () => {
       expect(Number.isFinite(tuning.wheelRadius)).toBe(true);
       expect(tuning.wheelRadius).toBeGreaterThan(0.2);
       expect(layout.wheelX).toBeGreaterThan(0.4);
-      expect(layout.wheelZ).toBeGreaterThan(0.2);
+      expect(layout.wheelZ).toBeGreaterThan(tuning.wheelCount === 2 ? -0.01 : 0.2);
       expect(layout.connectionY).toBeLessThan(0);
       const rest = restWheelVisuals(tuning);
-      expect(rest).toHaveLength(4);
+      expect(rest).toHaveLength(tuning.wheelCount);
       for (const wheel of rest) {
         expect(Number.isFinite(wheel.x + wheel.y + wheel.z)).toBe(true);
         expect(wheel.y).toBeLessThan(layout.connectionY);

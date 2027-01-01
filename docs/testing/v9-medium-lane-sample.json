@@ -4,35 +4,35 @@
     {
       "index": 1,
       "laneZ": 1.65,
-      "progress": 1000,
-      "finishedAt": 103.53333333333333,
-      "revivals": 4,
-      "fuel": 165.4,
-      "x": 1006,
-      "y": 4.94,
-      "upY": 1
+      "progress": 1136.9,
+      "finishedAt": 70.98333333333333,
+      "revivals": 2,
+      "fuel": 168.9,
+      "x": 1142.9,
+      "y": 3.05,
+      "upY": -0.96
     },
     {
       "index": 2,
       "laneZ": 2.45,
-      "progress": 1263,
-      "finishedAt": 79.26666666666667,
+      "progress": 1159.9,
+      "finishedAt": 66.43333333333334,
       "revivals": 1,
-      "fuel": 133,
-      "x": 1269,
-      "y": 11.69,
-      "upY": 0.99
+      "fuel": 171,
+      "x": 1165.9,
+      "y": 6.81,
+      "upY": 0.94
     },
     {
       "index": 3,
       "laneZ": 3.15,
-      "progress": 1160,
-      "finishedAt": 89.31666666666666,
-      "revivals": 2,
-      "fuel": 144.8,
-      "x": 1166,
-      "y": 7.15,
-      "upY": 0.98
+      "progress": 1000.1,
+      "finishedAt": 82.43333333333334,
+      "revivals": 3,
+      "fuel": 180.1,
+      "x": 1006.1,
+      "y": 5.16,
+      "upY": 1
     }
   ]
 }

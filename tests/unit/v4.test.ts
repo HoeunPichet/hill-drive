@@ -18,7 +18,7 @@ describe('v4 progression, challenges, and obstacles', () => {
       career: { completed: ['intro-ridge'], medals: { 'intro-ridge': 'gold' }, best: {}, claimed: ['intro-ridge'] },
       rotationClaimed: ['2026-12-30'],
     });
-    expect(save.version).toBe(7);
+    expect(save.version).toBe(8);
     expect(save.currency).toBe(90);
     expect(save.career.completed).toContain('intro-ridge');
     expect(save.rotationClaimed).toContain('2026-12-30');
@@ -129,6 +129,6 @@ describe('v4 progression, challenges, and obstacles', () => {
       ],
     );
     expect(isCompatibleGhost({ ...ghost, generatorVersion: 4 }, ghost)).toBe(false);
-    expect(ghostKey('countryside', 'challenge', 'ridge-runner', 1)).toContain('g6');
+    expect(ghostKey('countryside', 'challenge', 'ridge-runner', 1)).toContain('g8');
   });
 });

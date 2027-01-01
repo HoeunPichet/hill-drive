@@ -29,7 +29,8 @@ test('leaving a run disposes the gameplay engine', async ({ page }) => {
   await page.getByTestId('resume-button').click();
   await expect(page.getByTestId('hud')).toBeVisible();
   await page.getByTestId('pause-button').click();
-  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByTestId('return-menu').click();
+  await page.getByTestId('return-menu-confirm').click();
   await expect(page.getByTestId('main-menu')).toBeVisible();
   await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'false');
 });
@@ -274,7 +275,8 @@ test('repeated menu starts keep WebGL available', async ({ page }) => {
     await startMode(page, 'adventure');
     await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
     await page.getByTestId('pause-button').click();
-    await page.getByRole('button', { name: 'Main menu' }).click();
+    await page.getByTestId('return-menu').click();
+    await page.getByTestId('return-menu-confirm').click();
     await expect(page.getByTestId('main-menu')).toBeVisible();
     await expect(page.getByTestId('game-canvas')).toHaveAttribute('data-engine-live', 'false');
   }

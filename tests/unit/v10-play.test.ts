@@ -20,7 +20,7 @@ describe('V10 play hub and save migration', () => {
       lastRaceSeed: undefined,
       racePresets: undefined,
     });
-    expect(save.version).toBe(7);
+    expect(save.version).toBe(8);
     expect(save.currency).toBe(90);
     expect(save.lastPlay).toBeNull();
     expect(save.lastRaceSeed).toBeNull();

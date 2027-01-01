@@ -8,10 +8,10 @@
   },
   {
     "vehicleId": "summit-buggy",
-    "accelSteps": 53,
-    "cruise": 10.083813667297363,
+    "accelSteps": 49,
+    "cruise": 10.032644271850586,
     "brakeSteps": 66,
-    "brakeDistance": 4.828281402587891
+    "brakeDistance": 4.779067039489746
   },
   {
     "vehicleId": "peak-hauler",
@@ -22,16 +22,58 @@
   },
   {
     "vehicleId": "rally-car",
-    "accelSteps": 45,
-    "cruise": 10.169257164001465,
-    "brakeSteps": 70,
-    "brakeDistance": 5.116716384887695
+    "accelSteps": 55,
+    "cruise": 10.04752254486084,
+    "brakeSteps": 78,
+    "brakeDistance": 6.031015396118164
   },
   {
     "vehicleId": "monster-truck",
-    "accelSteps": 96,
-    "cruise": 10.075510025024414,
+    "accelSteps": 92,
+    "cruise": 10.06140422821045,
     "brakeSteps": 104,
-    "brakeDistance": 7.3079681396484375
+    "brakeDistance": 7.2472124099731445
+  },
+  {
+    "vehicleId": "dirt-bike",
+    "accelSteps": 79,
+    "cruise": 10.07307243347168,
+    "brakeSteps": 47,
+    "brakeDistance": 3.167470932006836
+  },
+  {
+    "vehicleId": "adventure-bike",
+    "accelSteps": 94,
+    "cruise": 10.050352096557617,
+    "brakeSteps": 57,
+    "brakeDistance": 3.8990888595581055
+  },
+  {
+    "vehicleId": "modern-rally",
+    "accelSteps": 44,
+    "cruise": 10.130192756652832,
+    "brakeSteps": 72,
+    "brakeDistance": 5.540010452270508
+  },
+  {
+    "vehicleId": "adventure-suv",
+    "accelSteps": 90,
+    "cruise": 10.013497352600098,
+    "brakeSteps": 85,
+    "brakeDistance": 5.921360969543457
+  },
+  {
+    "vehicleId": "performance-pickup",
+    "accelSteps": 86,
+    "cruise": 10.046199798583984,
+    "brakeSteps": 95,
+    "brakeDistance": 6.592240333557129
+  },
+  {
+    "vehicleId": "electric-offroader",
+    "accelSteps": 81,
+    "cruise": 10.020742416381836,
+    "brakeSteps": 133,
+    "brakeDistance": 8.886221885681152
   }
 ]

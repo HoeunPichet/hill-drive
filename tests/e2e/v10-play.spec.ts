@@ -22,7 +22,8 @@ test('quick play appears after a valid run and locked biomes cannot start', asyn
   await startMode(page, 'adventure');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('pause-button').click();
-  await page.getByRole('button', { name: 'Main menu' }).click();
+  await page.getByTestId('return-menu').click();
+  await page.getByTestId('return-menu-confirm').click();
   await openPlayHub(page);
   await expect(page.getByTestId('play-quick')).toBeVisible();
   await page.getByTestId('play-mode-adventure').click();

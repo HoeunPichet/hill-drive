@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { openModeConfig, openPlayHub, startMode } from './nav';
 
-const shotDir = resolve('docs/testing/v10-after');
+const shotDir = resolve('docs/testing/v11-after');
 
 test.beforeAll(() => {
   mkdirSync(shotDir, { recursive: true });
@@ -51,7 +51,7 @@ test('plays Bot Race, records HUD progress, and captures screens', async ({ page
   await page.screenshot({ path: resolve(shotDir, 'race-drive-1280.png') });
 
   expect(distance).toBeGreaterThan(8);
-  expect(strip).toMatch(/Ridge/);
+  expect(strip).toMatch(/Blaze/);
   expect(strip).toMatch(/You/);
   expect(place).toMatch(/\/4/);
   expect(perf.length).toBeGreaterThan(0);

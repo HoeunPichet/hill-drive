@@ -242,7 +242,7 @@ test('starting Dune Gate does not unlock Desert for free play', async ({ page })
   await page.getByRole('button', { name: 'Back' }).click();
   await startMode(page, 'adventure');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('hud')).toContainText('Drive farther');
+  await expect(page.getByTestId('hud')).toContainText('Drive as far as you can');
 });
 
 test('career, practice, records, and coin HUD icon are reachable', async ({ page }) => {

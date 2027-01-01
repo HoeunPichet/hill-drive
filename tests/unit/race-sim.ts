@@ -5,6 +5,7 @@ import {
   applyDrive,
   clampVehicleSpeed,
   constrainPlanar,
+  groundedCount,
   isGrounded,
   pitchFromPose,
   readPose,
@@ -16,6 +17,12 @@ import { BIOMES } from '../../src/game/terrain/biomes';
 import { heightAt } from '../../src/game/terrain/height';
 import { buildChunkMesh } from '../../src/game/terrain/mesh';
 import { createBotMemory, decideBot, observeTerrain, type BotObservation, type BotProfile } from '../../src/game/race/bots';
+import { rushAirScale, rushEngineScale, rushSpeedCap, rushTopScale, createRush, updateRush, awardRushGoal } from '../../src/game/gameplay/rush';
+import { createRun, updateRaceRunProgress, noteAirVelocity } from '../../src/game/gameplay/run';
+import { obstacleIsFair, type Obstacle } from '../../src/game/terrain/obstacles';
+import { courseObstacles, encountersForCourse, jumpsFromEncounters } from '../../src/game/joy/director';
+import { createGoalTracker, stepGoals, ENCOUNTER_RUSH, type GoalOutcome } from '../../src/game/joy/goals';
+import { spawnObstacleBody, stepFerryBody } from '../../src/game/physics/obstacleBody';
 import { beginRevival, completeRevival, createRevivalState, detectRevivalReason, safeRespawnX, safeRespawnY, tickRevival } from '../../src/game/race/revival';
 
 const DT = 1 / 60;
@@ -30,7 +37,7 @@ export function botDriver(profile: BotProfile, seed: number, botIndex: number): 
   return (view, step) => decideBot(profile, view, memory, DT, seed, botIndex, step * DT);
 }
 
-/** One racer alone on a race course with the race revival rules. Obstacles and grip zones are left out. */
+/** One racer alone on a race course with the race revival rules. Grip zones are left out, and so are obstacles unless asked for. */
 export function driveCourse(options: {
   seed: number;
   biome: BiomeId;
@@ -38,7 +45,13 @@ export function driveCourse(options: {
   distance: number;
   lookAhead: number;
   driver: Driver;
-}): { time: number; finished: boolean; revivals: number } {
+  /** Full race rules: the course jumps, encounter goals, and a Rush meter pressed when this returns true. */
+  rush?: (view: BotObservation, readySeconds: number) => boolean;
+  /** Put the logs, rocks, ramps, and moving ferries of the course on the road. */
+  obstacles?: boolean;
+  /** Called after each step, for tests that follow one place on the course. */
+  onStep?: (x: number, speed: number, time: number) => void;
+}): { time: number; finished: boolean; revivals: number; rushes: number; goals: GoalOutcome[]; landings: number } {
   const { seed, biome, distance, lookAhead, driver } = options;
   const world = new RAPIER.World({ x: 0, y: -18, z: 0 });
   world.timestep = DT;
@@ -62,6 +75,25 @@ export function driveCourse(options: {
       }
     }
   };
+  const encounters = options.rush ? encountersForCourse(seed, biome, 'race', { distance }) : [];
+  for (const jump of jumpsFromEncounters(encounters, seed, 'race')) spawnObstacleBody(RAPIER, world, jump);
+  const ferries: { body: RAPIER.RigidBody; obstacle: Obstacle }[] = [];
+  if (options.obstacles) {
+    const jumps = jumpsFromEncounters(encounters, seed, 'race');
+    for (let index = 0; index <= Math.ceil((distance + 6) / CHUNK_LENGTH); index += 1) {
+      for (const obstacle of courseObstacles(index, seed, biome, 'race', jumps)) {
+        if (!obstacle.solid || obstacle.kind === 'jump' || !obstacleIsFair(obstacle, seed, biome, 'race')) continue;
+        const body = spawnObstacleBody(RAPIER, world, obstacle);
+        if (obstacle.kind === 'ferry') ferries.push({ body, obstacle });
+      }
+    }
+  }
+  const tracker = createGoalTracker();
+  const goals: GoalOutcome[] = [];
+  const meter = createRush(Boolean(options.rush));
+  const run = createRun('sim', seed, 9999, biome, 'race', distance);
+  let readySeconds = 0;
+  let flying = 0;
   const ground = (x: number) => heightAt(x, seed, biome, 'race');
   sync(6);
   const vehicle = spawnVehicle(RAPIER, world, VEHICLES[options.vehicle], 6, ground(6) + 1.35);
@@ -79,10 +111,7 @@ export function driveCourse(options: {
       constrainPlanar(vehicle);
       completeRevival(revival);
     }
-    input = revival.active
-      ? { throttle: 0, brake: 0 }
-      : driver(
-          {
+    const view: BotObservation = {
             x: pose.x,
             speed: vehicle.controller.currentVehicleSpeed(),
             pitch: pitchFromPose(pose),
@@ -90,16 +119,38 @@ export function driveCourse(options: {
             upY: upYFromPose(pose),
             fuelRatio: 1,
             ...observeTerrain(pose.x, lookAhead, ground),
-          },
-          step,
-        );
-    applyDrive(vehicle, input.throttle, input.brake, DT, 1, 1);
+    };
+    input = revival.active ? { throttle: 0, brake: 0 } : driver(view, step);
+    applyDrive(vehicle, input.throttle, input.brake, DT, 1, 1, { engine: rushEngineScale(meter), top: rushTopScale(meter), air: rushAirScale(meter) });
+    for (const ferry of ferries) stepFerryBody(ferry.body, ferry.obstacle, step * DT);
     vehicle.controller.updateVehicle(DT, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC);
     world.step();
     constrainPlanar(vehicle);
-    clampVehicleSpeed(vehicle);
+    clampVehicleSpeed(vehicle, rushSpeedCap(VEHICLES[options.vehicle].maxSpeed + 3.2, meter));
     const next = readPose(vehicle);
+    if (options.rush) {
+      const speed = vehicle.controller.currentVehicleSpeed();
+      const vy = vehicle.body.linvel().y;
+      noteAirVelocity(run, vy);
+      const grounded = isGrounded(vehicle);
+      const landedAirTime = grounded ? flying : 0;
+      flying = grounded ? 0 : flying + DT;
+      updateRaceRunProgress(run, next.x, pitchFromPose(next), upYFromPose(next), speed, grounded, input.throttle, DT, 0, groundedCount(vehicle), vy, true, VEHICLES[options.vehicle].wheelCount === 2 ? 1 : 2);
+      readySeconds = meter.ready ? readySeconds + DT : 0;
+      updateRush(meter, {
+        dt: DT, distance: run.distance, speed, grounded, throttle: input.throttle, cleanLandings: run.cleanLandings, flips: run.flips,
+        landedAirTime, activate: !revival.active && meter.ready && options.rush(view, readySeconds), paused: false,
+      });
+      const outcome = stepGoals(tracker, encounters, {
+        dt: DT, x: next.x, speed, maxSpeed: VEHICLES[options.vehicle].maxSpeed, throttle: input.throttle, cleanLandings: run.cleanLandings,
+      });
+      if (outcome) {
+        goals.push(outcome);
+        if (outcome.cleared) awardRushGoal(meter, ENCOUNTER_RUSH);
+      }
+    }
     maxX = Math.max(maxX, next.x);
+    options.onStep?.(next.x, vehicle.controller.currentVehicleSpeed(), step * DT);
     if (revival.active) continue;
     const reason = detectRevivalReason({
       x: next.x, y: next.y, z: next.z, upY: upYFromPose(next), speed: vehicle.controller.currentVehicleSpeed(), grounded: isGrounded(vehicle),
@@ -108,5 +159,5 @@ export function driveCourse(options: {
     if (reason) beginRevival(revival, reason);
   }
   world.free();
-  return { time: step * DT, finished: maxX >= distance + 6, revivals: revival.count };
+  return { time: step * DT, finished: maxX >= distance + 6, revivals: revival.count, rushes: meter.activations, goals, landings: run.cleanLandings };
 }

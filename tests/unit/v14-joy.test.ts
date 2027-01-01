@@ -37,8 +37,7 @@ describe('V14 Project Joy', () => {
     const again = encountersForCourse(5370206, 'countryside', 'adventure');
     expect(first).toEqual(again);
     expect(first.some((item) => item.kind === 'hazard')).toBe(true);
-    expect(first.length).toBeGreaterThan(1);
-    expect(first.length).toBeLessThanOrEqual(6);
+    expect(first.length).toBeGreaterThan(20);
     const hazard = eventsForCourse(5370206, 'countryside')[0]!;
     expect(hazardEventsFromEncounters(first)[0]?.startX).toBe(hazard.startX);
     const warned = first.find((item) => item.kind !== 'hazard') ?? first[0]!;
@@ -74,7 +73,8 @@ describe('V14 Project Joy', () => {
     expect(noteCleanLanding(tracker, 1, 40)?.label).toBe('Clean landing');
     expect(noteCleanLanding(tracker, 2, 42)).toBeNull();
     expect(noteOvertake(tracker, 2, 3, 120)?.kind).toBe('overtake');
-    expect(noteCloseFinish(tracker, 12, 1000)?.kind).toBe('close-finish');
+    expect(noteCloseFinish(tracker, 12, 1000)).toBeNull();
+    expect(noteCloseFinish(tracker, 0.4, 1000, 'Blaze')?.label).toBe('0.40 s from Blaze');
     expect(tracker.moments.length).toBeLessThanOrEqual(6);
   });
 
@@ -86,9 +86,9 @@ describe('V14 Project Joy', () => {
       { id: 'bot-2', name: 'Atlas', mark: 'A', place: 3, finishTime: 84, finished: true, dnf: false, revivals: 1, isPlayer: false, progress: 1000 },
       { id: 'bot-3', name: 'Maverick', mark: 'M', place: 4, finishTime: 86, finished: true, dnf: false, revivals: 0, isPlayer: false, progress: 1000 },
     ];
-    let next = recordRivalStories(save, standings, true, true, false);
-    next = recordRivalStories(next, standings, true, false, true);
-    next = recordRivalStories(next, standings, true, false, true);
+    let next = recordRivalStories(save, standings, false);
+    next = recordRivalStories(next, standings, true);
+    next = recordRivalStories(next, standings, true);
     expect(next.joy.rivals['bot-1']?.wins).toBe(3);
     expect(next.joy.rivals['bot-1']?.rematches).toBe(2);
     next = settleJoyRewards(next);

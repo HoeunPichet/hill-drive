@@ -1,8 +1,10 @@
 import { DEFAULT_SEED } from '../../shared/config';
-import type { BiomeId } from '../../shared/types';
+import type { BiomeId, ModeId } from '../../shared/types';
 import { BIOMES } from '../terrain/biomes';
 import { starterFitsCourse } from '../terrain/director';
 import { validateCourse } from '../terrain/validate';
+import { encountersForCourse } from './director';
+import type { EncounterKind } from './state';
 
 const MAX_COURSE_RESULTS = 96;
 const courseResults = new Map<string, boolean>();
@@ -11,14 +13,27 @@ export function defaultAdventureSeed(biome: BiomeId): number {
   return (DEFAULT_SEED + BIOMES[biome].seedSalt) >>> 0;
 }
 
-export function adventureCourseOk(seed: number, biome: BiomeId): boolean {
-  const key = `${seed >>> 0}:${biome}`;
+export function courseOk(seed: number, biome: BiomeId, mode: ModeId): boolean {
+  const key = `${seed >>> 0}:${biome}:${mode}`;
   const known = courseResults.get(key);
   if (known !== undefined) return known;
-  const ok = validateCourse(seed >>> 0, biome, 'adventure', 16).ok && starterFitsCourse(seed >>> 0, 'adventure', biome);
+  const ok = validateCourse(seed >>> 0, biome, mode, mode === 'adventure' ? 16 : 22).ok && starterFitsCourse(seed >>> 0, mode, biome);
   if (courseResults.size >= MAX_COURSE_RESULTS) courseResults.delete(courseResults.keys().next().value!);
   courseResults.set(key, ok);
   return ok;
+}
+
+export function adventureCourseOk(seed: number, biome: BiomeId): boolean {
+  return courseOk(seed, biome, 'adventure');
+}
+
+/** First valid course at or after a wanted seed. A dated or staged activity gets the same one on every start. */
+export function courseSeedFrom(wanted: number, biome: BiomeId, mode: ModeId): number {
+  for (let i = 0; i < 48; i += 1) {
+    const seed = (wanted + i * 7907) >>> 0;
+    if (courseOk(seed, biome, mode)) return seed;
+  }
+  return defaultAdventureSeed(biome);
 }
 
 export function resolveAdventureSeed(biome: BiomeId, requested: number | null | undefined): number {
@@ -30,11 +45,17 @@ export function resolveAdventureSeed(biome: BiomeId, requested: number | null | 
   return pickFreshAdventureSeed(biome, fallback);
 }
 
-export function pickFreshAdventureSeed(biome: BiomeId, previous: number | null): number {
+/** A new valid ridge. It also opens with different goals from the last run when one of the next few seeds allows it. */
+export function pickFreshAdventureSeed(biome: BiomeId, previous: number | null, recent: EncounterKind[] = []): number {
+  let spare: number | null = null;
   const origin = ((previous ?? defaultAdventureSeed(biome)) + 6151) >>> 0;
   for (let i = 0; i < 64; i += 1) {
     const seed = (origin + i * 97327) >>> 0;
-    if (seed !== previous && adventureCourseOk(seed, biome)) return seed;
+    if (seed === previous || !adventureCourseOk(seed, biome)) continue;
+    spare ??= seed;
+    const opening = encountersForCourse(seed, biome, 'adventure', { distance: 420 }).map((item) => item.kind);
+    if (opening.slice(0, 3).join() !== recent.slice(0, 3).join()) return seed;
+    if (i > 12) break;
   }
-  return defaultAdventureSeed(biome);
+  return spare ?? defaultAdventureSeed(biome);
 }

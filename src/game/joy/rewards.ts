@@ -1,43 +1,58 @@
 import type { SaveData } from '../../shared/types';
 import type { JoyRewardId } from './state';
 
+export const EMBER_LID_WINS = 3;
+export const BANNER_MOMENT_KINDS = 4;
+
+export interface JoyRewardInfo {
+  id: JoyRewardId;
+  name: string;
+  how: string;
+  have: number;
+  need: number;
+  owned: boolean;
+}
+
 export function grantJoyReward(save: SaveData, id: JoyRewardId): SaveData {
   if (save.joy.grantedRewards.includes(id)) return save;
-  let next = { ...save, joy: { ...save.joy, grantedRewards: [...save.joy.grantedRewards, id] } };
-  if (id === 'festival-moss' && !next.cosmetics.unlockedPaints.includes('moss')) {
-    next = {
-      ...next,
-      cosmetics: { ...next.cosmetics, unlockedPaints: [...next.cosmetics.unlockedPaints, 'moss'] },
-    };
+  const next = { ...save, joy: { ...save.joy, grantedRewards: [...save.joy.grantedRewards, id] } };
+  if (id === 'festival-moss') {
+    return { ...next, cosmetics: { ...next.cosmetics, unlockedPaints: withItem(next.cosmetics.unlockedPaints, 'moss') } };
   }
-  if (id === 'expedition-night-lid' && !next.driver.unlockedHelmets.includes('night')) {
-    next = {
-      ...next,
-      driver: { ...next.driver, unlockedHelmets: [...next.driver.unlockedHelmets, 'night'] },
-    };
+  if (id === 'legend-banner') {
+    return { ...next, cosmetics: { ...next.cosmetics, unlockedAccessories: withItem(next.cosmetics.unlockedAccessories, 'banner') } };
   }
-  if (id === 'rival-ember-lid' && !next.driver.unlockedHelmets.includes('ember')) {
-    next = {
-      ...next,
-      driver: { ...next.driver, unlockedHelmets: [...next.driver.unlockedHelmets, 'ember'] },
-    };
-  }
-  if (id === 'legend-banner' && !next.cosmetics.unlockedAccessories.includes('banner')) {
-    next = {
-      ...next,
-      cosmetics: { ...next.cosmetics, unlockedAccessories: [...next.cosmetics.unlockedAccessories, 'banner'] },
-    };
-  }
-  return next;
+  const helmet = id === 'expedition-night-lid' ? 'night' : 'ember';
+  return { ...next, driver: { ...next.driver, unlockedHelmets: withItem(next.driver.unlockedHelmets, helmet) } };
+}
+
+function withItem<T>(items: T[], item: T): T[] {
+  return items.includes(item) ? items : [...items, item];
+}
+
+function momentKinds(save: SaveData): number {
+  return new Set(save.joy.lastMoments.map((moment) => moment.kind)).size;
+}
+
+/** Every reward that only play can unlock, with the live count, so a screen can show the way to it. */
+export function joyRewards(save: SaveData): JoyRewardInfo[] {
+  const row = (id: JoyRewardId, name: string, how: string, have: number, need: number): JoyRewardInfo => {
+    const owned = save.joy.grantedRewards.includes(id);
+    return { id, name, how, have: owned ? need : Math.min(need, have), need, owned };
+  };
+  return [
+    row('festival-moss', 'Moss paint', 'Clear any Festival activity', save.joy.festivalClears.length, 1),
+    row('expedition-night-lid', 'Night helmet', 'Finish an Expedition', save.joy.expedition.runs, 1),
+    row('rival-ember-lid', 'Ember helmet', `Beat Blaze ${EMBER_LID_WINS} times`, save.joy.rivals['bot-1']?.wins ?? 0, EMBER_LID_WINS),
+    row('legend-banner', 'Summit banner', `Earn ${BANNER_MOMENT_KINDS} different moments in one run`, momentKinds(save), BANNER_MOMENT_KINDS),
+  ];
 }
 
 export function settleJoyRewards(save: SaveData): SaveData {
   let next = save;
-  const festivalWins = next.joy.festivalClears.length;
-  if (festivalWins >= 1) next = grantJoyReward(next, 'festival-moss');
-  if (next.joy.expedition.completed) next = grantJoyReward(next, 'expedition-night-lid');
-  const rivalWins = Object.values(next.joy.rivals).reduce((sum, story) => sum + story.wins, 0);
-  if (rivalWins >= 3) next = grantJoyReward(next, 'rival-ember-lid');
-  if (next.joy.lastMoments.length >= 3) next = grantJoyReward(next, 'legend-banner');
+  for (const reward of joyRewards(save)) {
+    if (!reward.owned && reward.have >= reward.need) next = grantJoyReward(next, reward.id);
+  }
   return next;
 }
+

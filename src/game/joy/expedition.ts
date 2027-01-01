@@ -10,7 +10,8 @@ export interface ExpeditionRoute {
   biome: BiomeId;
   raceDistance?: number;
   raceDifficulty?: RaceDifficulty;
-  rewardHint: string;
+  /** Paid when the stage is finished. */
+  coins: number;
 }
 
 export interface ExpeditionStage {
@@ -19,80 +20,93 @@ export interface ExpeditionStage {
   routes: [ExpeditionRoute, ExpeditionRoute];
 }
 
+/** What a run must prove before it may finish a stage. */
+export interface ExpeditionRun {
+  stageIndex: number;
+  routeId: ExpeditionRouteId;
+  mode: ModeId;
+  biome: BiomeId;
+}
+
+export const EXPEDITION_FINISH_COINS = 150;
+export const EXPEDITION_BOLD_BONUS = 60;
+
 export const EXPEDITION_STAGES: ExpeditionStage[] = [
   {
     id: 'pine-choice',
-    title: 'Pine approach',
+    title: 'The approach',
     routes: [
       {
         id: 'safe',
-        title: 'Marked gate',
-        blurb: 'A short Hill Challenge with a readable finish.',
-        difficulty: 'Introductory',
+        title: 'Marked trail',
+        blurb: 'A short Hill Challenge. Reach the gate at your own pace.',
+        difficulty: 'Gentle',
         mode: 'challenge',
         biome: 'countryside',
-        rewardHint: 'Safe route. Clear objective.',
+        coins: 50,
       },
       {
         id: 'bold',
-        title: 'Clocked climb',
-        blurb: 'A Time Trial on the same ridge. Faster, less forgiving.',
-        difficulty: 'Intermediate',
-        mode: 'time-trial',
+        title: 'Blaze on your tail',
+        blurb: 'A 1,000 m race against an easy field.',
+        difficulty: 'Lively',
+        mode: 'race',
         biome: 'countryside',
-        rewardHint: 'Bold route. Same ridge, tighter clock.',
+        raceDistance: 1000,
+        raceDifficulty: 'easy',
+        coins: 110,
       },
     ],
   },
   {
     id: 'dust-choice',
-    title: 'Dust crossing',
+    title: 'The crossing',
     routes: [
       {
         id: 'safe',
-        title: 'Dune gate',
-        blurb: 'Desert Hill Challenge. Keep momentum without rushing the drops.',
-        difficulty: 'Intermediate',
-        mode: 'challenge',
+        title: 'Long way round',
+        blurb: 'A 480 m Time Trial. Only the finish counts here.',
+        difficulty: 'Steady',
+        mode: 'time-trial',
         biome: 'desert',
-        rewardHint: 'Safe route if Desert is open.',
+        coins: 80,
       },
       {
         id: 'bold',
-        title: 'Sand heat',
-        blurb: 'A 1,000 m Desert Bot Race. Revival stays on.',
-        difficulty: 'Advanced',
+        title: 'Straight through',
+        blurb: 'A 1,000 m race against a medium field.',
+        difficulty: 'Demanding',
         mode: 'race',
         biome: 'desert',
         raceDistance: 1000,
         raceDifficulty: 'medium',
-        rewardHint: 'Bold route. Rivals share the same course.',
+        coins: 170,
       },
     ],
   },
   {
     id: 'summit-choice',
-    title: 'Summit finish',
+    title: 'The summit',
     routes: [
       {
         id: 'safe',
-        title: 'Highland gate',
-        blurb: 'Snow Hill Challenge. Brake early on ice.',
-        difficulty: 'Intermediate',
+        title: 'Switchback gate',
+        blurb: 'One last Hill Challenge on low grip.',
+        difficulty: 'Steady',
         mode: 'challenge',
         biome: 'snow',
-        rewardHint: 'Safe route if Snow Highlands is open.',
+        coins: 110,
       },
       {
         id: 'bold',
-        title: 'Cup pace',
-        blurb: 'A 1,000 m Snow Bot Race against the named rivals.',
-        difficulty: 'Advanced',
+        title: 'Summit heat',
+        blurb: 'A 2,000 m race against the rivals at full pace.',
+        difficulty: 'Hard',
         mode: 'race',
         biome: 'snow',
-        raceDistance: 1000,
-        raceDifficulty: 'medium',
-        rewardHint: 'Bold route. Same revival rules as Bot Race.',
+        raceDistance: 2000,
+        raceDifficulty: 'hard',
+        coins: 260,
       },
     ],
   },
@@ -103,10 +117,12 @@ export function currentExpeditionStage(save: SaveData): ExpeditionStage | null {
   return EXPEDITION_STAGES[save.joy.expedition.stageIndex] ?? null;
 }
 
+/** A locked environment is replaced by one the player owns, a different one for each stage when possible. */
 export function routeBiome(save: SaveData, route: ExpeditionRoute): BiomeId {
   if (save.unlockedBiomes.includes(route.biome)) return route.biome;
-  if (save.unlockedBiomes.includes('countryside')) return 'countryside';
-  return save.unlockedBiomes[0] ?? 'countryside';
+  if (save.unlockedBiomes.length === 0) return 'countryside';
+  const stage = EXPEDITION_STAGES.findIndex((item) => item.routes.includes(route));
+  return save.unlockedBiomes[Math.max(0, stage) % save.unlockedBiomes.length]!;
 }
 
 export function routeAvailable(save: SaveData, route: ExpeditionRoute): boolean {
@@ -114,19 +130,18 @@ export function routeAvailable(save: SaveData, route: ExpeditionRoute): boolean 
   return save.unlockedVehicles.includes(vehicleId) && save.unlockedBiomes.includes(routeBiome(save, route));
 }
 
+/** Each stage has its own ground, and a new Expedition does not repeat the last one. */
+export function expeditionSeed(save: SaveData, routeId: ExpeditionRouteId): number {
+  const { runs, stageIndex } = save.joy.expedition;
+  return (40_009 + runs * 7_919 + stageIndex * 1_301 + (routeId === 'bold' ? 613 : 0)) >>> 0;
+}
+
 export function startExpedition(save: SaveData, vehicleId: VehicleId): SaveData {
   return {
     ...save,
     joy: {
       ...save.joy,
-      expedition: {
-        active: true,
-        stageIndex: 0,
-        routeId: null,
-        vehicleId,
-        completed: false,
-        claimed: save.joy.expedition.claimed,
-      },
+      expedition: { ...save.joy.expedition, active: true, stageIndex: 0, routeId: null, vehicleId, completed: false, bolds: 0 },
     },
   };
 }
@@ -136,40 +151,54 @@ export function chooseExpeditionRoute(save: SaveData, routeId: ExpeditionRouteId
   return { ...save, joy: { ...save.joy, expedition: { ...save.joy.expedition, routeId } } };
 }
 
+export function expeditionFinishCoins(bolds: number): number {
+  return EXPEDITION_FINISH_COINS + bolds * EXPEDITION_BOLD_BONUS;
+}
+
+/** Finishes the chosen stage and pays its route. The last stage also pays for the whole trip. */
 export function completeExpeditionStage(save: SaveData): SaveData {
-  if (!save.joy.expedition.active || !save.joy.expedition.routeId) return save;
-  const nextIndex = save.joy.expedition.stageIndex + 1;
-  if (nextIndex >= EXPEDITION_STAGES.length) {
-    return {
-      ...save,
-      joy: {
-        ...save.joy,
-        expedition: { ...save.joy.expedition, active: false, completed: true, routeId: null, stageIndex: EXPEDITION_STAGES.length },
-      },
-    };
-  }
+  const { expedition } = save.joy;
+  if (!expedition.active || !expedition.routeId) return save;
+  const route = EXPEDITION_STAGES[expedition.stageIndex]?.routes.find((item) => item.id === expedition.routeId);
+  if (!route) return save;
+  const bolds = expedition.bolds + (route.id === 'bold' ? 1 : 0);
+  const stageIndex = expedition.stageIndex + 1;
+  const done = stageIndex >= EXPEDITION_STAGES.length;
   return {
     ...save,
-    joy: { ...save.joy, expedition: { ...save.joy.expedition, stageIndex: nextIndex, routeId: null } },
+    currency: save.currency + route.coins + (done ? expeditionFinishCoins(bolds) : 0),
+    joy: {
+      ...save.joy,
+      expedition: {
+        ...expedition,
+        active: !done,
+        completed: done,
+        routeId: null,
+        stageIndex,
+        bolds,
+        runs: expedition.runs + (done ? 1 : 0),
+      },
+    },
   };
+}
+
+/** Only the run that was started for this stage may finish it. */
+export function expeditionRunCounts(save: SaveData, started: ExpeditionRun, run: { mode: ModeId; biome: BiomeId; finished: boolean }): boolean {
+  const { expedition } = save.joy;
+  return (
+    run.finished &&
+    expedition.active &&
+    expedition.stageIndex === started.stageIndex &&
+    expedition.routeId === started.routeId &&
+    run.mode === started.mode &&
+    run.biome === started.biome
+  );
 }
 
 export function pauseExpedition(save: SaveData): SaveData {
-  return {
-    ...save,
-    joy: {
-      ...save.joy,
-      expedition: { ...save.joy.expedition, routeId: null },
-    },
-  };
+  return { ...save, joy: { ...save.joy, expedition: { ...save.joy.expedition, routeId: null } } };
 }
 
 export function abandonExpedition(save: SaveData): SaveData {
-  return {
-    ...save,
-    joy: {
-      ...save.joy,
-      expedition: { ...save.joy.expedition, active: false, routeId: null },
-    },
-  };
+  return { ...save, joy: { ...save.joy, expedition: { ...save.joy.expedition, active: false, routeId: null } } };
 }

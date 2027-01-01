@@ -8,73 +8,96 @@ export interface FestivalActivity {
   title: string;
   blurb: string;
   length: FestivalLength;
+  /** Honest length for a first attempt. */
+  time: string;
   mode: ModeId;
   biome: BiomeId;
   vehicleId: VehicleId;
+  /** Starting point for the day's own course. The start flow moves on to the next seed that passes validation. */
+  seed: number;
   raceDistance?: number;
   raceDifficulty?: RaceDifficulty;
-  rewardHint: string;
+  /** Encounter goals to clear in one Adventure run. */
+  goals?: number;
+  coins: number;
 }
 
-const LENGTH_COPY: Record<FestivalLength, string> = {
-  short: 'About two minutes',
-  medium: 'A focused ridge run',
-  long: 'A full race session',
-};
+/** What a run must prove before it may clear an activity. */
+export interface FestivalRun {
+  mode: ModeId;
+  biome: BiomeId;
+  finished: boolean;
+  goalsCleared: number;
+}
+
+export const FESTIVAL_DAY_BONUS = 180;
 
 export function festivalDateKey(save: SaveData, today = localDateKey()): string {
   return save.joy.festivalReplayDate && /^\d{4}-\d{2}-\d{2}$/.test(save.joy.festivalReplayDate) ? save.joy.festivalReplayDate : today;
 }
 
 export function festivalBoard(save: SaveData, dateKey = festivalDateKey(save)): FestivalActivity[] {
-  const unlocked = save.unlockedBiomes;
+  const day = hashDate(dateKey);
+  const biomes = save.unlockedBiomes.length ? save.unlockedBiomes : (['countryside'] as BiomeId[]);
   const vehicleId = save.unlockedVehicles.includes(save.selectedVehicle) ? save.selectedVehicle : save.unlockedVehicles[0]!;
-  const pick = (salt: number, fallback: BiomeId): BiomeId => {
-    const pool = unlocked.length ? unlocked : [fallback];
-    return pool[Math.floor(hash2(hashDate(dateKey), salt) * pool.length)] ?? fallback;
-  };
+  // Walking the list from a daily start spreads the four activities over as many environments as are open.
+  const first = Math.floor(hash2(day, 11) * biomes.length);
+  const biome = (slot: number) => biomes[(first + slot) % biomes.length]!;
+  const seed = (slot: number) => (1 + Math.floor(hash2(day, 101 + slot) * 0x3fffffff)) >>> 0;
+  const long = hash2(day, 37) > 0.6;
+  const difficulty: RaceDifficulty = save.raceStats.wins === 0 ? 'easy' : hash2(day, 43) > 0.55 ? 'hard' : 'medium';
+  const goals = 3 + Math.floor(hash2(day, 53) * 3);
   return [
     {
       id: `${dateKey}-short`,
       title: 'Gate dash',
-      blurb: `${LENGTH_COPY.short}. Reach the Hill Challenge gate.`,
+      blurb: 'One short climb. Reach the finish gate.',
       length: 'short',
+      time: 'About 30 seconds',
       mode: 'challenge',
-      biome: pick(11, 'countryside'),
+      biome: biome(0),
       vehicleId,
-      rewardHint: 'Finish to keep the festival paint in reach.',
+      seed: seed(0),
+      coins: 50,
     },
     {
       id: `${dateKey}-medium`,
       title: 'Clocked ridge',
-      blurb: `${LENGTH_COPY.medium}. A Time Trial with a clear finish.`,
+      blurb: 'A 480 m Time Trial on a course nobody has driven before today.',
       length: 'medium',
+      time: 'Under a minute',
       mode: 'time-trial',
-      biome: pick(23, 'countryside'),
+      biome: biome(1),
       vehicleId,
-      rewardHint: 'A clean finish counts. Pause does not.',
+      seed: seed(1),
+      coins: 70,
     },
     {
       id: `${dateKey}-long`,
       title: 'Rival heat',
-      blurb: `${LENGTH_COPY.long}. A 1,000 m Bot Race with revival on.`,
+      blurb: `Race Blaze, Atlas, and Maverick over ${long ? '2,000' : '1,000'} m. Finish to clear it.`,
       length: 'long',
+      time: long ? 'About two minutes' : 'About a minute',
       mode: 'race',
-      biome: pick(37, 'countryside'),
+      biome: biome(2),
       vehicleId,
-      raceDistance: 1000,
-      raceDifficulty: 'medium',
-      rewardHint: 'Beat the field or rematch immediately.',
+      seed: seed(2),
+      raceDistance: long ? 2000 : 1000,
+      raceDifficulty: difficulty,
+      coins: long ? 130 : 90,
     },
     {
       id: `${dateKey}-adventure`,
-      title: 'Open encounter',
-      blurb: 'Endless Adventure with warned encounters and recovery sections.',
+      title: 'Goal hunt',
+      blurb: `Clear ${goals} trail goals in one Adventure run.`,
       length: 'medium',
+      time: 'One to two minutes',
       mode: 'adventure',
-      biome: pick(41, 'countryside'),
+      biome: biome(3),
       vehicleId,
-      rewardHint: 'Drive for moments, not a forced streak.',
+      seed: seed(3),
+      goals,
+      coins: 60 + goals * 15,
     },
   ];
 }
@@ -87,15 +110,29 @@ export function festivalCleared(save: SaveData, activityId: string): boolean {
   return save.joy.festivalClears.some((item) => item.activityId === activityId);
 }
 
+export function festivalRunClears(activity: FestivalActivity, run: FestivalRun): boolean {
+  if (run.mode !== activity.mode || run.biome !== activity.biome) return false;
+  return activity.goals ? run.goalsCleared >= activity.goals : run.finished;
+}
+
+/** Records the clear and pays it once. The fourth clear of a day also pays the day bonus. */
 export function markFestivalClear(save: SaveData, activityId: string, dateKey: string): SaveData {
   if (festivalCleared(save, activityId)) return save;
-  return {
+  const activity = festivalBoard(save, dateKey).find((item) => item.id === activityId);
+  if (!activity) return save;
+  const next = {
     ...save,
     joy: {
       ...save.joy,
       festivalClears: [...save.joy.festivalClears, { activityId, dateKey }].slice(-48),
     },
   };
+  const bonus = festivalComplete(next, dateKey) ? FESTIVAL_DAY_BONUS : 0;
+  return { ...next, currency: next.currency + activity.coins + bonus };
+}
+
+export function festivalProgress(save: SaveData, dateKey: string): number {
+  return new Set(save.joy.festivalClears.filter((item) => item.dateKey === dateKey).map((item) => item.activityId)).size;
 }
 
 export function festivalComplete(save: SaveData, dateKey: string): boolean {

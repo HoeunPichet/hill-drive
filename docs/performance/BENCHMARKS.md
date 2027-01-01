@@ -2,6 +2,30 @@
 
 Actual measurements only. Targets are listed separately in [PERFORMANCE_BUDGET.md](./PERFORMANCE_BUDGET.md).
 
+## V13 audit, before and after, 2027-01-01
+
+Method: headed-GPU flags in headless Playwright Chromium (D3D11), 1920×1080, high quality, adaptive quality off, 15 s of held throttle per sample, one build at a time. CPU figures come from Chrome DevTools `Performance.getMetrics`. "Before" is the V13 tree as staged by the previous work.
+
+| Sample | Before | After |
+| --- | --- | --- |
+| Adventure, countryside: script per frame | 2.66 ms | 1.14 ms |
+| Adventure, countryside: main thread per frame | 3.04 ms | 1.84 ms |
+| Bot Race, jungle, 4 racers: script per frame | 2.07 ms | 1.15 ms |
+| Bot Race, jungle, 4 racers: main thread per frame | 2.48 ms | 1.95 ms |
+| Frame time p50 / p99 / max, both samples | 16.7 / 16.8 / 16.8 ms | 16.7 / 16.8 / 16.8 ms |
+| Draws and triangles, adventure | 101, 21,806 | 106, 29,786 |
+| Draws and triangles, race | 220, 43,736 | 231, 45,334 |
+| JS heap: menu, after 2 runs, after 8 runs | 4.7, 12.6, 13.6 MB | 5.2, 12.9, 14.3 MB |
+| Menu JS gzip / CSS gzip | 80.44 / 7.87 kB | 85.2 / 11.3 kB |
+
+The saving comes from reading one cached course instead of hashing a cache key for each height sample. `heightAt()` went from 0.52 µs to 0.03 µs. The new scenery costs a few draw calls. Both builds held the 60 Hz frame cadence of this host, so the gain is headroom, not a higher frame rate. GPU time, a physical 60 Hz panel, and phones were not measured.
+
+Long race, same host, 1280×720, low quality, Hard, desert, 10,000 m, held throttle: finished in 609.9 s with no console errors. Heap was 14.7 MB at the start and 10.7 MB at the end. Draws stayed at 45 to 56 and triangles under 21,000, inside the low-quality budget. Most 20 s windows had a p99 and a maximum of 16.8 ms. The first window had a p99 of 83 ms and a maximum of 200 ms, and three later windows reached 67 ms.
+
+Race start: the first event zone compiled a shader during play and blocked a frame for 30 to 39 ms. `WorldView.warmShaders()` now draws late materials with the first frame, and the profile no longer shows that compile. Other slow frames in the first seconds had no matching WebGL calls and little main-thread work. They also occur on the old build, up to 450 ms, and their cause was not identified.
+
+Time from Start race to the first frames, 1280×720, medium quality, computer under heavy load: 0.5 to 1.1 s before and 0.5 to 1.6 s after on the GPU (8 starts each). With software rendering, which the Playwright suite uses, two starts each took 3.8 and 4.4 s before and 7.4 and 5.3 s after.
+
 ## V11 sample, 2026-12-31
 
 Method: Playwright Chromium, production preview, 1280×720, Bot Race countryside, low quality, `?perf=1`.

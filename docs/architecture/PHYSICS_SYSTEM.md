@@ -54,7 +54,7 @@ Solid obstacles use the same profile for rendering and Rapier colliders. Ramps a
 
 Stuck recovery remains available on the practice course only. Seeded challenges do not receive a silent recovery impulse.
 
-Generator version is `6` in `src/game/terrain/biomes.ts`. Career challenge seeds use a milder slope and jump scale so starter-vehicle courses stay finishable.
+Generator version is `8` in `src/game/terrain/biomes.ts`. Career challenge seeds use a milder slope and jump scale so starter-vehicle courses stay finishable.
 
 Moving ferries are kinematic cuboids. Each physics step sets the next Y from `ferryHeight()`, a bounded sine around the deck rest height. Ferries spawn only on flatter ground, with a nearby placement search if the first sample is too steep. Open Trail (`seed 111`) and Soft Hands (`seed 231`) place one authored ferry. Adventure courses may place ferries from chunk 4 onward.
 

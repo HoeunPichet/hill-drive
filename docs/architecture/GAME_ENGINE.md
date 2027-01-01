@@ -42,7 +42,7 @@ Rush is a separate skill meter from Apex Flow. Solo driving modes charge Rush fr
 
 End conditions:
 
-- fuel depleted after the vehicle stops
+- fuel depleted after the vehicle stops. An empty tank gives no drive in any mode, for the player and for rivals
 - sustained rollover
 - falling well below the terrain
 - reaching the finish distance in Hill Challenge or Time Trial

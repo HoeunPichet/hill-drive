@@ -13,7 +13,8 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 - Distant mountains and the finish gate merge into single meshes.
 - Logs, rocks, and puddles reuse shared geometry. Ramps build a wedge from the same terrain-following profile as the physics hull.
 - Ferries use a deck, rails, amber stripe, posts, and a small flag. The deck follows the kinematic physics height; posts stay near the rest height so the lift reads clearly.
-- A sky sphere uses a simple top/bottom gradient.
+- `backdrop.ts` draws the gradient sky, sun or moon, stars, clouds, and two parallax ridge lines. The garage stage and the menu use the same class.
+- Roadside ground is a vertex-coloured strip sampled from the driving line, with an apron behind the start line. Instanced posts mark the track edge, and painted zones with boards mark course events.
 - Particles are pooled. The low preset keeps a small pool of 10 so landing and slip dust still appear.
 
 ## Camera

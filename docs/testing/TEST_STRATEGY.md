@@ -40,6 +40,9 @@ pnpm test:all
 | `tests/unit/v9-bots-live-lanes.test.ts` | Multi-lane bot traversal |
 | `tests/unit/v12-velocity.test.ts` | One-second revival, lane-equivalent race obstacles, chunk-order independence, 100 race seeds per biome, two-wheel motorcycles, bike flip, 100+ achievements, settlement idempotence, achievement evaluation guards, new-class opening traversal |
 | `tests/unit/v13-rush.test.ts` | Rush charge, stationary farming guard, activation, five-second expiry, pause freeze, revival suppression, classic race disable |
+| `tests/unit/v13-audit.test.ts` | Failed save reads and aborted writes, course-scoped records, ghost ranking and long recordings, medals, championship seeds and ties, stall rescue, Rush credit, quick taps, gamepad slots, adaptive quality, adventure fuel, empty tank, ferry geometry |
+| `tests/e2e/v13-audit.spec.ts` | A run starts even when the audio device never wakes up |
+| `tests/unit/v13-race-balance.test.ts` | Headless 1,000 m pace of each difficulty against a driver who only holds the throttle. Shared simulator: `tests/unit/race-sim.ts` |
 | `tests/unit/v11-vehicles.test.ts` | Stock and upgraded traversal for every catalog vehicle, including motorcycles and modern cars |
 
 ## Browser coverage

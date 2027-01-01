@@ -6,7 +6,7 @@ The game is fully client-side. It has no backend and no database server. Progres
 
 Documentation index: [`docs/README.md`](docs/README.md)
 
-Current development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V7.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V7.md)
+Current development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V13.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V13.md)
 
 ## Setup
 
@@ -61,7 +61,7 @@ Unverified or incomplete:
 - Tire marks and Momentum Mastery are not implemented
 - Branching routes, PWA, weather, photo mode, and save export remain deferred
 
-Details: [`docs/roadmap/GAME_EVOLUTION_PROGRESS_V7.md`](docs/roadmap/GAME_EVOLUTION_PROGRESS_V7.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
+Details: [`docs/roadmap/GAME_EVOLUTION_PROGRESS_V13.md`](docs/roadmap/GAME_EVOLUTION_PROGRESS_V13.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
 
 ## Documentation
 

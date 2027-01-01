@@ -71,6 +71,47 @@ Each catalog vehicle has one bounded ability with a shared energy meter. Classic
 | HUD clutter | Observed | Ability and Rush meters plus two extra buttons crowd the adventure HUD. Compact presentation is still needed. |
 | Ability activation in browser | Unverified | Needs a filled meter or `?debug=1` fill. |
 
+## Independent audit and remediation — 2027-01-01
+
+Scope: the V13 tree as staged, plus V1–V12 behaviour. No V14 work. Committed to `main` on the same day, not deployed. "Reproduced" means seen on a build of the staged tree before the fix.
+
+| Severity | Finding | Root cause | Evidence after the fix |
+| --- | --- | --- | --- |
+| Critical | One failed IndexedDB read erased all progress. Reproduced: 5,200 coins became 0 after a settings change. | `load()` returned defaults and the next write stored them. | Browser: 5,200 kept, warning shown. Unit test. |
+| Critical | An upgrade bought from the results screen was undone by Main menu. Reproduced: engine 3 back to 2, coins refunded. | The app saved the engine's stale copy when leaving. | Browser: purchase kept. `Game.syncSave()` keeps both copies equal. |
+| High | An empty tank did not stop the vehicle. Reproduced in 400 s drives with the gauge at 0 for 2 km. Rivals did stop, so races were unequal too. | Nothing linked fuel to drive force. | Browser: "The tank ran dry" at 4,982 m and 5,427 m. Unit test. |
+| High | Endless Adventure never ran low on fuel. Reproduced: 116 of 120 left at 2,680 m. | Cans gave 32 units for about 12 to 17 burned. | Cans shrink with distance. Unit test for every vehicle. |
+| High | Holding the throttle beat every rival, even on Hard. Seen in 5 of 5 browser races (3 Hard, 1 Medium, 1 Easy). | Rivals cruised below full throttle and braked for safe drops. | Hard gaps of 0.18 s and 0.11 s, and one loss to Atlas. Same machine, no boost. Balance test. |
+| High | Roadsides were black, the sky was flat, and distant mountains were missing. | The shoulder mesh had no vertex colours but used a vertex-coloured material. Mountains followed the camera at 35% speed, so they fell behind. | New backdrop and roadside. Checked on five ridges, dusk, and night. |
+| High | A slow or stuck audio device held the game on the loading screen forever. Reproduced with a stalled `resume()`. | Starting a run waited for the audio device. | Starts normally with the same stall. Browser test `v13-audit.spec.ts`. |
+| Medium | Every championship used the same three courses. Ties favoured a racer who missed a race. | The seed hashed the length of the series id, which never changes. Time totals were compared across unequal race counts. | Unit tests. Browser: first event and standings. |
+| Medium | Ferries were drawn as a plain box and logged an error. Reproduced in the console. | Indexed and non-indexed geometry were merged. | No console errors. Unit test. |
+| Medium | A quick tap of Rush or ability was lost. | Keys were polled once per physics step. | Press is kept until read. Unit test. |
+| Medium | Career challenges shared records and ghosts with free play. Medals appeared for incomplete challenges. Last Litre had no finish. | Record key without the course, medal without a completion check. | Unit tests. |
+| Medium | On a phone the HUD covered half the screen and the gas pedal left the viewport. Reproduced at 390×844. | One wrapping panel for every value. | New HUD at 390×844, 844×390, and 1280×720. |
+| Medium | Terrain was recomputed for each height sample. | String cache key per call. | Script time per frame about halved. See `docs/performance/BENCHMARKS.md`. |
+| Medium | Adaptive quality rose above the player's setting and flickered. Only the first gamepad slot was read. | Missing cap and slot search. | Unit tests. Real hardware unverified. |
+| Medium | The first event zone of a run stuttered for 30 to 39 ms. | Its shader compiled during play. | Profile shows no compile after the first frame. |
+| Low | Coins lay on race courses but were never paid. | Pickups ignored the mode. | Race courses carry fuel only. |
+
+Interface: every screen was rebuilt (menu, play hub, setup, garage, maps, career, records, settings, championship, HUD, pause, results) with new ridge art, driver portraits, rendered vehicle pictures, and a workshop. Screenshots: `docs/testing/v13-audit/`.
+
+Map re-check: all 11 stock vehicles finish 1,000 m at held throttle on all five default race seeds, and Trail Jeep and Ridge Rally finish on every seed named in `#63`. This headless check has no obstacles or event zones.
+
+Final checks: `pnpm check` 0 errors, 205 unit tests, and a passing build. The browser suite passed 25 of 27 in one run on a computer at 100% load. The other two timed out waiting for a race to start and passed when rerun alone.
+
+Played in Chromium: one drive with each of the 11 vehicles across the solo modes and all five ridges, and each vehicle's ability fired. One 10,000 m Hard race finished in 609.9 s with flat memory. Atlas won by 2.5 s.
+
+Known and not fixed:
+
+- Some slow frames in the first seconds of a race remain. They also occur on the old build, and the cause was not identified.
+- Race best times are not separated by seed.
+- Endless Adventure uses one course for each ridge, so replays look the same.
+- Rush credit for overtakes has no caller, because Rush is off in races.
+- A first race can unlock more than ten achievements at once, which weakens each one.
+- On validated courses full throttle is still the fastest line. Skill matters through landings and rollovers more than through braking.
+- Boss Race, Elimination, Stunt Arena, Cargo Delivery, and arcade power-ups do not exist yet, so they could not be audited.
+
 ## Mandatory order
 
 | Phase | Priority | Status |

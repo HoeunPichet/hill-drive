@@ -64,7 +64,9 @@ export type IconName =
   | 'camera'
   | 'academy'
   | 'championship'
-  | 'helmet';
+  | 'helmet'
+  | 'festival'
+  | 'expedition';
 
 export const ICON_PATHS: Record<IconName, string> = {
   coin: 'M12 2.6a9.4 9.4 0 1 0 0 18.8 9.4 9.4 0 0 0 0-18.8zm0 2.1a7.3 7.3 0 1 1 0 14.6 7.3 7.3 0 0 1 0-14.6zM9.2 11.1 12 6.8l2.8 4.3H13v5.4h-2v-5.4H9.2z',
@@ -133,6 +135,8 @@ export const ICON_PATHS: Record<IconName, string> = {
   academy: 'M12 3.4 21 8.2v2.2L12 15 3 10.4V8.2L12 3.4zm-6.4 9.2 6.4 3.4 6.4-3.4v3.2L12 19.2 5.6 15.8v-3.2z',
   championship: 'M7.2 3.4h9.6v2.6a4.8 4.8 0 0 1-3.6 4.6V14h2.8v2.1H8v-2.1h2.8v-3.4A4.8 4.8 0 0 1 7.2 6V3.4zM4.2 18.2h15.6v2.2H4.2v-2.2z',
   helmet: 'M12 3.6c4.4 0 7.6 3.1 7.6 7.2v2.4H4.4v-2.4C4.4 6.7 7.6 3.6 12 3.6zm-6.4 11.2h12.8v2.1H5.6v-2.1z',
+  festival: 'M5 4.2h2.1v15.6H5V4.2zm2.1 1.1 11.4 3.4-11.4 3.5V5.3zM8.4 16.8h9.2v2.1H8.4v-2.1z',
+  expedition: 'M4.2 18.8c2.4-6.6 4.6-9.8 7.8-9.8 2.2 0 3.4 1.6 3.4 3.4 0 2.6-2.2 3.6-4.1 3.6H9.2v-2.1h2c.9 0 1.9-.4 1.9-1.5s-.7-1.4-1.5-1.4c-1.8 0-3.3 2.4-5.1 7.8H4.2zm11.1-14.2 4.5 2.2-4.5 2.2V4.6z',
 };
 
 export function iconFor(map: Record<string, IconName>, id: string, fallback: IconName): IconName {

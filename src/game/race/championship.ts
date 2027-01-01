@@ -13,7 +13,7 @@ import type {
 import { STARTER_BIOME, STARTER_VEHICLE } from '../../shared/config';
 import { hash2 } from '../terrain/rng';
 import { NAMED_RIVALS } from './rivals';
-import { defaultRaceSeed } from './seed';
+import { defaultRaceSeed, pickFreshRaceSeed, raceCourseOk } from './seed';
 
 export const CHAMPIONSHIP_POINTS = [10, 6, 4, 2] as const;
 export const CHAMPIONSHIP_TROPHY_ID = 'summit-cup';
@@ -70,9 +70,19 @@ export function buildChampionshipEvents(unlocked: BiomeId[]): ChampionshipEvent[
   }));
 }
 
+function hashText(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return hash >>> 0;
+}
+
+/** Every series draws its own courses. Only seeds that pass race validation are used, so no event falls back to the default ridge. */
 export function championshipSeed(seriesId: string, event: ChampionshipEvent): number {
-  const hashed = Math.floor(hash2(event.seedSalt, seriesId.length + event.distance) * 0xffffffff) >>> 0;
-  return (defaultRaceSeed(event.biome) ^ hashed ^ event.seedSalt) >>> 0;
+  const series = hashText(seriesId);
+  const hashed = Math.floor(hash2(event.seedSalt, series) * 0xffffffff) >>> 0;
+  const origin = (defaultRaceSeed(event.biome) ^ hashed ^ event.seedSalt) >>> 0;
+  if (raceCourseOk(origin, event.biome, event.distance)) return origin;
+  return pickFreshRaceSeed(event.biome, origin, event.distance);
 }
 
 export function startChampionship(
@@ -131,9 +141,9 @@ export function rankChampionship(standings: ChampionshipRacer[]): Array<Champion
   const sorted = [...standings].sort((a, b) => {
     if (b.points !== a.points) return b.points - a.points;
     if (b.wins !== a.wins) return b.wins - a.wins;
-    const aTime = a.completed > 0 ? a.finishTimeSum : Number.POSITIVE_INFINITY;
-    const bTime = b.completed > 0 ? b.finishTimeSum : Number.POSITIVE_INFINITY;
-    if (aTime !== bTime) return aTime - bTime;
+    // A time total only compares between racers who finished the same number of races.
+    if (b.completed !== a.completed) return b.completed - a.completed;
+    if (a.finishTimeSum !== b.finishTimeSum) return a.finishTimeSum - b.finishTimeSum;
     return a.id.localeCompare(b.id);
   });
   const ranked: Array<ChampionshipRacer & { rank: number; shared: boolean }> = [];

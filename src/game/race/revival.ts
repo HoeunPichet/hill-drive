@@ -79,7 +79,8 @@ export function detectRevivalReason(input: {
   if (progress > input.state.stallProgress + 1) {
     input.state.stallProgress = progress;
     input.state.stallTimer = 0;
-  } else {
+  } else if (input.throttle > 0.2 || input.brake > 0.2 || !input.grounded) {
+    // Waiting on the wheels with no input is a choice. Hanging with the wheels in the air is a stall.
     input.state.stallTimer += input.dt;
   }
   const stallLimit = reversing ? RACE_STUCK_SECONDS + 2.4 : RACE_STUCK_SECONDS;

@@ -8,7 +8,11 @@ export interface BotProfile {
   cruise: number;
   climb: number;
   brakeSlope: number;
+  /** Meters of drop ahead that make this driver brake. */
+  dropLimit: number;
   airSkill: number;
+  /** Throttle held in level flight, so the wheels land already turning. */
+  airThrottle: number;
   mistakeRate: number;
   recover: number;
 }
@@ -41,28 +45,35 @@ export const BOT_PROFILES: Record<RaceDifficulty, BotProfile> = {
     cruise: 0.62,
     climb: 0.78,
     brakeSlope: 0.34,
+    dropLimit: 1.35,
     airSkill: 0.28,
+    airThrottle: 0.05,
     mistakeRate: 0.22,
     recover: 0.45,
   },
   medium: {
     reaction: 0.16,
     lookAhead: 14,
-    cruise: 0.78,
-    climb: 0.9,
-    brakeSlope: 0.46,
+    cruise: 0.88,
+    climb: 0.98,
+    brakeSlope: 0.62,
+    dropLimit: 3,
     airSkill: 0.62,
-    mistakeRate: 0.08,
+    airThrottle: 0.5,
+    mistakeRate: 0.05,
     recover: 0.72,
   },
+  // Full throttle is the fastest line on validated terrain, so Hard drives it and only loses time to rare mistakes.
   hard: {
     reaction: 0.09,
     lookAhead: 20,
-    cruise: 0.9,
-    climb: 0.98,
-    brakeSlope: 0.56,
+    cruise: 1,
+    climb: 1,
+    brakeSlope: 0.7,
+    dropLimit: 4,
     airSkill: 0.88,
-    mistakeRate: 0.025,
+    airThrottle: 0.9,
+    mistakeRate: 0.01,
     recover: 0.9,
   },
 };
@@ -119,12 +130,11 @@ export function decideBot(
       throttle = 0;
       brake = clamp(-target, 0.2, 0.95);
     } else {
-      throttle = 0.18 * profile.airSkill;
+      throttle = profile.airThrottle;
     }
   } else {
     if (observation.slope > 0.12) throttle = profile.climb;
-    const dropLimit = profile.recover > 0.8 ? 2.15 : profile.recover > 0.6 ? 1.85 : 1.35;
-    if (observation.slope < -profile.brakeSlope || observation.height - observation.dropHeight > dropLimit) {
+    if (observation.slope < -profile.brakeSlope || observation.height - observation.dropHeight > profile.dropLimit) {
       throttle = 0.08;
       brake = clamp(0.35 + Math.abs(observation.slope), 0.35, 0.92);
     }

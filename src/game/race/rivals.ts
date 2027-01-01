@@ -55,9 +55,9 @@ export function applyPersonality(profile: BotProfile, personality: RivalPersonal
   if (personality === 'aggressive') {
     return {
       ...profile,
-      cruise: clamp(profile.cruise + 0.05, 0.4, 0.96),
+      cruise: clamp(profile.cruise + 0.05, 0.4, 1),
       climb: clamp(profile.climb + 0.04, 0.5, 1),
-      brakeSlope: clamp(profile.brakeSlope - 0.04, 0.22, 0.7),
+      brakeSlope: clamp(profile.brakeSlope + 0.04, 0.22, 0.8),
       mistakeRate: clamp(profile.mistakeRate + 0.03, 0, 0.28),
       recover: clamp(profile.recover + 0.02, 0.3, 0.95),
     };
@@ -74,9 +74,9 @@ export function applyPersonality(profile: BotProfile, personality: RivalPersonal
   return {
     ...profile,
     lookAhead: clamp(profile.lookAhead - 2, 6, 22),
-    brakeSlope: clamp(profile.brakeSlope - 0.07, 0.2, 0.7),
+    brakeSlope: clamp(profile.brakeSlope + 0.07, 0.2, 0.8),
     airSkill: clamp(profile.airSkill + 0.08, 0.2, 0.96),
     mistakeRate: clamp(profile.mistakeRate + 0.05, 0, 0.3),
-    cruise: clamp(profile.cruise + 0.03, 0.4, 0.96),
+    cruise: clamp(profile.cruise + 0.03, 0.4, 1),
   };
 }

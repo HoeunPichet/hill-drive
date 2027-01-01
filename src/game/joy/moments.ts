@@ -10,9 +10,12 @@ const MOMENT_RANK: Record<MomentKind, number> = {
   'close-finish': 6,
   'goal-streak': 5,
   recovery: 4,
+  'spectacular-jump': 4,
   overtake: 3,
   'big-air': 3,
+  'near-miss': 3,
   'stunt-combo': 2,
+  'perfect-landing': 2,
   'clean-landing': 1,
 };
 /** No kind may fill the card alone. */
@@ -20,9 +23,12 @@ const KIND_CAP: Record<MomentKind, number> = {
   'close-finish': 1,
   'goal-streak': 1,
   recovery: 1,
+  'spectacular-jump': 1,
   overtake: 2,
   'big-air': 1,
+  'near-miss': 1,
   'stunt-combo': 1,
+  'perfect-landing': 1,
   'clean-landing': 1,
 };
 
@@ -88,6 +94,21 @@ export function noteStuntCombo(tracker: MomentTracker, chains: number, distance:
 export function noteGoalStreak(tracker: MomentTracker, streak: number, distance: number): LegendaryMoment | null {
   if (streak < 3) return null;
   return noteMoment(tracker, 'goal-streak', `${streak} goals in a row`, distance);
+}
+
+export function noteNearMiss(tracker: MomentTracker, distance: number): LegendaryMoment | null {
+  if (tracker.moments.some((item) => item.kind === 'near-miss')) return null;
+  return noteMoment(tracker, 'near-miss', 'Near miss', distance);
+}
+
+export function notePerfectLanding(tracker: MomentTracker, distance: number): LegendaryMoment | null {
+  if (tracker.moments.some((item) => item.kind === 'perfect-landing')) return null;
+  return noteMoment(tracker, 'perfect-landing', 'Perfect landing', distance);
+}
+
+export function noteSpectacularJump(tracker: MomentTracker, seconds: number, distance: number): LegendaryMoment | null {
+  if (seconds < 1.15) return null;
+  return noteMoment(tracker, 'spectacular-jump', `${seconds.toFixed(1)} s spectacular jump`, distance);
 }
 
 export function noteCloseFinish(tracker: MomentTracker, gapSeconds: number, distance: number, rival = ''): LegendaryMoment | null {

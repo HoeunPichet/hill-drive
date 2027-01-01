@@ -22,6 +22,8 @@ export interface Obstacle {
   startY: number;
   endY: number;
   solid: boolean;
+  /** Launch jumps drop after the lip so air goals stay possible. Adventure and race jumps keep the drive-over ramp. */
+  launch?: boolean;
 }
 
 /** Stock-vehicle envelope. Rally has the least clearance; buggy and monster are the least stable. */
@@ -69,7 +71,7 @@ export const JUMP_LENGTH = 13.5;
 export const JUMP_RISE = 1.5;
 
 /** Solid jump with a run-down on the far side, so a slow vehicle can also drive over it. Placed by the encounter director. */
-export function jumpObstacle(startX: number, seed: number, biome: BiomeId, mode: ModeId): Obstacle {
+export function jumpObstacle(startX: number, seed: number, biome: BiomeId, mode: ModeId, launch = false): Obstacle {
   const hx = JUMP_LENGTH * 0.5;
   const startY = heightAt(startX, seed, biome, mode);
   const endY = heightAt(startX + JUMP_LENGTH, seed, biome, mode);
@@ -84,10 +86,11 @@ export function jumpObstacle(startX: number, seed: number, biome: BiomeId, mode:
     hz: TRACK_HALF_WIDTH,
     angle: 0,
     radius: 0,
-    rise: JUMP_RISE,
+    rise: launch ? JUMP_RISE + 0.55 : JUMP_RISE,
     startY,
     endY,
     solid: true,
+    launch,
   };
 }
 
@@ -96,6 +99,17 @@ export function jumpWorldProfile(obstacle: Obstacle): { x: number; y: number }[]
   const x0 = obstacle.x - obstacle.hx;
   const length = obstacle.hx * 2;
   const road = (t: number) => obstacle.startY + (obstacle.endY - obstacle.startY) * t;
+  if (obstacle.launch) {
+    return [
+      { x: x0, y: road(0) },
+      { x: x0 + length * 0.58, y: road(0.58) + obstacle.rise },
+      { x: x0 + length * 0.64, y: road(0.64) + obstacle.rise },
+      { x: x0 + length * 0.7, y: road(0.7) - 0.15 },
+      { x: x0 + length, y: road(1) },
+      { x: x0 + length, y: road(1) - obstacle.hy },
+      { x: x0, y: road(0) - obstacle.hy },
+    ];
+  }
   return [
     { x: x0, y: road(0) },
     { x: x0 + length * 0.52, y: road(0.52) + obstacle.rise },
@@ -350,6 +364,8 @@ export function obstacleSignature(obstacle: Obstacle): string {
     obstacle.hz.toFixed(3),
     obstacle.radius.toFixed(3),
     obstacle.solid ? '1' : '0',
+    obstacle.rise.toFixed(3),
+    obstacle.launch ? 'launch' : 'ramp',
   ].join(':');
 }
 

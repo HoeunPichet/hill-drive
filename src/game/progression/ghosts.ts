@@ -94,8 +94,9 @@ export function ghostIsBetter(previous: GhostSample[] | undefined, next: GhostSa
 }
 
 export function trimGhosts(ghosts: Record<string, GhostRecording>): Record<string, GhostRecording> {
-  const entries = Object.entries(ghosts).slice(-GHOST_MAX_RECORDS);
-  return Object.fromEntries(entries);
+  const lab = Object.entries(ghosts).filter(([key]) => key.startsWith('lab:'));
+  const rest = Object.entries(ghosts).filter(([key]) => !key.startsWith('lab:'));
+  return Object.fromEntries([...rest.slice(-GHOST_MAX_RECORDS), ...lab.slice(-GHOST_MAX_RECORDS)]);
 }
 
 export function makeGhost(

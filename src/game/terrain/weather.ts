@@ -18,7 +18,12 @@ const WEATHER: Record<WeatherId, WeatherProfile> = {
   haze: { id: 'haze', label: 'Haze', effect: 'slightly heavier rolling', gripMul: 0.98, rollingMul: 1.02 },
 };
 
-export function weatherAt(x: number, seed: number, biome: BiomeId): WeatherProfile {
+export function weatherProfile(id: WeatherId): WeatherProfile {
+  return WEATHER[id];
+}
+
+export function weatherAt(x: number, seed: number, biome: BiomeId, force?: WeatherId | null): WeatherProfile {
+  if (force) return WEATHER[force];
   if (x < 48) return WEATHER.clear;
   const mixed = biomeSeed(seed, biome);
   const band = Math.floor(x / 86);

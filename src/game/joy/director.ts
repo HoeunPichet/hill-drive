@@ -82,9 +82,12 @@ export interface EncounterOptions {
   distance?: number | null;
   /** Career, daily, weekly, and local courses keep their exact ground, so nothing solid is added to them. */
   fixedCourse?: boolean;
+  /** Contracts, mastery trials, and Summit Lab may add jumps so air and landing goals stay possible. */
+  allowJumps?: boolean;
 }
 
-function jumpsAllowed(mode: ModeId, fixedCourse: boolean): boolean {
+function jumpsAllowed(mode: ModeId, fixedCourse: boolean, allowJumps: boolean): boolean {
+  if (allowJumps && mode !== 'practice') return true;
   return mode === 'race' || (mode === 'adventure' && !fixedCourse);
 }
 
@@ -94,7 +97,7 @@ function jumpsAllowed(mode: ModeId, fixedCourse: boolean): boolean {
  */
 export function encountersForCourse(seed: number, biome: BiomeId, mode: ModeId, options: EncounterOptions = {}): Encounter[] {
   const finish = options.distance === undefined ? MODES[mode].finishDistance : options.distance;
-  const jumps = jumpsAllowed(mode, Boolean(options.fixedCourse));
+  const jumps = jumpsAllowed(mode, Boolean(options.fixedCourse), Boolean(options.allowJumps));
   const first = eventsForCourse(seed, biome)[0]!;
   const encounters: Encounter[] = [hazardEncounter(first, biome)];
   const end = (finish ?? ENDLESS_LENGTH) - 12;
@@ -105,7 +108,9 @@ export function encountersForCourse(seed: number, biome: BiomeId, mode: ModeId, 
       ? ['technical', 'shortcut', 'stunt']
       : mode === 'adventure'
         ? ['technical', 'shortcut', 'stunt', 'scenic', 'rival', 'hazard']
-        : ['technical', 'shortcut'];
+        : options.allowJumps
+          ? ['technical', 'shortcut', 'stunt']
+          : ['technical', 'shortcut'];
   const history: EncounterKind[] = [];
   let hazardPassed = false;
   let freeFrom = 0;
@@ -138,7 +143,34 @@ export function encountersForCourse(seed: number, biome: BiomeId, mode: ModeId, 
     freeFrom = picked.x + lengthOf(picked.kind) + 14;
   }
 
+  if (options.allowJumps && jumps) {
+    while (encounters.filter((item) => item.kind === 'stunt').length < 2) {
+      const taken = encounters.filter((item) => item.kind === 'stunt').map((item) => item.startX);
+      const site = fallbackJumpSite(seed, biome, mode, end, taken);
+      if (site == null) break;
+      encounters.push(goalEncounter(biome, 'stunt', site));
+    }
+  }
+
   return encounters.filter((item) => item.endX <= end).sort((a, b) => a.startX - b.startX);
+}
+
+/** Short challenge courses sometimes miss a natural jump window. Air goals still need one ramp. */
+function fallbackJumpSite(seed: number, biome: BiomeId, mode: ModeId, end: number, taken: number[] = []): number | null {
+  let best: number | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+  const last = Math.min(end - JUMP_LENGTH - 8, end - 36);
+  for (let x = 96; x <= last; x += 3) {
+    if (taken.some((other) => Math.abs(other - x) < 42)) continue;
+    const scored = jumpScore(x, seed, biome, mode);
+    const rough = roughness(x - 8, 8 + JUMP_LENGTH, seed, biome, mode);
+    const score = scored > 0 ? -1 - scored : rough;
+    if (score < bestScore) {
+      best = x;
+      bestScore = score;
+    }
+  }
+  return best;
 }
 
 function lengthOf(kind: EncounterKind): number {
@@ -222,8 +254,8 @@ function jumpScore(x: number, seed: number, biome: BiomeId, mode: ModeId): numbe
 }
 
 /** The solid jumps that belong to the Big jump encounters. Terrain, colliders, and bots all see the same ones. */
-export function jumpsFromEncounters(encounters: Encounter[], seed: number, mode: ModeId): Obstacle[] {
-  return encounters.filter((item) => item.kind === 'stunt').map((item) => jumpObstacle(item.startX + 3, seed, item.biome, mode));
+export function jumpsFromEncounters(encounters: Encounter[], seed: number, mode: ModeId, launch = false): Obstacle[] {
+  return encounters.filter((item) => item.kind === 'stunt').map((item) => jumpObstacle(item.startX + 3, seed, item.biome, mode, launch));
 }
 
 /** Course obstacles for a chunk, without the ones a jump or its landing would collide with. */
@@ -241,6 +273,7 @@ export function jumpLiftAt(jumps: Obstacle[], x: number): number {
   for (const jump of jumps) {
     const t = (x - (jump.x - jump.hx)) / (jump.hx * 2);
     if (t <= 0 || t >= 1) continue;
+    if (jump.launch) return jump.rise * clamp(Math.min(t / 0.58, (0.7 - t) / 0.06), 0, 1);
     return jump.rise * clamp(Math.min(t / 0.52, (1 - t) / 0.39), 0, 1);
   }
   return 0;

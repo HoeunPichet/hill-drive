@@ -10,6 +10,7 @@ import {
   VEHICLES,
   VEHICLE_PERSONALITY,
   applyUpgrades,
+  GRAVITY,
 } from '../../shared/config';
 import type {
   BiomeId,
@@ -119,7 +120,13 @@ import { spawnObstacleBody, stepFerryBody } from '../physics/obstacleBody';
 import { ferryHeight, obstacleIsFair, obstacleSignature, type Obstacle } from '../terrain/obstacles';
 import { advanceTutorial, createTutorialState, tutorialPrompt, type TutorialState } from '../progression/tutorial';
 import { SURFACES, boundedGrip, surfaceAt, surfaceProfile } from '../terrain/surfaces';
-import { weatherAt } from '../terrain/weather';
+import { weatherAt, type WeatherId } from '../terrain/weather';
+import { contractById, contractProgress, contractRunCounts, settleContract, type ContractProof } from '../uncharted/contracts';
+import { masteryById, masteryProgress, settleMastery, type MasteryProof } from '../uncharted/mastery';
+import { GRAVITY_PRESETS, labIsStandardPhysics, labRecordKey, settleLabRun } from '../uncharted/lab';
+import { JUNCTION_DISTANCE, routeDiscoveryCoins, routeFuelGift, routeGoalMultiplier } from '../uncharted/routes';
+import { formatSectorDelta, ghostTimeAtDistance } from '../uncharted/sectors';
+import type { RouteChoice } from '../uncharted/state';
 import { inspectCourse, starterFitsCourse } from '../terrain/director';
 import { describeRaceCourse, type RaceCourseDescriptor } from '../race/course';
 import { eventGripScale, type CourseEvent } from '../events/director';
@@ -139,6 +146,9 @@ import {
   noteBigAir,
   noteCleanLanding,
   noteCloseFinish,
+  noteNearMiss,
+  notePerfectLanding,
+  noteSpectacularJump,
   noteGoalStreak,
   noteOvertake,
   noteRecovery,
@@ -149,7 +159,7 @@ import { resolveAdventureSeed } from '../joy/seeds';
 import { CLOSE_FINISH_SECONDS, closestRival, raceRivalLine, recordRivalStories } from '../joy/rivals';
 import { settleJoyRewards } from '../joy/rewards';
 import { festivalComplete, festivalRunClears, markFestivalClear, type FestivalActivity } from '../joy/festival';
-import { completeExpeditionStage, expeditionRunCounts, type ExpeditionRun } from '../joy/expedition';
+import { EXPEDITION_EXPLORE_GOALS, completeExpeditionStage, expeditionRunCounts, type ExpeditionRun } from '../joy/expedition';
 import { updateFlow } from '../gameplay/flow';
 import {
   awardRushGoal,
@@ -232,6 +242,10 @@ export interface JoyContext {
   courseSeed?: number | null;
   /** The player's own Bot Race setup, put back after an activity used another one. */
   keepRaceConfig?: RaceConfig | null;
+  contractId?: string | null;
+  masteryId?: string | null;
+  lab?: import('../uncharted/state').LabConfig | null;
+  junction?: boolean;
 }
 
 export interface GameOptions {
@@ -321,6 +335,12 @@ export class Game {
   private jumps: Obstacle[] = [];
   private goals: GoalTracker = createGoalTracker();
   private joy: JoyContext = {};
+  private routeChoice: RouteChoice | null = null;
+  private junctionOpen = false;
+  private goalsAtJunction = 0;
+  private weatherForce: WeatherId | null = null;
+  private ghostDelta = '';
+  private weatherSeen = 'Clear';
   private courseOk = true;
   private finishMoment = false;
   private race: RaceSession | null = null;
@@ -591,18 +611,39 @@ export class Game {
     const playerLane = racing ? RACE_PLAYER_LANE_Z : 0;
     this.vehicle = spawnVehicle(this.rapier, this.world, this.tuning, startX, startY, playerLane, Boolean(racing));
     constrainPlanar(this.vehicle, playerLane);
-    const finish = racing ? this.pendingRace!.distance : (this.challenge?.finishDistance ?? MODES[this.mode].finishDistance);
+    const lab = this.joy.lab;
+    const finish = racing
+      ? this.pendingRace!.distance
+      : lab && lab.distance > 0
+        ? lab.distance
+        : (this.challenge?.finishDistance ?? MODES[this.mode].finishDistance);
+    this.routeChoice = null;
+    this.junctionOpen = false;
+    this.goalsAtJunction = 0;
+    this.ghostDelta = '';
+    this.weatherSeen = 'Clear';
+    const contractWeather = contractById(this.joy.contractId)?.forceWeather ?? null;
+    this.weatherForce = lab && lab.weather !== 'seeded' ? lab.weather : contractWeather;
+    if (this.world) {
+      const gravity = lab ? GRAVITY_PRESETS[lab.gravity].value : GRAVITY;
+      this.world.gravity = { x: 0, y: gravity, z: 0 };
+    }
     const fuelCapacity = racing ? raceFuelCapacity(this.tuning.fuelCapacity, this.pendingRace!.distance) : this.tuning.fuelCapacity;
     this.run = createRun(crypto.randomUUID(), this.seed, fuelCapacity, this.biome, this.mode, finish);
+    const startContract = contractById(this.joy.contractId);
+    if (startContract?.startFuelRatio) {
+      this.run.fuel.fuel = Math.max(8, this.run.fuel.capacity * startContract.startFuelRatio);
+    }
     this.rush = createRush(rushEnabledForMode(this.mode));
     this.ability = createAbility(this.runVehicleId, abilityEnabledForMode(this.mode));
     this.encounters = encountersForCourse(this.seed, this.biome, this.mode, {
       distance: finish,
-      fixedCourse: Boolean(this.challenge || this.custom),
+      fixedCourse: Boolean(this.challenge || this.custom || lab),
+      allowJumps: Boolean(this.joy.contractId || this.joy.masteryId || lab),
     });
-    this.jumps = jumpsFromEncounters(this.encounters, this.seed, this.mode);
+    this.jumps = jumpsFromEncounters(this.encounters, this.seed, this.mode, Boolean(this.joy.contractId || this.joy.masteryId || lab));
     this.goals = createGoalTracker();
-    this.courseEvents = hazardEventsFromEncounters(this.encounters);
+    this.courseEvents = lab && !lab.hazards ? [] : hazardEventsFromEncounters(this.encounters);
     this.moments = createMomentTracker();
     this.momentLabel = '';
     this.momentUntil = 0;
@@ -738,12 +779,14 @@ export class Game {
 
   private surfaceGrip(x: number, player: boolean): { grip: number; rolling: number; id: SurfaceId } {
     const profile = surfaceProfile(x, this.seed, this.biome);
-    const weather = weatherAt(x, this.seed, this.biome);
+    const weather = weatherAt(x, this.seed, this.biome, this.weatherForce);
+    if (player && weather.label !== 'Clear') this.weatherSeen = weather.label;
     if (player) {
       this.weatherLabel = weather.label;
       this.weatherEffect = weather.effect;
     }
-    const grip = boundedGrip(profile.grip * BIOMES[this.biome].grip * weather.gripMul) * eventGripScale(this.courseEvents, x);
+    const routeGrip = player && this.routeChoice === 'risky' ? 0.94 : 1;
+    const grip = boundedGrip(profile.grip * BIOMES[this.biome].grip * weather.gripMul) * eventGripScale(this.courseEvents, x) * routeGrip;
     return { grip, rolling: profile.rolling * weather.rollingMul, id: profile.id };
   }
 
@@ -843,6 +886,8 @@ export class Game {
     );
     const cleanLanding = this.run.cleanLandings > this.lastCleanLandings;
     this.lastCleanLandings = this.run.cleanLandings;
+    this.tickJunction();
+    this.tickNearMiss(pose.x, pose.y);
     updateFlow(this.run.flow, {
       speed: this.vehicle.controller.currentVehicleSpeed(),
       grounded,
@@ -963,8 +1008,9 @@ export class Game {
     for (const index of active) {
       if (this.chunkContent.has(index)) continue;
       // Race rewards come from the finishing place, so coins on a race course would promise money nobody gets.
+      const skipFuel = Boolean(contractById(this.joy.contractId)?.skipFuelPickups);
       const pickups = pickupsForChunk(index, this.seed, this.biome, this.mode).filter(
-        (pickup) => this.mode !== 'race' || pickup.kind === 'fuel',
+        (pickup) => (this.mode !== 'race' || pickup.kind === 'fuel') && !(skipFuel && pickup.kind === 'fuel'),
       );
       for (const pickup of pickups) {
         pickup.collected = collected?.has(pickup.id) ?? false;
@@ -1014,6 +1060,27 @@ export class Game {
     return this.save;
   }
 
+  /** Adventure activities have no finish gate, so leaving after the target still needs a results screen. */
+  endAdventureForResults(): boolean {
+    if (!this.run || this.settled || this.mode !== 'adventure') return false;
+    if (!this.run.ended) {
+      this.run.ended = true;
+      this.run.reason = this.adventureTargetMet() ? 'finish' : 'crash';
+    }
+    this.finishRun(true);
+    return true;
+  }
+
+  private adventureTargetMet(): boolean {
+    if (!this.run) return false;
+    const contract = contractById(this.joy.contractId);
+    if (contract) return contractRunCounts(contract, this.activityProof(false));
+    if (this.joy.lab) return this.run.distance + 1e-6 >= 320;
+    if (this.joy.expedition) return this.goals.cleared >= EXPEDITION_EXPLORE_GOALS;
+    if (this.joy.festival?.goals) return this.goals.cleared >= this.joy.festival.goals;
+    return false;
+  }
+
   private finishRun(notify = true): void {
     if (!this.run || this.settled) return;
     if (this.race) {
@@ -1025,12 +1092,14 @@ export class Game {
     const finished = this.run.reason === 'finish';
     const key = recordKey(this.biome, this.mode, this.runVehicleId, this.courseScope());
     const previousRecord = this.save.records[key];
-    const previousBest = previousRecord?.bestDistance ?? 0;
+    const labPrevious = this.joy.lab ? this.save.uncharted.labRecords[labRecordKey(this.joy.lab, this.runVehicleId)] : null;
+    const previousBest = labPrevious?.bestDistance ?? previousRecord?.bestDistance ?? 0;
     const nextBest = Math.max(this.save.bestDistance, this.run.distance);
-    const previousBestTime = previousRecord?.bestTime ?? null;
+    const previousBestTime = labPrevious ? labPrevious.bestTime : (previousRecord?.bestTime ?? null);
     const beforeAchievements = new Set(this.save.achievements);
     const practice = this.mode === 'practice';
-    const award = practice ? 0 : score.totalAward;
+    const isolated = Boolean(this.joy.lab);
+    const award = practice || isolated ? 0 : score.totalAward;
     const challengeOutcome = this.challenge
       ? evaluateChallenge(this.challenge, {
           finished,
@@ -1054,6 +1123,7 @@ export class Game {
       fuelLeft: this.run.fuel.fuel,
       challengeId: this.challenge?.id ?? null,
       practice,
+      isolated,
       rotationDate: this.save.selectedRotationDate,
       weeklyKey: this.save.selectedWeeklyKey,
       stuntChains: this.run.stuntChains,
@@ -1063,7 +1133,9 @@ export class Game {
       weather: this.weatherLabel,
       weatherEffect: this.weatherEffect,
     });
-    const withGhost = applyAchievementUnlocks(practice ? settled : this.storeGhost(settled), {
+    const withGhost = isolated
+      ? this.storeGhost(settled)
+      : applyAchievementUnlocks(practice ? settled : this.storeGhost(settled), {
       distance: this.run.distance,
       biome: this.biome,
       vehicleId: this.runVehicleId,
@@ -1133,6 +1205,8 @@ export class Game {
       flips: this.run.flips,
       stuntChains: this.run.stuntChains,
       fuelLeft: this.run.fuel.fuel,
+      cargo: this.run.cargo,
+      cargoTracked: this.cargoTracked(),
       newAchievements: withGhost.achievements.filter((id) => !beforeAchievements.has(id)),
       challengeId: this.challenge?.id ?? null,
       challengeComplete: Boolean(challengeOutcome?.complete),
@@ -1157,6 +1231,12 @@ export class Game {
       noteCleanLanding(this.moments, this.run.cleanLandings, this.run.distance);
       const air = noteBigAir(this.moments, this.landedAir, this.run.distance);
       if (air) this.showMoment(air.label);
+      const spectacular = noteSpectacularJump(this.moments, this.landedAir, this.run.distance);
+      if (spectacular) this.showMoment(spectacular.label);
+      if (this.run.perfectLandings > 0) {
+        const perfect = notePerfectLanding(this.moments, this.run.distance);
+        if (perfect) this.showMoment(perfect.label);
+      }
     }
     const combo = noteStuntCombo(this.moments, this.run.stuntChains, this.run.distance);
     if (combo) this.audio.combo(this.run.stuntChains);
@@ -1184,7 +1264,7 @@ export class Game {
     if (!outcome.cleared) return;
     awardRushGoal(this.rush, ENCOUNTER_RUSH);
     if (this.race) return;
-    this.run.goalCoins += outcome.coins;
+    this.run.goalCoins += Math.round(outcome.coins * routeGoalMultiplier(this.routeChoice));
     if (outcome.fuel > 0) addFuel(this.run.fuel, outcome.fuel);
     const streak = noteGoalStreak(this.moments, outcome.streak, this.run.distance);
     if (streak) this.showMoment(streak.label);
@@ -1232,11 +1312,79 @@ export class Game {
       if (cleared) next = completeExpeditionStage(next);
       activity = { kind: 'expedition', cleared, coins: next.currency - coins, finishedAll: cleared && next.joy.expedition.completed };
     }
+    const proof = this.activityProof(finished);
+    const contract = contractById(this.joy.contractId);
+    if (contract && own) {
+      const settledContract = settleContract(next, contract, proof);
+      next = settledContract.save;
+      activity = { kind: 'contract', cleared: settledContract.cleared, coins: settledContract.coins, finishedAll: settledContract.cleared };
+    }
+    const mastery = masteryById(this.joy.masteryId);
+    if (mastery && own) {
+      const settledMastery = settleMastery(next, mastery, this.masteryProof(finished));
+      next = settledMastery.save;
+      activity = { kind: 'mastery', cleared: settledMastery.cleared, coins: 0, finishedAll: Boolean(settledMastery.paint) };
+    }
+    if (this.joy.lab && own) {
+      const beforeCoins = next.currency;
+      const labDistance = this.run?.distance ?? 0;
+      const labCleared = finished || (this.mode === 'adventure' && labDistance + 1e-6 >= 320);
+      next = settleLabRun(next, this.joy.lab, this.runVehicleId, labDistance, this.run?.elapsed ?? 0, finished);
+      activity = { kind: 'lab', cleared: labCleared, coins: next.currency - beforeCoins, finishedAll: labCleared };
+    }
+    const discovery = routeDiscoveryCoins(this.routeChoice, Math.max(0, this.goals.cleared - this.goalsAtJunction));
+    const adventureExplore = this.mode === 'adventure' && this.routeChoice === 'explore';
+    if (discovery > 0 && (finished || adventureExplore)) next = { ...next, currency: next.currency + discovery };
     next = settleJoyRewards(next);
     return {
       save: next,
       result: { activity, newJoyRewards: next.joy.grantedRewards.filter((id) => !before.includes(id)) },
     };
+  }
+
+  private activityProof(finished: boolean): ContractProof {
+    return {
+      finished,
+      fuelLeft: this.run?.fuel.fuel ?? 0,
+      fuelCapacity: this.run?.fuel.capacity ?? 1,
+      cleanLandings: this.run?.cleanLandings ?? 0,
+      peakAir: Math.max(this.run?.peakAir ?? 0, this.run?.airborne ? this.run.airTimer : 0),
+      coins: this.run?.coins ?? 0,
+      distance: this.run?.distance ?? 0,
+      hardLandings: this.run?.hardLandings ?? 0,
+      cargo: this.run?.cargo ?? 100,
+      vehicleId: this.runVehicleId,
+      biome: this.biome,
+      mode: this.mode,
+      weather: this.weatherSeen,
+      night: this.save.timeOfDay === 'night' || Boolean(contractById(this.joy.contractId)?.night),
+    };
+  }
+
+  private masteryProof(finished: boolean): MasteryProof {
+    return {
+      finished,
+      stuntChains: this.run?.stuntChains ?? 0,
+      cleanLandings: this.run?.cleanLandings ?? 0,
+      peakAir: Math.max(this.run?.peakAir ?? 0, this.run?.airborne ? this.run.airTimer : 0),
+      fuelLeft: this.run?.fuel.fuel ?? 0,
+      fuelCapacity: this.run?.fuel.capacity ?? 1,
+      cargo: this.run?.cargo ?? 100,
+      elapsed: this.run?.elapsed ?? 0,
+      vehicleId: this.runVehicleId,
+      biome: this.biome,
+      mode: this.mode,
+    };
+  }
+
+  chooseJunction(choice: RouteChoice): void {
+    if (!this.junctionOpen || !this.run) return;
+    this.routeChoice = choice;
+    this.junctionOpen = false;
+    this.goalsAtJunction = this.goals.cleared;
+    const gift = routeFuelGift(choice);
+    if (gift > 0) addFuel(this.run.fuel, gift);
+    this.resume();
   }
 
   private tickAbility(): void {
@@ -1302,11 +1450,16 @@ export class Game {
       stuntLabel: this.run.stuntLabel,
       stuntChains: this.run.stuntChains,
       ghostVisible: this.ghostVisible,
+      ghostDelta: this.ghostDelta,
+      cargo: this.run.cargo,
+      cargoTracked: this.cargoTracked(),
+      contractLabel: this.contractHud(),
+      junctionOpen: this.junctionOpen,
       mode: this.mode,
       biome: this.biome,
       surface: this.surface,
       weather: this.weatherLabel,
-      weatherEffect: this.weatherEffect,
+      weatherEffect: this.routeChoice === 'risky' ? (this.weatherEffect ? `${this.weatherEffect} · Ridge line` : 'Ridge line · looser grip') : this.weatherEffect,
       flow: this.run.flow.value,
       flowLabel: this.run.flow.label,
       rush: this.rush.value,
@@ -1442,6 +1595,10 @@ export class Game {
       suspension: wheels.map((wheel) => wheel.y),
       courseOk: this.courseOk,
       obstacle: this.nearestObstacleLabel(pose.x),
+      peakAir: this.run?.peakAir ?? 0,
+      airTimer: this.run?.airTimer ?? 0,
+      cleanLandings: this.run?.cleanLandings ?? 0,
+      jumps: this.jumps.map((jump) => Number(jump.x.toFixed(1))).join(','),
       course: this.courseSignature,
       bots: this.bots.map((bot) => `${bot.id}:${bot.currPose.x.toFixed(1)}${bot.revival.active ? ':rev' : ''}`).join(' '),
       revival: this.race?.playerRevival.active
@@ -1517,11 +1674,21 @@ export class Game {
     if (this.save.selectedWeeklyKey && this.challenge) return `Weekly · ${this.challenge.name}${this.challengeProgress()}`;
     if (this.save.selectedRotationDate && this.challenge) return `Daily · ${this.challenge.name}${this.challengeProgress()}`;
     if (this.challenge) return `${this.challenge.name}${this.challengeProgress()}`;
+    if (this.joy.lab) return `Summit Lab · ${this.joy.lab.name}${labIsStandardPhysics(this.joy.lab) ? '' : ' · experimental'}`;
+    if (this.joy.contractId) {
+      const contract = contractById(this.joy.contractId);
+      if (contract) return `${contract.title} · ${contractProgress(contract, this.activityProof(false)).label}`;
+    }
+    if (this.joy.masteryId) {
+      const mastery = masteryById(this.joy.masteryId);
+      if (mastery) return `${mastery.title} · ${masteryProgress(mastery, this.masteryProof(false)).label}`;
+    }
     if (this.custom) return `Local · ${this.custom.name}`;
     if (this.run?.finishDistance != null) return `Finish ${this.run.finishDistance.toFixed(0)} m`;
     if (this.mode === 'adventure' && this.run) {
       const wanted = this.joy.festival?.goals;
       if (wanted) return `Goal hunt · ${Math.min(wanted, this.goals.cleared)} of ${wanted} goals`;
+      if (this.joy.expedition) return `Goal hunt · ${Math.min(EXPEDITION_EXPLORE_GOALS, this.goals.cleared)} of ${EXPEDITION_EXPLORE_GOALS} goals`;
       const best = this.save.records[recordKey(this.biome, this.mode, this.runVehicleId)]?.bestDistance ?? 0;
       if (best > 50 && this.run.distance < best) return `${Math.ceil(best - this.run.distance)} m to your best`;
       return best > 50 ? 'New best distance' : 'Drive as far as you can';
@@ -1539,25 +1706,44 @@ export class Game {
 
   /** Career, daily, weekly, and local courses keep their own records, apart from the free-play course. */
   private courseScope(): number | null {
-    return this.challenge || this.custom || (this.mode !== 'adventure' && this.joy.courseSeed != null) ? this.seed : null;
+    return this.challenge || this.custom || this.joy.lab || this.joy.contractId || this.joy.masteryId || (this.mode !== 'adventure' && this.joy.courseSeed != null)
+      ? this.seed
+      : null;
   }
 
   private resolveCourse(save: SaveData): void {
-    this.custom = save.customChallenges.find((item) => item.id === save.selectedCustomId) ?? null;
-    this.challenge = this.custom ? null : challengeById(save.selectedChallenge);
-    this.biome = this.custom?.biome ?? this.challenge?.biome ?? save.selectedBiome;
-    this.mode = this.custom?.mode ?? this.challenge?.mode ?? save.selectedMode;
-    this.seed = this.custom
-      ? this.custom.seed
-      : this.mode === 'adventure' && !this.challenge
-        ? resolveAdventureSeed(this.biome, this.save.joy.lastAdventureSeed)
-        : !this.challenge && this.joy.courseSeed != null
-          ? this.joy.courseSeed
-          : courseSeed(DEFAULT_SEED, this.biome, this.mode, this.challenge?.seed);
+    const lab = this.joy.lab;
+    const contract = contractById(this.joy.contractId);
+    const mastery = masteryById(this.joy.masteryId);
+    this.custom = lab || contract || mastery ? null : save.customChallenges.find((item) => item.id === save.selectedCustomId) ?? null;
+    this.challenge = this.custom || lab || contract || mastery ? null : challengeById(save.selectedChallenge);
+    this.biome = lab?.biome ?? contract?.biome ?? mastery?.biome ?? this.custom?.biome ?? this.challenge?.biome ?? save.selectedBiome;
+    this.mode = lab?.mode ?? contract?.mode ?? mastery?.mode ?? this.custom?.mode ?? this.challenge?.mode ?? save.selectedMode;
+    this.seed = lab
+      ? lab.seed
+      : contract
+        ? contract.seed
+        : mastery
+          ? mastery.seed
+          : this.custom
+            ? this.custom.seed
+            : this.mode === 'adventure' && !this.challenge
+              ? resolveAdventureSeed(this.biome, this.save.joy.lastAdventureSeed)
+              : !this.challenge && this.joy.courseSeed != null
+                ? this.joy.courseSeed
+                : courseSeed(DEFAULT_SEED, this.biome, this.mode, this.challenge?.seed);
+  }
+
+  private contractHud(): string {
+    const contract = contractById(this.joy.contractId);
+    if (!contract || !this.run) return '';
+    const progress = contractProgress(contract, this.activityProof(this.run.reason === 'finish'));
+    return `${contract.title}: ${progress.label}`;
   }
 
   private resolveTuning(): VehicleTuning {
-    const upgrades = this.challenge?.id === 'intro-dunes' ? DEFAULT_UPGRADES : this.save.upgrades;
+    const stockContract = Boolean(contractById(this.joy.contractId)?.stock);
+    const upgrades = this.challenge?.id === 'intro-dunes' || stockContract ? DEFAULT_UPGRADES : this.save.upgrades;
     return applyUpgrades(VEHICLES[this.runVehicleId], upgrades, this.save.tuningPreset);
   }
 
@@ -1607,6 +1793,31 @@ export class Game {
     return '';
   }
 
+  private tickJunction(): void {
+    if (!this.run || this.race || this.routeChoice || this.junctionOpen) return;
+    if (!this.joy.junction) return;
+    if (this.mode === 'race' || this.run.distance < JUNCTION_DISTANCE) return;
+    this.junctionOpen = true;
+    this.pause();
+  }
+
+  private tickNearMiss(x: number, y: number): void {
+    if (!this.run || this.run.distance < 24) return;
+    for (const obstacle of this.obstacles) {
+      if (obstacle.kind === 'puddle' || obstacle.kind === 'ferry') continue;
+      if (Math.abs(x - obstacle.x) < 1.35 && Math.abs(y - obstacle.y) < 1.7) {
+        const miss = noteNearMiss(this.moments, this.run.distance);
+        if (miss) this.showMoment(miss.label);
+        return;
+      }
+    }
+  }
+
+  private ghostStorageKey(): string {
+    const key = ghostKey(this.biome, this.mode, this.runVehicleId, this.seed);
+    return this.joy.lab ? `lab:${key}` : key;
+  }
+
   private recordGhost(pose: VehiclePose): void {
     if (!this.run || this.mode === 'practice' || this.mode === 'adventure') return;
     recordGhostSample(this.ghostRecorder, PHYSICS_DT, this.ghostSample(pose));
@@ -1618,7 +1829,7 @@ export class Game {
 
   private storeGhost(save: SaveData): SaveData {
     if (!this.run || !this.currPose || this.ghostRecorder.samples.length < 4) return save;
-    const key = ghostKey(this.biome, this.mode, this.runVehicleId, this.seed);
+    const key = this.ghostStorageKey();
     const samples = closeGhost(this.ghostRecorder, this.ghostSample(this.currPose));
     if (!ghostIsBetter(save.ghosts[key]?.samples, samples, this.run.finishDistance)) return save;
     const ghosts = trimGhosts({
@@ -1647,7 +1858,7 @@ export class Game {
       this.view.setGhost(false);
       return;
     }
-    const key = ghostKey(this.biome, this.mode, this.runVehicleId, this.seed);
+    const key = this.ghostStorageKey();
     const ghost = this.save.ghosts[key];
     const compatible = isCompatibleGhost(ghost, {
       seed: this.seed,
@@ -1664,10 +1875,13 @@ export class Game {
     const sample = interpolateGhost(ghost.samples, this.run.elapsed);
     if (!sample) {
       this.ghostVisible = false;
+      this.ghostDelta = '';
       this.view.setGhost(false);
       return;
     }
     this.ghostVisible = true;
+    const ghostTime = ghostTimeAtDistance(ghost.samples, this.run.distance);
+    this.ghostDelta = ghostTime == null ? '' : formatSectorDelta(this.run.elapsed - ghostTime);
     this.view.syncGhost(sample.x, sample.y, sample.pitch, this.tuning.wheelCount);
   }
 
@@ -2381,14 +2595,25 @@ export class Game {
     return { accessory: this.save.cosmetics.accessory, headlights: this.headlightsOn() };
   }
 
+  private runTimeOfDay(): ReturnType<typeof resolveTimeOfDay> {
+    if (contractById(this.joy.contractId)?.night) return 'night';
+    return resolveTimeOfDay(this.save.timeOfDay, this.seed);
+  }
+
+  private cargoTracked(): boolean {
+    const contract = contractById(this.joy.contractId);
+    const mastery = masteryById(this.joy.masteryId);
+    return Boolean(contract?.goal === 'cargo' || contract?.cargoNeed != null || mastery?.kind === 'cargo');
+  }
+
   private headlightsOn(): boolean {
-    const time = resolveTimeOfDay(this.save.timeOfDay, this.seed);
-    return atmosphereFor(this.biome, time, this.save.headlights).headlights;
+    const time = this.runTimeOfDay();
+    const wanted = this.save.headlights || Boolean(contractById(this.joy.contractId)?.night);
+    return atmosphereFor(this.biome, time, wanted).headlights;
   }
 
   private applyAtmosphere(): void {
-    const time = resolveTimeOfDay(this.save.timeOfDay, this.seed);
-    this.view?.setAtmosphere(time);
+    this.view?.setAtmosphere(this.runTimeOfDay());
   }
 }
 

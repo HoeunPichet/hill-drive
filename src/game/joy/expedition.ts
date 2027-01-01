@@ -17,7 +17,7 @@ export interface ExpeditionRoute {
 export interface ExpeditionStage {
   id: string;
   title: string;
-  routes: [ExpeditionRoute, ExpeditionRoute];
+  routes: ExpeditionRoute[];
 }
 
 /** What a run must prove before it may finish a stage. */
@@ -30,6 +30,8 @@ export interface ExpeditionRun {
 
 export const EXPEDITION_FINISH_COINS = 150;
 export const EXPEDITION_BOLD_BONUS = 60;
+/** Adventure explore routes have no finish gate, so two trail goals clear the stage. */
+export const EXPEDITION_EXPLORE_GOALS = 2;
 
 export const EXPEDITION_STAGES: ExpeditionStage[] = [
   {
@@ -55,6 +57,15 @@ export const EXPEDITION_STAGES: ExpeditionStage[] = [
         raceDistance: 1000,
         raceDifficulty: 'easy',
         coins: 110,
+      },
+      {
+        id: 'explore',
+        title: 'Creek overlook',
+        blurb: 'An Endless Adventure. Leave the marked trail and hunt trail goals.',
+        difficulty: 'Curious',
+        mode: 'adventure',
+        biome: 'countryside',
+        coins: 80,
       },
     ],
   },
@@ -82,6 +93,15 @@ export const EXPEDITION_STAGES: ExpeditionStage[] = [
         raceDifficulty: 'medium',
         coins: 170,
       },
+      {
+        id: 'explore',
+        title: 'Dune shelf',
+        blurb: 'A Hill Challenge with room to look around. Discovery pays if you finish.',
+        difficulty: 'Curious',
+        mode: 'challenge',
+        biome: 'desert',
+        coins: 120,
+      },
     ],
   },
   {
@@ -108,6 +128,15 @@ export const EXPEDITION_STAGES: ExpeditionStage[] = [
         raceDifficulty: 'hard',
         coins: 260,
       },
+      {
+        id: 'explore',
+        title: 'Cornice walk',
+        blurb: 'A Time Trial on the high shelf. Finish it, then take the view home.',
+        difficulty: 'Curious',
+        mode: 'time-trial',
+        biome: 'snow',
+        coins: 160,
+      },
     ],
   },
 ];
@@ -133,7 +162,8 @@ export function routeAvailable(save: SaveData, route: ExpeditionRoute): boolean 
 /** Each stage has its own ground, and a new Expedition does not repeat the last one. */
 export function expeditionSeed(save: SaveData, routeId: ExpeditionRouteId): number {
   const { runs, stageIndex } = save.joy.expedition;
-  return (40_009 + runs * 7_919 + stageIndex * 1_301 + (routeId === 'bold' ? 613 : 0)) >>> 0;
+  const salt = routeId === 'bold' ? 613 : routeId === 'explore' ? 907 : 0;
+  return (40_009 + runs * 7_919 + stageIndex * 1_301 + salt) >>> 0;
 }
 
 export function startExpedition(save: SaveData, vehicleId: VehicleId): SaveData {
@@ -183,16 +213,21 @@ export function completeExpeditionStage(save: SaveData): SaveData {
 }
 
 /** Only the run that was started for this stage may finish it. */
-export function expeditionRunCounts(save: SaveData, started: ExpeditionRun, run: { mode: ModeId; biome: BiomeId; finished: boolean }): boolean {
+export function expeditionRunCounts(
+  save: SaveData,
+  started: ExpeditionRun,
+  run: { mode: ModeId; biome: BiomeId; finished: boolean; goalsCleared?: number },
+): boolean {
   const { expedition } = save.joy;
-  return (
-    run.finished &&
+  const matched =
     expedition.active &&
     expedition.stageIndex === started.stageIndex &&
     expedition.routeId === started.routeId &&
     run.mode === started.mode &&
-    run.biome === started.biome
-  );
+    run.biome === started.biome;
+  if (!matched) return false;
+  if (started.mode === 'adventure') return (run.goalsCleared ?? 0) >= EXPEDITION_EXPLORE_GOALS;
+  return run.finished;
 }
 
 export function pauseExpedition(save: SaveData): SaveData {

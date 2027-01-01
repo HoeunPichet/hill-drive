@@ -2,9 +2,9 @@ import type { BiomeId, HelmetId, ModeId, PaintId, SaveData, VehicleId, WheelStyl
 import { STARTER_BIOME, STARTER_MODE, STARTER_VEHICLE } from '../../shared/config';
 
 export type EncounterKind = 'scenic' | 'technical' | 'stunt' | 'shortcut' | 'rival' | 'hazard';
-export type MomentKind = 'clean-landing' | 'recovery' | 'overtake' | 'close-finish' | 'stunt-combo' | 'big-air' | 'goal-streak';
+export type MomentKind = 'clean-landing' | 'recovery' | 'overtake' | 'close-finish' | 'stunt-combo' | 'big-air' | 'goal-streak' | 'near-miss' | 'perfect-landing' | 'spectacular-jump';
 export type FestivalLength = 'short' | 'medium' | 'long';
-export type ExpeditionRouteId = 'safe' | 'bold';
+export type ExpeditionRouteId = 'safe' | 'bold' | 'explore';
 
 export interface LegendaryMoment {
   kind: MomentKind;
@@ -101,7 +101,7 @@ export function rideAgainTarget(save: SaveData): { mode: ModeId; biome: BiomeId;
 }
 
 const ENCOUNTER_KINDS: EncounterKind[] = ['scenic', 'technical', 'stunt', 'shortcut', 'rival', 'hazard'];
-const MOMENT_KINDS: MomentKind[] = ['clean-landing', 'recovery', 'overtake', 'close-finish', 'stunt-combo', 'big-air', 'goal-streak'];
+const MOMENT_KINDS: MomentKind[] = ['clean-landing', 'recovery', 'overtake', 'close-finish', 'stunt-combo', 'big-air', 'goal-streak', 'near-miss', 'perfect-landing', 'spectacular-jump'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -162,7 +162,7 @@ export function parseJoy(raw: unknown): JoyState {
     expedition: {
       active: Boolean(expeditionRaw.active),
       stageIndex: Math.min(3, asCount(expeditionRaw.stageIndex)),
-      routeId: expeditionRaw.routeId === 'safe' || expeditionRaw.routeId === 'bold' ? expeditionRaw.routeId : null,
+      routeId: expeditionRaw.routeId === 'safe' || expeditionRaw.routeId === 'bold' || expeditionRaw.routeId === 'explore' ? expeditionRaw.routeId : null,
       vehicleId: typeof expeditionRaw.vehicleId === 'string' ? (expeditionRaw.vehicleId as JoyState['expedition']['vehicleId']) : fallback.expedition.vehicleId,
       completed: Boolean(expeditionRaw.completed),
       claimed: Boolean(expeditionRaw.claimed),

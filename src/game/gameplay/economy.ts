@@ -107,6 +107,7 @@ export interface SettleInput {
   airtime?: number;
   weather?: string;
   weatherEffect?: string;
+  isolated?: boolean;
 }
 
 export function settleRun(
@@ -120,6 +121,7 @@ export function settleRun(
   const biome = extra?.biome ?? save.selectedBiome;
   const mode = extra?.mode ?? save.selectedMode;
   const practice = extra?.practice ?? mode === 'practice';
+  const isolated = Boolean(extra?.isolated);
   const vehicleId = extra?.vehicleId ?? save.selectedVehicle;
   const key = recordKey(biome, mode, vehicleId, extra?.courseSeed);
   const previous = save.records[key] ?? defaultRecord();
@@ -133,7 +135,7 @@ export function settleRun(
         : Math.min(previous.bestTime, elapsed)
       : previous.bestTime;
 
-  const bestDistance = practice ? save.bestDistance : Math.max(save.bestDistance, distance);
+  const bestDistance = practice || isolated ? save.bestDistance : Math.max(save.bestDistance, distance);
   const unlockedBiomes = [...save.unlockedBiomes];
   for (const id of Object.keys(BIOMES) as BiomeId[]) {
     if (bestDistance >= BIOMES[id].unlockDistance && !unlockedBiomes.includes(id)) unlockedBiomes.push(id);
@@ -217,7 +219,7 @@ export function settleRun(
 
   const mastery = { ...save.mastery };
   const stats = { ...save.stats };
-  if (!practice) {
+  if (!practice && !isolated) {
     const current = mastery[vehicleId] ?? { runs: 0, finishes: 0, bestDistance: 0 };
     mastery[vehicleId] = {
       runs: current.runs + 1,
@@ -230,7 +232,7 @@ export function settleRun(
     stats.bestStuntChains = Math.max(stats.bestStuntChains, extra?.stuntChains ?? 0);
   }
 
-  const paid = practice ? 0 : Math.max(0, Math.floor(award)) + careerBonus + rotationBonus + weeklyBonus;
+  const paid = practice || isolated ? 0 : Math.max(0, Math.floor(award)) + careerBonus + rotationBonus + weeklyBonus;
   const nextSave: SaveData = {
     ...save,
     currency: save.currency + paid,
@@ -244,7 +246,7 @@ export function settleRun(
     weeklyClaimed,
     selectedRotationDate: rotationRun ? rotationDate : save.selectedRotationDate,
     selectedWeeklyKey: weeklyRun ? weeklyKey : save.selectedWeeklyKey,
-    records: practice
+    records: practice || isolated
       ? save.records
       : {
           ...save.records,
@@ -402,6 +404,7 @@ export function selectTuning(save: SaveData, preset: TuningPreset): SaveData {
 
 export function canBuyPaint(save: SaveData, id: PaintId): boolean {
   if (save.cosmetics.unlockedPaints.includes(id)) return false;
+  if (PAINTS[id].cost <= 0) return false;
   return save.currency >= PAINTS[id].cost;
 }
 

@@ -44,6 +44,10 @@ export interface RunState {
   practice: boolean;
   flow: FlowState;
   goalCoins: number;
+  peakAir: number;
+  hardLandings: number;
+  perfectLandings: number;
+  cargo: number;
 }
 
 export function createRun(
@@ -84,7 +88,21 @@ export function createRun(
     practice: mode === 'practice',
     flow: createFlow(),
     goalCoins: 0,
+    peakAir: 0,
+    hardLandings: 0,
+    perfectLandings: 0,
+    cargo: 100,
   };
+}
+
+function noteTouchdown(run: RunState, clean: boolean, impact: number): void {
+  if (run.airTimer > run.peakAir) run.peakAir = run.airTimer;
+  if (run.distance <= 4 || run.airTimer <= 0.28) return;
+  if (clean && impact < 4.2) run.perfectLandings += 1;
+  if (!clean) {
+    run.hardLandings += 1;
+    run.cargo = Math.max(0, run.cargo - 16);
+  }
 }
 
 export function updateRunProgress(
@@ -145,6 +163,7 @@ export function updateRunProgress(
       run.cleanLandings += 1;
       run.stuntLabel = 'Clean landing';
     }
+    noteTouchdown(run, clean, impact);
 
     const gained = landedFlips + (clean ? 1 : 0);
     if (gained > 0 && Math.abs(x - run.lastLandingX) > STUNT_CHAIN_DISTANCE) {
@@ -245,6 +264,7 @@ export function updateRaceRunProgress(
       run.cleanLandings += 1;
       run.stuntLabel = 'Clean landing';
     }
+    noteTouchdown(run, clean, impact);
 
     const gained = landedFlips + (clean ? 1 : 0);
     if (gained > 0 && Math.abs(x - run.lastLandingX) > STUNT_CHAIN_DISTANCE) {

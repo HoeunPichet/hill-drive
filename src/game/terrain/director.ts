@@ -38,16 +38,15 @@ export function vehicleCapability(vehicleId: VehicleId): VehicleCapability {
 }
 
 export function minimumCapability(): VehicleCapability {
-  const starter = vehicleCapability('ridge-runner');
-  const rally = vehicleCapability('rally-car');
-  return {
-    vehicleId: starter.clearance <= rally.clearance ? 'ridge-runner' : 'rally-car',
-    clearance: Math.min(starter.clearance, rally.clearance),
-    wheelbase: Math.max(starter.wheelbase, rally.wheelbase),
-    approach: Math.min(starter.approach, rally.approach),
-    maxStep: Math.min(starter.maxStep, rally.maxStep),
-    climb: Math.min(starter.climb, rally.climb),
-  };
+  const eligible = (['ridge-runner', 'rally-car', 'dirt-bike', 'modern-rally'] as const).map((id) => vehicleCapability(id));
+  return eligible.reduce((least, item) => ({
+    vehicleId: item.clearance < least.clearance ? item.vehicleId : least.vehicleId,
+    clearance: Math.min(least.clearance, item.clearance),
+    wheelbase: Math.max(least.wheelbase, item.wheelbase),
+    approach: Math.min(least.approach, item.approach),
+    maxStep: Math.min(least.maxStep, item.maxStep),
+    climb: Math.min(least.climb, item.climb),
+  }));
 }
 
 export function inspectCourse(seed: number, biome: BiomeId, mode: ModeId, chunks = 16): DirectedCourse {
@@ -69,6 +68,8 @@ export function starterFitsCourse(seed: number, mode: ModeId, biome: BiomeId): b
   const envelope = courseEnvelope(seed, mode, biome);
   return (
     envelopeFitsCapability(envelope, vehicleCapability('ridge-runner')) &&
-    envelopeFitsCapability(envelope, vehicleCapability('rally-car'))
+    envelopeFitsCapability(envelope, vehicleCapability('rally-car')) &&
+    envelopeFitsCapability(envelope, vehicleCapability('dirt-bike')) &&
+    envelopeFitsCapability(envelope, vehicleCapability('modern-rally'))
   );
 }

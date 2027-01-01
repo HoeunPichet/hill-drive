@@ -38,7 +38,7 @@ export function envelopeFor(vehicleId: VehicleId, tier: EnvelopeTier): TerrainEn
     minTransition: 3.2 + vehicle.halfExtents.x,
     maxObstacleRise: Math.min(0.26, vehicle.wheelRadius * 0.7),
     minLanding: 4.5 + vehicle.halfExtents.x * 2,
-    minGrip: vehicle.archetype === 'buggy' || vehicle.archetype === 'rally' ? 0.58 : 0.55,
+    minGrip: vehicle.archetype === 'buggy' || vehicle.archetype === 'rally' || vehicle.archetype === 'modern' || vehicle.archetype === 'bike' ? 0.58 : 0.55,
     fuelGap: Math.max(72, vehicle.fuelCapacity / Math.max(1.6, vehicle.fuelBurnRate) * 8),
   };
 }
@@ -51,6 +51,14 @@ export function rallyEnvelope(tier: EnvelopeTier = 'introductory'): TerrainEnvel
   return envelopeFor('rally-car', tier);
 }
 
+export function dirtBikeEnvelope(tier: EnvelopeTier = 'introductory'): TerrainEnvelope {
+  return envelopeFor('dirt-bike', tier);
+}
+
+export function modernRallyEnvelope(tier: EnvelopeTier = 'introductory'): TerrainEnvelope {
+  return envelopeFor('modern-rally', tier);
+}
+
 export function tierForCourse(seed: number, mode: ModeId): EnvelopeTier {
   if (mode === 'practice') return 'practice';
   return CAREER_SEED_TIER.get(seed) ?? 'adventure';
@@ -60,13 +68,15 @@ export function courseEnvelope(seed: number, mode: ModeId, biome: BiomeId): Terr
   const tier = tierForCourse(seed, mode);
   const starter = starterEnvelope(tier);
   const rally = rallyEnvelope(tier);
+  const bike = dirtBikeEnvelope(tier);
+  const modern = modernRallyEnvelope(tier);
   const biomeTighten = biome === 'snow' || biome === 'desert' || biome === 'jungle' ? 0.04 : 0;
   return {
     ...starter,
-    maxGrade: Math.min(starter.maxGrade, rally.maxGrade + 0.04) - biomeTighten,
-    maxStep: Math.min(starter.maxStep, rally.maxStep),
-    maxObstacleRise: Math.min(starter.maxObstacleRise, rally.maxObstacleRise),
-    minGrip: Math.max(starter.minGrip, rally.minGrip),
+    maxGrade: Math.min(0.3, starter.maxGrade, rally.maxGrade + 0.04, bike.maxGrade + 0.02, modern.maxGrade + 0.04) - biomeTighten,
+    maxStep: Math.min(starter.maxStep, rally.maxStep, bike.maxStep, modern.maxStep),
+    maxObstacleRise: Math.min(starter.maxObstacleRise, rally.maxObstacleRise, bike.maxObstacleRise, modern.maxObstacleRise),
+    minGrip: Math.max(starter.minGrip, rally.minGrip, bike.minGrip, modern.minGrip),
   };
 }
 

@@ -1,6 +1,7 @@
 import { CHUNK_LENGTH, FUEL_PICKUP_AMOUNT, PICKUP_MAX_SLOPE, PICKUP_RADIUS } from '../../shared/config';
 import type { BiomeId, ModeId } from '../../shared/types';
 import { heightAt, slopeAt } from '../terrain/height';
+import { obstaclesForChunk } from '../terrain/obstacles';
 import { hash2 } from '../terrain/rng';
 
 export type PickupKind = 'coin' | 'fuel';
@@ -14,18 +15,31 @@ export interface Pickup {
   collected: boolean;
 }
 
+function clearOfObstacles(x: number, chunkIndex: number, seed: number, biome: BiomeId, mode: ModeId): boolean {
+  for (const obstacle of obstaclesForChunk(chunkIndex, seed, biome, mode)) {
+    if (!obstacle.solid) continue;
+    if (Math.abs(x - obstacle.x) < Math.max(1.6, obstacle.hx + 1.1)) return false;
+  }
+  return true;
+}
+
 function fairX(start: number, seed: number, salt: number, biome: BiomeId, mode: ModeId): number {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  const chunkIndex = Math.floor(start / CHUNK_LENGTH);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
     const x = start + 3 + hash2(salt + attempt * 13, seed + 11) * (CHUNK_LENGTH - 6);
-    if (Math.abs(slopeAt(x, seed, 0.4, biome, mode)) <= PICKUP_MAX_SLOPE) return x;
+    if (Math.abs(slopeAt(x, seed, 0.4, biome, mode)) <= PICKUP_MAX_SLOPE && clearOfObstacles(x, chunkIndex, seed, biome, mode)) {
+      return x;
+    }
   }
   let bestX = start + CHUNK_LENGTH * 0.5;
-  let bestSlope = Number.POSITIVE_INFINITY;
+  let bestScore = Number.POSITIVE_INFINITY;
   for (let i = 0; i < 8; i += 1) {
     const x = start + 3 + i * ((CHUNK_LENGTH - 6) / 7);
     const slope = Math.abs(slopeAt(x, seed, 0.4, biome, mode));
-    if (slope < bestSlope) {
-      bestSlope = slope;
+    const blocked = clearOfObstacles(x, chunkIndex, seed, biome, mode) ? 0 : 2;
+    const score = slope + blocked;
+    if (score < bestScore) {
+      bestScore = score;
       bestX = x;
     }
   }

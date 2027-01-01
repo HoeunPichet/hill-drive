@@ -12,6 +12,9 @@ const CLAMP_STEP = 0.25;
 const MAX_CACHE_KEYS = 8;
 const heightCache = new Map<string, number[]>();
 const fallbackChunks = new Map<string, Set<number>>();
+const stabilizedChunks = new Map<string, Set<number>>();
+const crestHold = new Map<string, number>();
+const leaveHold = new Map<string, number>();
 
 function easedCourse(seed: number, practice: boolean): boolean {
   return practice || CAREER_SEEDS.has(seed);
@@ -39,13 +42,18 @@ function jumpBump(x: number, seed: number, difficulty: number, biome: BiomeId, p
   if (chance < threshold) return 0;
   const local = x - index * cell;
   const center = 16 + hash2(index, seed + 91) * 12;
-  const width = (biome === 'desert' ? 7.2 : 5.4) + hash2(index, seed + 13) * 2.4;
+  const width = (biome === 'desert' ? 9.6 : 8.4) + hash2(index, seed + 13) * 2.2;
   const heightScale = practice ? 0.55 : careerEase ? (biome === 'volcanic' ? 0.5 : 0.7) : biome === 'snow' ? 0.82 : biome === 'desert' ? 0.9 : biome === 'volcanic' ? 1.08 : 1;
-  const height = (1.15 + difficulty * 1.35) * (0.7 + hash2(index, seed + 29) * 0.5) * heightScale;
+  const rawHeight = (0.92 + difficulty * 0.88) * (0.68 + hash2(index, seed + 29) * 0.4) * heightScale;
+  const height = Math.min(rawHeight, width * 0.28);
   const t = (local - center) / width;
-  if (Math.abs(t) > 1.35) return 0;
-  const ramp = Math.exp(-t * t * 1.8);
-  const lip = t > 0.15 ? Math.max(0, 1 - (t - 0.15) * 2.4) : 1;
+  if (Math.abs(t) > 1.85) return 0;
+  const ramp = Math.exp(-t * t * 0.92);
+  let lip = 1;
+  if (t > 0.08) {
+    const u = clamp((t - 0.08) / 1.62, 0, 1);
+    lip = 1 - u * u * (3 - 2 * u);
+  }
   return ramp * lip * height;
 }
 
@@ -77,8 +85,8 @@ export function rawHeightAt(
 function maxSlopeFor(seed: number, biome: BiomeId, mode: ModeId): number {
   const envelope = courseEnvelope(seed, mode, biome);
   if (mode === 'practice') return Math.min(0.62, envelope.maxGrade, BIOMES[biome].maxSlope);
-  if (CAREER_SEEDS.has(seed)) return Math.min(envelope.maxGrade, biome === 'volcanic' ? 0.68 : 0.74, BIOMES[biome].maxSlope);
-  return Math.min(envelope.maxGrade, BIOMES[biome].maxSlope);
+  if (CAREER_SEEDS.has(seed)) return Math.min(0.32, envelope.maxGrade, BIOMES[biome].maxSlope);
+  return Math.min(0.3, envelope.maxGrade, BIOMES[biome].maxSlope);
 }
 
 function heightAtUnclamped(x: number, seed: number, biome: BiomeId, practice: boolean): number {
@@ -97,6 +105,9 @@ function rememberCache(key: string, samples: number[]): void {
     if (oldest) {
       heightCache.delete(oldest);
       fallbackChunks.delete(oldest);
+      stabilizedChunks.delete(oldest);
+      crestHold.delete(oldest);
+      leaveHold.delete(oldest);
     }
   }
   heightCache.set(key, samples);
@@ -119,26 +130,45 @@ function stabilizeChunk(samples: number[], chunkIndex: number, maxSlope: number)
   if (end <= start + 2) return false;
   let changed = chunkMaxSlope(samples, chunkIndex) > maxSlope + 0.001;
   const maxDelta = maxSlope * CLAMP_STEP;
+  const maxDownDelta = Math.min(maxSlope, 0.28) * CLAMP_STEP;
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    for (let i = start; i < end; i += 1) {
+    for (let i = start + 1; i < end; i += 1) {
       const prev = samples[i - 1]!;
       const next = samples[i + 1] ?? samples[i]!;
       const slopeDelta = Math.abs((next - samples[i]!) / CLAMP_STEP - (samples[i]! - prev) / CLAMP_STEP);
-      if (slopeDelta > 0.62) {
-        const averaged = (prev + next) * 0.5;
-        samples[i] = Math.abs(averaged - prev) > maxDelta ? prev + Math.sign(averaged - prev) * maxDelta : averaged;
+      if (slopeDelta > 0.48) {
+        let averaged = (prev + next) * 0.5;
+        if (averaged - prev > maxDelta) averaged = prev + maxDelta;
+        if (prev - averaged > maxDownDelta) averaged = prev - maxDownDelta;
+        samples[i] = averaged;
         changed = true;
       }
     }
-    for (let i = start; i <= end; i += 1) {
+    for (let i = start + 1; i <= end; i += 1) {
       const prev = samples[i - 1]!;
       const delta = samples[i]! - prev;
-      if (Math.abs(delta) > maxDelta) {
-        samples[i] = prev + Math.sign(delta) * maxDelta;
+      if (delta > maxDelta) {
+        samples[i] = prev + maxDelta;
+        changed = true;
+      } else if (delta < -maxDownDelta) {
+        samples[i] = prev - maxDownDelta;
         changed = true;
       }
     }
     if (chunkMaxSlope(samples, chunkIndex) <= maxSlope + 0.001) break;
+  }
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let i = start + 1; i < end; i += 1) {
+      const prev = samples[i - 1]!;
+      const next = samples[i + 1] ?? samples[i]!;
+      samples[i] = prev * 0.22 + samples[i]! * 0.56 + next * 0.22;
+    }
+    for (let i = start + 1; i <= end; i += 1) {
+      const prev = samples[i - 1]!;
+      const delta = samples[i]! - prev;
+      if (delta > maxDelta) samples[i] = prev + maxDelta;
+      else if (delta < -maxDownDelta) samples[i] = prev - maxDownDelta;
+    }
   }
   return changed;
 }
@@ -150,24 +180,61 @@ function clampedSamples(seed: number, biome: BiomeId, mode: ModeId, x: number): 
     samples = [BASE_HEIGHT];
     rememberCache(key, samples);
   }
-  const needed = Math.ceil(Math.max(0, x) / CLAMP_STEP);
+  const needed = Math.ceil(Math.max(0, x + CHUNK_LENGTH) / CLAMP_STEP);
   const practice = mode === 'practice';
   const maxSlope = maxSlopeFor(seed, biome, mode);
+  const maxUpDelta = maxSlope * CLAMP_STEP;
+  const maxDownDelta = Math.min(maxSlope, 0.28) * CLAMP_STEP;
+  const maxSlopeStep = 0.042;
+  let hold = crestHold.get(key) ?? 0;
+  let leave = leaveHold.get(key) ?? 0;
   for (let i = samples.length; i <= needed; i += 1) {
     const sampleX = i * CLAMP_STEP;
     const raw = heightAtUnclamped(sampleX, seed, biome, practice);
     const prev = samples[i - 1]!;
-    const delta = raw - prev;
-    const maxDelta = maxSlope * CLAMP_STEP;
-    samples.push(Math.abs(delta) > maxDelta ? prev + Math.sign(delta) * maxDelta : raw);
+    let next = raw;
+    const delta = next - prev;
+    if (delta > maxUpDelta) next = prev + maxUpDelta;
+    if (delta < -maxDownDelta) next = prev - maxDownDelta;
+    if (i >= 2) {
+      const prevSlope = (samples[i - 1]! - samples[i - 2]!) / CLAMP_STEP;
+      let slope = (next - prev) / CLAMP_STEP;
+      if (hold <= 0 && prevSlope > 0.04 && slope < -0.01) hold = 18;
+      if (hold > 0) {
+        next = prev + Math.max(-0.035, Math.min(0.03, slope)) * CLAMP_STEP;
+        hold -= 1;
+        if (hold === 0) leave = 22;
+      } else if (leave > 0) {
+        next = prev + Math.max(-0.12, Math.min(0.08, slope)) * CLAMP_STEP;
+        leave -= 1;
+      } else {
+        const descentOnset = prevSlope > -0.04 && slope < -0.12;
+        const climbOnset = prevSlope < -0.04 && slope > 0.12;
+        const step = descentOnset || climbOnset ? 0.024 : maxSlopeStep;
+        if (slope > prevSlope + step) next = prev + (prevSlope + step) * CLAMP_STEP;
+        if (slope < prevSlope - step) next = prev + (prevSlope - step) * CLAMP_STEP;
+      }
+      const limited = next - prev;
+      if (limited > maxUpDelta) next = prev + maxUpDelta;
+      if (limited < -maxDownDelta) next = prev - maxDownDelta;
+    }
+    samples.push(next);
+    const completed = Math.floor((i * CLAMP_STEP) / CHUNK_LENGTH) - 1;
+    if (completed >= 1) finalizeChunk(key, samples, completed, maxSlope);
   }
-  const chunkIndex = Math.max(0, Math.floor(x / CHUNK_LENGTH));
-  if (stabilizeChunk(samples, chunkIndex, maxSlope)) {
-    const used = fallbackChunks.get(key) ?? new Set<number>();
-    used.add(chunkIndex);
-    fallbackChunks.set(key, used);
-  }
+  crestHold.set(key, hold);
+  leaveHold.set(key, leave);
   return samples;
+}
+
+function finalizeChunk(key: string, samples: number[], chunkIndex: number, maxSlope: number): void {
+  const done = stabilizedChunks.get(key) ?? new Set<number>();
+  if (done.has(chunkIndex)) return;
+  const used = fallbackChunks.get(key) ?? new Set<number>();
+  if (stabilizeChunk(samples, chunkIndex, maxSlope)) used.add(chunkIndex);
+  done.add(chunkIndex);
+  fallbackChunks.set(key, used);
+  stabilizedChunks.set(key, done);
 }
 
 export function heightAt(
@@ -212,6 +279,14 @@ export function chunkUsedFallback(chunkIndex: number, seed: number, biome: Biome
 
 export function heightCacheSize(): number {
   return heightCache.size;
+}
+
+export function resetHeightCache(): void {
+  heightCache.clear();
+  fallbackChunks.clear();
+  stabilizedChunks.clear();
+  crestHold.clear();
+  leaveHold.clear();
 }
 
 export { isIcyPatch } from './surfaces';

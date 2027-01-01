@@ -37,7 +37,8 @@ export function validateChunk(
   for (let x = start + 0.5; x <= end; x += 0.5) {
     const y = heightAt(x, seed, biome, mode);
     const grade = Math.abs(y - prev) / 0.5;
-    if (grade > envelope.maxGrade + 0.08) {
+    const down = y < prev;
+    if (grade > (down ? Math.min(envelope.maxGrade, 0.28) : envelope.maxGrade) + 0.04) {
       issues.push({ chunkIndex, reason: `grade ${grade.toFixed(2)}` });
       break;
     }
@@ -45,6 +46,20 @@ export function validateChunk(
     if (curvature > envelope.maxCurvature + 0.04) {
       issues.push({ chunkIndex, reason: `curvature ${curvature.toFixed(2)}` });
       break;
+    }
+    if (x >= start + 2) {
+      const approach = slopeAt(x - 1.6, seed, 0.4, biome, mode);
+      const leave = slopeAt(x + 1.1, seed, 0.4, biome, mode);
+      if (approach > 0.34 && leave < -0.28) {
+        issues.push({ chunkIndex, reason: `jump lip ${approach.toFixed(2)}/${leave.toFixed(2)}` });
+        break;
+      }
+      const valley = slopeAt(x - 2.2, seed, 0.4, biome, mode);
+      const climb = slopeAt(x + 1.2, seed, 0.4, biome, mode);
+      if (valley < -0.24 && climb > 0.3) {
+        issues.push({ chunkIndex, reason: `valley kicker ${valley.toFixed(2)}/${climb.toFixed(2)}` });
+        break;
+      }
     }
     prev = y;
   }

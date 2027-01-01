@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ferryHeight, quatFromAxisAngle, rampWorldProfile, type Obstacle } from '../terrain/obstacles';
+import { ferryHeight, ferryLocalProfile, quatFromAxisAngle, rampWorldProfile, type Obstacle } from '../terrain/obstacles';
 import type { RapierModule } from './rapier';
 
 export function spawnObstacleBody(rapier: RapierModule, world: RAPIER.World, obstacle: Obstacle): RAPIER.RigidBody {
@@ -28,10 +28,22 @@ export function spawnObstacleBody(rapier: RapierModule, world: RAPIER.World, obs
     const body = world.createRigidBody(
       rapier.RigidBodyDesc.kinematicPositionBased().setTranslation(obstacle.x, ferryHeight(obstacle, 0), obstacle.z),
     );
-    world.createCollider(
-      rapier.ColliderDesc.cuboid(obstacle.hx, obstacle.hy, obstacle.hz).setFriction(1.04).setRestitution(0.01),
-      body,
-    );
+    const profile = ferryLocalProfile(obstacle);
+    const points = new Float32Array(profile.length * 2 * 3);
+    let cursor = 0;
+    for (const side of [-obstacle.hz, obstacle.hz]) {
+      for (const point of profile) {
+        points[cursor++] = point.x;
+        points[cursor++] = point.y;
+        points[cursor++] = side;
+      }
+    }
+    const desc = rapier.ColliderDesc.convexHull(points);
+    if (!desc) {
+      world.removeRigidBody(body);
+      throw new Error(`Ferry hull failed for ${obstacle.id}`);
+    }
+    world.createCollider(desc.setFriction(1.04).setRestitution(0.01), body);
     return body;
   }
 
@@ -45,7 +57,17 @@ export function spawnObstacleBody(rapier: RapierModule, world: RAPIER.World, obs
       body,
     );
   } else if (obstacle.kind === 'rock') {
-    world.createCollider(rapier.ColliderDesc.ball(obstacle.radius).setFriction(0.9).setRestitution(0.01), body);
+    if (obstacle.hz > obstacle.radius + 0.05) {
+      world.createCollider(
+        rapier.ColliderDesc.cylinder(obstacle.hz, obstacle.radius)
+          .setRotation(quatFromAxisAngle(1, 0, 0, Math.PI / 2))
+          .setFriction(0.9)
+          .setRestitution(0.01),
+        body,
+      );
+    } else {
+      world.createCollider(rapier.ColliderDesc.ball(obstacle.radius).setFriction(0.9).setRestitution(0.01), body);
+    }
   }
   return body;
 }

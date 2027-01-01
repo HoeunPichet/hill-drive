@@ -1,4 +1,4 @@
-import { CHUNK_LENGTH } from '../../shared/config';
+import { CHUNK_LENGTH, TRACK_HALF_WIDTH } from '../../shared/config';
 import type { BiomeId, ModeId } from '../../shared/types';
 import { CAREER_CHALLENGES } from '../progression/career';
 import { courseEnvelope } from './envelopes';
@@ -44,7 +44,7 @@ export const OBSTACLE_LIMITS = {
   ferryHalfLength: 1.85,
   ferryHalfHeight: 0.07,
   ferryHalfWidth: 1.28,
-  ferryAmplitude: 0.12,
+  ferryAmplitude: 0.07,
   ferryOmega: 1.55,
 };
 
@@ -62,6 +62,16 @@ export function rampWorldProfile(obstacle: Obstacle): { x: number; y: number }[]
     { x: x1, y: obstacle.endY + obstacle.rise },
     { x: x1, y: obstacle.endY - obstacle.hy },
     { x: x0, y: obstacle.startY - obstacle.hy },
+  ];
+}
+
+export function ferryLocalProfile(obstacle: Obstacle): { x: number; y: number }[] {
+  const bevel = Math.min(0.46, obstacle.hx * 0.28);
+  return [
+    { x: -obstacle.hx, y: -obstacle.hy },
+    { x: -obstacle.hx + bevel, y: obstacle.hy },
+    { x: obstacle.hx - bevel, y: obstacle.hy },
+    { x: obstacle.hx, y: -obstacle.hy },
   ];
 }
 
@@ -123,6 +133,7 @@ function makeObstacle(
 ): Obstacle {
   const ground = heightAt(x, seed, biome, mode);
   if (kind === 'puddle') {
+    const raceHz = mode === 'race' ? TRACK_HALF_WIDTH : 1.6;
     return {
       id: `o-${chunkIndex}`,
       kind,
@@ -131,15 +142,16 @@ function makeObstacle(
       z: 0,
       hx: 1.4,
       hy: 0.04,
-      hz: 1.6,
+      hz: raceHz,
       angle: 0,
-      radius: OBSTACLE_LIMITS.puddleRadius,
+      radius: mode === 'race' ? TRACK_HALF_WIDTH : OBSTACLE_LIMITS.puddleRadius,
       rise: 0,
       startY: ground,
       endY: ground,
       solid: false,
     };
   }
+  const raceHz = mode === 'race' ? TRACK_HALF_WIDTH : null;
   if (kind === 'ramp') {
     const hx = OBSTACLE_LIMITS.rampLength * 0.5;
     const startY = heightAt(x - hx, seed, biome, mode);
@@ -153,7 +165,7 @@ function makeObstacle(
       z: 0,
       hx,
       hy: OBSTACLE_LIMITS.rampThickness,
-      hz: OBSTACLE_LIMITS.rampHalfWidth,
+      hz: raceHz ?? OBSTACLE_LIMITS.rampHalfWidth,
       angle: Math.atan2(endY + rise - startY, hx * 2),
       radius: 0,
       rise,
@@ -166,7 +178,7 @@ function makeObstacle(
     const phase = hash2(chunkIndex, seed + 741) * Math.PI * 2;
     const left = heightAt(x - OBSTACLE_LIMITS.ferryHalfLength, seed, biome, mode);
     const right = heightAt(x + OBSTACLE_LIMITS.ferryHalfLength, seed, biome, mode);
-    const deckY = Math.max(ground, left, right) + 0.06;
+    const deckY = Math.max(ground, left, right) + 0.03;
     return {
       id: `o-${chunkIndex}`,
       kind,
@@ -175,7 +187,7 @@ function makeObstacle(
       z: 0,
       hx: OBSTACLE_LIMITS.ferryHalfLength,
       hy: OBSTACLE_LIMITS.ferryHalfHeight,
-      hz: OBSTACLE_LIMITS.ferryHalfWidth,
+      hz: raceHz ?? OBSTACLE_LIMITS.ferryHalfWidth,
       angle: OBSTACLE_LIMITS.ferryOmega,
       radius: phase,
       rise: OBSTACLE_LIMITS.ferryAmplitude,
@@ -194,7 +206,7 @@ function makeObstacle(
       z: 0,
       hx: radius,
       hy: radius,
-      hz: OBSTACLE_LIMITS.logHalfLength,
+      hz: raceHz ?? OBSTACLE_LIMITS.logHalfLength,
       angle: 0,
       radius,
       rise: radius * 2 - OBSTACLE_LIMITS.logBury,
@@ -212,7 +224,7 @@ function makeObstacle(
     z: 0,
     hx: radius,
     hy: radius,
-    hz: radius,
+    hz: raceHz ?? radius,
     angle: 0,
     radius,
     rise: OBSTACLE_LIMITS.rockExpose,
@@ -239,10 +251,36 @@ export function obstacleIsFair(obstacle: Obstacle, seed: number, biome: BiomeId,
   const local = Math.abs(slopeAt(obstacle.x, seed, 0.5, biome, mode));
   const combined =
     obstacle.kind === 'ramp' ? Math.abs(Math.tan(obstacle.angle)) : local + obstacle.rise / Math.max(0.4, obstacle.hx * 2);
+  const leaveSlope = slopeAt(obstacle.x + obstacle.hx + 1.4, seed, 0.5, biome, mode);
+  if ((obstacle.kind === 'log' || obstacle.kind === 'rock' || obstacle.kind === 'ramp') && leaveSlope < -0.16) return false;
+  let aheadClimb = 0;
+  for (let dx = 1.2; dx <= 6.4; dx += 1.2) {
+    aheadClimb = Math.max(aheadClimb, slopeAt(obstacle.x + dx, seed, 0.4, biome, mode));
+  }
+  if (obstacle.solid && aheadClimb > 0.28) return false;
+  let nearbyClimb = 0;
+  let nearbyDrop = 0;
+  for (let dx = -6; dx <= 8; dx += 1) {
+    const nearby = slopeAt(obstacle.x + dx, seed, 0.4, biome, mode);
+    nearbyClimb = Math.max(nearbyClimb, nearby);
+    nearbyDrop = Math.min(nearbyDrop, nearby);
+  }
+  const career = CAREER_SEEDS.includes(seed);
+  if (!career && obstacle.solid && (nearbyClimb > 0.22 || nearbyDrop < -0.18)) return false;
   if (obstacle.kind === 'ferry') {
     const left = heightAt(obstacle.x - obstacle.hx, seed, biome, mode);
     const right = heightAt(obstacle.x + obstacle.hx, seed, biome, mode);
     if (Math.abs(right - left) > 0.34 || local > 0.12) return false;
+    let approachClimb = 0;
+    for (let dx = 2; dx <= 10; dx += 1) {
+      approachClimb = Math.max(approachClimb, slopeAt(obstacle.x - dx, seed, 0.4, biome, mode));
+    }
+    const ferryLeave = slopeAt(obstacle.x + obstacle.hx + 2.2, seed, 0.4, biome, mode);
+    if (career) {
+      if (approachClimb > 0.22 || ferryLeave < -0.18) return false;
+    } else if (approachClimb > 0.14 || ferryLeave < -0.14 || nearbyClimb > 0.12 || nearbyDrop < -0.12) {
+      return false;
+    }
   }
   let chordError = 0;
   if (obstacle.kind === 'ramp') {
@@ -260,6 +298,18 @@ export function obstacleIsFair(obstacle: Obstacle, seed: number, biome: BiomeId,
     local <= Math.min(OBSTACLE_LIMITS.maxPlacementSlope, envelope.maxGrade) &&
     chordError <= OBSTACLE_LIMITS.maxChordError
   );
+}
+
+export function obstacleSignature(obstacle: Obstacle): string {
+  return [
+    obstacle.kind,
+    obstacle.x.toFixed(3),
+    obstacle.hx.toFixed(3),
+    obstacle.hy.toFixed(3),
+    obstacle.hz.toFixed(3),
+    obstacle.radius.toFixed(3),
+    obstacle.solid ? '1' : '0',
+  ].join(':');
 }
 
 export function ferryHeight(obstacle: Obstacle, elapsed: number): number {

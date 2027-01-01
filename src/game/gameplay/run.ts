@@ -98,6 +98,7 @@ export function updateRunProgress(
   burnRate: number,
   groundedWheels = grounded ? 2 : 0,
   vy = 0,
+  minLandingWheels = 2,
 ): void {
   if (run.ended) return;
   run.elapsed += dt;
@@ -132,7 +133,7 @@ export function updateRunProgress(
     const impact = Math.abs(run.lastAirVy);
     const clean =
       run.airTimer > 0.28 &&
-      groundedWheels >= 2 &&
+      groundedWheels >= minLandingWheels &&
       Math.abs(pitch) < 0.58 &&
       upY > 0.72 &&
       impact < 10.2;
@@ -195,6 +196,7 @@ export function updateRaceRunProgress(
   groundedWheels = grounded ? 2 : 0,
   vy = 0,
   advanceClock = true,
+  minLandingWheels = 2,
 ): void {
   if (run.ended) return;
   if (advanceClock) run.elapsed += dt;
@@ -229,7 +231,7 @@ export function updateRaceRunProgress(
     const impact = Math.abs(run.lastAirVy);
     const clean =
       run.airTimer > 0.28 &&
-      groundedWheels >= 2 &&
+      groundedWheels >= minLandingWheels &&
       Math.abs(pitch) < 0.58 &&
       upY > 0.72 &&
       impact < 10.2;

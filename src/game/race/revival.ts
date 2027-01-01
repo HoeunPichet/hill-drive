@@ -1,5 +1,8 @@
-import { CRASH_BELOW_TERRAIN, ROLLOVER_DOT, ROLLOVER_SECONDS, STOP_SPEED } from '../../shared/config';
+import { CHUNK_LENGTH, CRASH_BELOW_TERRAIN, ROLLOVER_DOT, ROLLOVER_SECONDS, STOP_SPEED } from '../../shared/config';
+
+export const RACE_FALL_CLEARANCE = 1.35;
 import { heightAt } from '../terrain/height';
+import { obstaclesForChunk } from '../terrain/obstacles';
 import type { BiomeId, ModeId } from '../../shared/types';
 import { RACE_REVIVAL_GRACE_SECONDS, RACE_REVIVAL_SECONDS, RACE_START_X, RACE_STUCK_SECONDS } from './config';
 
@@ -55,7 +58,8 @@ export function detectRevivalReason(input: {
   if (input.state.active || input.state.grace > 0) return null;
   if (poseIsInvalid(input.x, input.y, input.z)) return 'invalid';
   const terrainY = heightAt(input.x, input.seed, input.biome, input.mode);
-  if (input.y < terrainY - CRASH_BELOW_TERRAIN) return 'crash';
+  const fallLimit = input.mode === 'race' ? RACE_FALL_CLEARANCE : CRASH_BELOW_TERRAIN;
+  if (input.y < terrainY - fallLimit) return 'crash';
   if (input.upY < ROLLOVER_DOT) input.state.rolloverTimer += input.dt;
   else input.state.rolloverTimer = Math.max(0, input.state.rolloverTimer - input.dt * 1.4);
   if (input.state.rolloverTimer >= ROLLOVER_SECONDS) return 'rollover';
@@ -128,9 +132,25 @@ function upcomingGrade(x: number, seed: number, biome: BiomeId, mode: ModeId): n
   return worst;
 }
 
+function blockedByObstacle(x: number, seed: number, biome: BiomeId, mode: ModeId): boolean {
+  const chunk = Math.floor(x / CHUNK_LENGTH);
+  for (const index of [chunk - 1, chunk, chunk + 1]) {
+    if (index < 0) continue;
+    for (const obstacle of obstaclesForChunk(index, seed, biome, mode)) {
+      if (obstacle.solid && Math.abs(x - obstacle.x) < obstacle.hx + 1.8) return true;
+    }
+  }
+  return false;
+}
+
 function respawnRunnable(x: number, seed: number, biome: BiomeId, mode: ModeId, maxSlope: number, maxClimb: number): boolean {
   const y = heightAt(x, seed, biome, mode);
-  return Number.isFinite(y) && localSlope(x, seed, biome, mode) < maxSlope && upcomingGrade(x, seed, biome, mode) < maxClimb;
+  return (
+    Number.isFinite(y) &&
+    localSlope(x, seed, biome, mode) < maxSlope &&
+    upcomingGrade(x, seed, biome, mode) < maxClimb &&
+    !blockedByObstacle(x, seed, biome, mode)
+  );
 }
 
 export function safeRespawnX(progress: number, seed: number, biome: BiomeId, mode: ModeId): number {
@@ -147,6 +167,10 @@ export function safeRespawnX(progress: number, seed: number, biome: BiomeId, mod
   return Math.max(RACE_START_X, RACE_START_X + Math.max(0, progress - 12));
 }
 
-export function safeRespawnY(x: number, seed: number, biome: BiomeId, mode: ModeId, monster: boolean): number {
-  return heightAt(x, seed, biome, mode) + 1.38 + (monster ? 0.2 : 0);
+export function safeRespawnY(x: number, seed: number, biome: BiomeId, mode: ModeId, monster: boolean, bike = false): number {
+  return heightAt(x, seed, biome, mode) + 1.38 + (monster ? 0.2 : 0) + (bike ? 0.18 : 0);
+}
+
+export function racerBelowTrack(y: number, terrainY: number): boolean {
+  return y < terrainY - RACE_FALL_CLEARANCE;
 }

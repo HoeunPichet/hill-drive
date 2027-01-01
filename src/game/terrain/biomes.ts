@@ -1,6 +1,6 @@
 import type { BiomeDefinition, BiomeId } from '../../shared/types';
 
-export const GENERATOR_VERSION = 6;
+export const GENERATOR_VERSION = 8;
 
 export const BIOMES: Record<BiomeId, BiomeDefinition> = {
   countryside: {
@@ -88,8 +88,8 @@ export const BIOMES: Record<BiomeId, BiomeDefinition> = {
     skyTop: 0x6a4a52,
     skyBottom: 0xe0b090,
     fog: 0xb88870,
-    grass: [0.38, 0.3, 0.28],
-    dirt: 0x3a2a28,
+    grass: [0.68, 0.48, 0.38],
+    dirt: 0x6a4a3c,
     decorTrunk: 0x2a2220,
     decorLeaf: 0x5a4038,
   },

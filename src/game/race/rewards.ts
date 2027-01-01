@@ -1,4 +1,5 @@
 import type { RaceConfig, RaceDifficulty, SaveData } from '../../shared/types';
+import { applyAchievementUnlocks, type AchievementContext } from '../progression/achievements';
 import { raceRecordKey } from './config';
 import type { RankedRacer } from './progress';
 
@@ -29,6 +30,7 @@ export function settleRace(
   standing: RaceStanding[],
   playerTime: number | null,
   playerRevivals: number,
+  extra: AchievementContext = {},
 ): SaveData {
   if (save.lastSettledRunId === runId) return save;
   const player = standing.find((row) => row.isPlayer);
@@ -41,7 +43,7 @@ export function settleRace(
     bestTimes[key] = previous == null ? playerTime : Math.min(previous, playerTime);
   }
   const paid = Math.max(0, Math.floor(award));
-  return {
+  const next: SaveData = {
     ...save,
     currency: save.currency + paid,
     lastSettledRunId: runId,
@@ -57,4 +59,25 @@ export function settleRace(
       bestTimes,
     },
   };
+  return applyAchievementUnlocks(next, {
+    distance: player?.progress ?? 0,
+    biome: config.biome,
+    vehicleId: config.vehicleId,
+    mode: 'race',
+    finished: Boolean(player?.finished),
+    racePlace: place,
+    raceWon: won,
+    raceDifficulty: config.difficulty,
+    raceDistance: config.distance,
+    revivals: playerRevivals,
+    flips: extra.flips,
+    cleanLandings: extra.cleanLandings,
+    stuntChains: extra.stuntChains,
+    coinsCollected: extra.coinsCollected,
+    fuelLeft: extra.fuelLeft,
+    flowPeak: extra.flowPeak,
+    airtime: extra.airtime,
+    weather: extra.weather,
+    weatherEffect: extra.weatherEffect,
+  }).save;
 }

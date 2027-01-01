@@ -1,8 +1,13 @@
 import { CHUNK_LENGTH, CHUNKS_AHEAD, CHUNKS_BEHIND } from '../../shared/config';
+import type { BiomeId, ModeId } from '../../shared/types';
 
 
 export function chunkIndexAt(x: number): number {
   return Math.floor(x / CHUNK_LENGTH);
+}
+
+export function courseChunkSignature(seed: number, biome: BiomeId, mode: ModeId): string {
+  return `${seed}:${biome}:${mode}`;
 }
 
 export function activeChunkRange(x: number): { min: number; max: number } {
@@ -30,4 +35,8 @@ export function activeChunkIndicesForSpan(minX: number, maxX: number): number[] 
 export function isChunkCountBounded(count: number, span = 0): boolean {
   const extra = Math.max(0, Math.ceil(span / CHUNK_LENGTH));
   return count <= CHUNKS_AHEAD + CHUNKS_BEHIND + 1 + extra;
+}
+
+export function chunksCoveringDistance(distance: number): number {
+  return Math.ceil((6 + Math.max(0, distance)) / CHUNK_LENGTH) + 2;
 }

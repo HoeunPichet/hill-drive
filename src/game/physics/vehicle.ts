@@ -8,6 +8,7 @@ export interface VehicleHandles {
   collider: RAPIER.Collider;
   controller: RAPIER.DynamicRayCastVehicleController;
   tuning: VehicleTuning;
+  airTime: number;
 }
 
 export interface VehiclePose {
@@ -32,11 +33,28 @@ export function wheelLayout(tuning: VehicleTuning): { wheelX: number; wheelZ: nu
   const hx = tuning.halfExtents.x;
   const hy = tuning.halfExtents.y;
   const hz = tuning.halfExtents.z;
+  const twoWheel = tuning.wheelCount === 2;
   return {
-    wheelX: Math.min(0.86, hx * 0.74),
-    wheelZ: Math.min(0.46, hz * 0.95),
-    connectionY: -hy + 0.02,
+    wheelX: Math.min(twoWheel ? 0.78 : 0.86, hx * 0.74),
+    wheelZ: twoWheel ? 0 : Math.min(0.46, hz * 0.95),
+    connectionY: twoWheel ? -0.02 : -hy + 0.02,
   };
+}
+
+export function wheelStations(tuning: VehicleTuning): { x: number; z: number }[] {
+  const layout = wheelLayout(tuning);
+  if (tuning.wheelCount === 2) {
+    return [
+      { x: layout.wheelX, z: 0 },
+      { x: -layout.wheelX, z: 0 },
+    ];
+  }
+  return [
+    { x: layout.wheelX, z: layout.wheelZ },
+    { x: layout.wheelX, z: -layout.wheelZ },
+    { x: -layout.wheelX, z: layout.wheelZ },
+    { x: -layout.wheelX, z: -layout.wheelZ },
+  ];
 }
 
 export const RACER_COLLISION_GROUPS = (0x0002 << 16) | 0x0001;
@@ -56,7 +74,7 @@ export function spawnVehicle(
       .enabledTranslations(true, true, false)
       .enabledRotations(false, false, true)
       .setLinearDamping(0.16)
-      .setAngularDamping(1.22)
+      .setAngularDamping(tuning.wheelCount === 2 ? 2.4 : 1.22)
       .setCanSleep(false)
       .setCcdEnabled(true),
   );
@@ -66,7 +84,7 @@ export function spawnVehicle(
     .setDensity(0)
     .setFriction(0.7)
     .setRestitution(0.03)
-    .setTranslation(0, 0.04, 0);
+    .setTranslation(0, tuning.wheelCount === 2 ? 0.1 : 0.04, 0);
   if (isolateRacers) {
     colliderDesc.setCollisionGroups(RACER_COLLISION_GROUPS);
     colliderDesc.setSolverGroups(RACER_COLLISION_GROUPS);
@@ -74,11 +92,13 @@ export function spawnVehicle(
   const collider = world.createCollider(colliderDesc, body);
 
   const inertiaZ =
-    tuning.archetype === 'crawler' || tuning.archetype === 'monster'
+    tuning.archetype === 'crawler' || tuning.archetype === 'monster' || tuning.archetype === 'pickup'
       ? 22
-      : tuning.archetype === 'buggy' || tuning.archetype === 'rally'
-        ? 13
-        : 16;
+      : tuning.archetype === 'bike' || tuning.archetype === 'adventure-bike'
+        ? 11
+        : tuning.archetype === 'buggy' || tuning.archetype === 'rally' || tuning.archetype === 'modern'
+          ? 13
+          : 16;
   body.setAdditionalMassProperties(
     tuning.mass,
     { x: 0, y: tuning.comOffsetY, z: 0 },
@@ -93,12 +113,7 @@ export function spawnVehicle(
   controller.setIndexForwardAxis = 0;
 
   const layout = wheelLayout(tuning);
-  const wheels = [
-    { x: layout.wheelX, z: layout.wheelZ },
-    { x: layout.wheelX, z: -layout.wheelZ },
-    { x: -layout.wheelX, z: layout.wheelZ },
-    { x: -layout.wheelX, z: -layout.wheelZ },
-  ];
+  const wheels = wheelStations(tuning);
 
   for (const wheel of wheels) {
     controller.addWheel(
@@ -112,7 +127,7 @@ export function spawnVehicle(
 
   applyWheelTuning(controller, tuning, 1);
 
-  return { body, collider, controller, tuning };
+  return { body, collider, controller, tuning, airTime: 0 };
 }
 
 export function applyWheelTuning(
@@ -138,17 +153,25 @@ export function destroyVehicle(world: RAPIER.World, vehicle: VehicleHandles): vo
 
 function torqueCurve(speed: number, maxSpeed: number, archetype: VehicleTuning['archetype']): number {
   const n = clamp(Math.abs(speed) / Math.max(1, maxSpeed), 0, 1.25);
-  if (archetype === 'crawler' || archetype === 'monster') {
+  if (archetype === 'crawler' || archetype === 'monster' || archetype === 'pickup') {
     if (n < 0.35) return 1.18 - n * 0.2;
     return Math.max(0.22, 1.05 - (n - 0.35) * 1.15);
   }
-  if (archetype === 'buggy') {
+  if (archetype === 'buggy' || archetype === 'bike') {
     if (n < 0.28) return 0.7 + n * 1.15;
     return Math.max(0.18, 1.08 - (n - 0.28) * 0.82);
   }
-  if (archetype === 'rally') {
+  if (archetype === 'rally' || archetype === 'modern') {
     if (n < 0.22) return 0.92 + n * 0.9;
     return Math.max(0.2, 1.12 - (n - 0.22) * 0.78);
+  }
+  if (archetype === 'electric') {
+    if (n < 0.4) return 1.16 - n * 0.12;
+    return Math.max(0.2, 1.08 - (n - 0.4) * 1.05);
+  }
+  if (archetype === 'adventure-bike' || archetype === 'suv') {
+    if (n < 0.32) return 0.96 + n * 0.55;
+    return Math.max(0.18, 1.04 - (n - 0.32) * 0.9);
   }
   if (n < 0.3) return 0.82 + n * 0.7;
   return Math.max(0.16, 1.02 - (n - 0.3) * 0.95);
@@ -187,24 +210,67 @@ export function applyDrive(
   const grip = tuning.frictionSlip * surfaceGrip * (1 - slipDemand * 0.18);
 
   for (let i = 0; i < controller.numWheels(); i += 1) {
-    controller.setWheelEngineForce(i, engine);
+    const bikeRear = tuning.wheelCount === 2 && i === 1;
+    const bikeFront = tuning.wheelCount === 2 && i === 0;
+    const wheelEngine = bikeFront ? engine * 0.18 : bikeRear ? engine * 1.82 : engine;
+    controller.setWheelEngineForce(i, wheelEngine);
     controller.setWheelBrake(i, brakeForce);
     controller.setWheelSteering(i, 0);
     controller.setWheelFrictionSlip(i, grip);
   }
 
+  const pitch = pitchFromPose(readPose(vehicle));
+  const ang = body.angvel().z;
+  const bikeFlipIntent = tuning.wheelCount === 2 && !grounded && vehicle.airTime > 0.28 && throttle > 0.55 && brake < 0.2;
+  if (tuning.wheelCount === 2 && upYFromPose(readPose(vehicle)) < 0.35 && !bikeFlipIntent) {
+    const upright = clamp(-pitch * 10.5 - ang * 3.2, -16, 16);
+    body.applyTorqueImpulse({ x: 0, y: 0, z: upright * tuning.airTorque * dt * 0.9 }, true);
+  }
   if (!grounded) {
+    vehicle.airTime += dt;
     const pitchInput = throttle - brake;
-    const ang = body.angvel().z;
     const resist = clamp(1 - Math.abs(ang) / 7.5, 0.25, 1);
+    const authority = clamp(0.2 + Math.max(0, vehicle.airTime - 0.34) * 1.35, 0.2, 1);
     if (Math.abs(pitchInput) > 0.05) {
-      body.applyTorqueImpulse({ x: 0, y: 0, z: pitchInput * tuning.airTorque * dt * 18.6 * resist }, true);
+      body.applyTorqueImpulse({ x: 0, y: 0, z: pitchInput * tuning.airTorque * dt * 14.4 * resist * authority }, true);
+      const settle = clamp(-pitch * 4.6 - ang * 1.55, -5.4, 5.4);
+      body.applyTorqueImpulse({ x: 0, y: 0, z: settle * tuning.airTorque * dt * 0.62 }, true);
     } else {
-      const pitch = pitchFromPose(readPose(vehicle));
-      const level = clamp(-pitch * 4.6 - ang * 1.15, -6.5, 6.5);
-      body.applyTorqueImpulse({ x: 0, y: 0, z: level * tuning.airTorque * dt * 0.38 }, true);
+      const level = clamp(-pitch * 7.4 - ang * 2.35, -9.5, 9.5);
+      body.applyTorqueImpulse({ x: 0, y: 0, z: level * tuning.airTorque * dt * 0.92 }, true);
+    }
+    if (tuning.wheelCount === 2 && vehicle.airTime < 0.34 && pitch > 0.58 && throttle < 0.55) {
+      const recover = clamp(-(pitch - 0.42) * 11.5 - Math.max(0, ang) * 2.8, -14, 0);
+      body.applyTorqueImpulse({ x: 0, y: 0, z: recover * tuning.airTorque * dt * 0.86 }, true);
+    }
+  } else {
+    vehicle.airTime = 0;
+    if (pitch > 0.54) {
+      const recover = clamp(-(pitch - 0.38) * 9.2 - Math.max(0, ang) * 2.0, -12, 0);
+      body.applyTorqueImpulse({ x: 0, y: 0, z: recover * tuning.airTorque * dt * 0.64 }, true);
+    }
+    if (tuning.wheelCount === 2) {
+      const assist = tuning.archetype === 'adventure-bike' ? 1.28 : 1.12;
+      const balance = clamp(-pitch * 8.4 * assist - ang * 2.6 * assist, -12, 12);
+      body.applyTorqueImpulse({ x: 0, y: 0, z: balance * tuning.airTorque * dt * 0.72 }, true);
+      if (pitch > 0.62) {
+        const recover = clamp(-(pitch - 0.4) * 13.5 - Math.max(0, ang) * 3.4, -16, 0);
+        body.applyTorqueImpulse({ x: 0, y: 0, z: recover * tuning.airTorque * dt }, true);
+      }
     }
   }
+}
+
+export function reacquireWheelContact(vehicle: VehicleHandles, terrainY: number): void {
+  if (isGrounded(vehicle)) return;
+  const pose = readPose(vehicle);
+  if (upYFromPose(pose) < 0.72) return;
+  const clearance = pose.y - terrainY;
+  if (clearance > 0.46 || clearance < -0.35) return;
+  const ride = vehicle.tuning.wheelRadius + vehicle.tuning.suspensionRest + 0.24;
+  vehicle.body.setTranslation({ x: pose.x, y: terrainY + ride, z: pose.z }, true);
+  const linvel = vehicle.body.linvel();
+  vehicle.body.setLinvel({ x: linvel.x, y: Math.max(linvel.y, 0.4), z: 0 }, true);
 }
 
 export function isGrounded(vehicle: VehicleHandles): boolean {
@@ -257,6 +323,7 @@ export function resetVehicle(vehicle: VehicleHandles, x: number, y: number, z = 
   vehicle.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
   vehicle.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   vehicle.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  vehicle.airTime = 0;
   lockPlanarAxes(vehicle.body);
 }
 
@@ -297,16 +364,13 @@ export function readWheelVisuals(vehicle: VehicleHandles): WheelVisual[] {
 
 export function restWheelVisuals(tuning: VehicleTuning): WheelVisual[] {
   const layout = wheelLayout(tuning);
-  return [0, 1, 2, 3].map((index) => {
-    const side = index % 2 === 0 ? 1 : -1;
-    return {
-      x: index < 2 ? layout.wheelX : -layout.wheelX,
-      y: layout.connectionY - tuning.suspensionRest,
-      z: side * layout.wheelZ,
-      spin: 0,
-      contact: true,
-    };
-  });
+  return wheelStations(tuning).map((station) => ({
+    x: station.x,
+    y: layout.connectionY - tuning.suspensionRest,
+    z: station.z,
+    spin: 0,
+    contact: true,
+  }));
 }
 
 export function wrapAngle(delta: number): number {

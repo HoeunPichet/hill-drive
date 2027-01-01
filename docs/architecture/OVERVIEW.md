@@ -18,6 +18,7 @@ src/
     modes/        adventure, challenge, time trial, practice, race
     race/         Bot Race config, bots, revival, ranking, rewards
     progression/  achievements, career challenges, ghosts, local challenges
+    joy/          adventure encounters, Festival, Expedition, moments, rival stories
     effects/      pooled particles
     input/        keyboard, touch, gamepad
     audio/        procedural Web Audio
@@ -43,7 +44,7 @@ src/
 - Tuning lives in data files rather than UI code.
 - Existing vehicle IDs (`ridge-runner`, `summit-buggy`, `peak-hauler`) were kept so older saves still load. Display names are Trail Jeep, Dune Buggy, and Rock Crawler. V2 adds `rally-car` (Ridge Rally) and `monster-truck` (Crag Hauler).
 - Career is a progression layer over the existing modes. Practice awards no currency.
-- Save schema is version 8, with migrations from versions 0–7. Version 6 adds Bot Race configuration and local race records. Version 7 adds Quick Play memory, the last race seed, and named race presets. Version 8 adds Summit Championship, cosmetic collection, driver portraits, time of day, and trophies.
+- Save schema is version 9, with migrations from versions 0–8. Version 6 adds Bot Race configuration and local race records. Version 7 adds Quick Play memory, the last race seed, and named race presets. Version 8 adds Summit Championship, cosmetic collection, driver portraits, time of day, and trophies. Version 9 adds Joy state for Festival, Expedition, rival stories, and adventure seed variety.
 - Generator version is 8. Terrain envelopes, chunk validation, and a deterministic fallback keep mandatory routes within starter and rally limits. Jump faces stay wide enough for starter and rally traversal.
 - Weekly challenges use local ISO week keys `YYYY-Www`.
 - Local challenges reuse validated seeds. They do not award career, daily, or weekly rewards.

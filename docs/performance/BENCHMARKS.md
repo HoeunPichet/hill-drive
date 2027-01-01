@@ -2,6 +2,19 @@
 
 Actual measurements only. Targets are listed separately in [PERFORMANCE_BUDGET.md](./PERFORMANCE_BUDGET.md).
 
+## V14 local session, 2027-01-01
+
+Method: Chromium on the Vite dev server, `localhost:5173`, returning save, medium quality unless adaptive dropped it. Host overlay numbers are not 60 Hz panel certification.
+
+| Sample | Result |
+| --- | --- |
+| Production build | `index` JS gzip 90.47 kB, CSS gzip 11.36 kB, Game chunk gzip 1,700.41 kB |
+| Countryside Bot Race overlay | About 96–100 FPS, 10–18 ms frames, 86–98 draws, about 20k–30k tris |
+| Jungle Festival challenge overlay | About 52 FPS and 21 ms near the finish after quality dropped to low |
+| Countryside Adventure overlay | About 100 FPS, 10.8 ms, 96 draws, about 27k tris |
+
+Physical 60 Hz panels, phones, and a dedicated V14 profiler pass were not run.
+
 ## V13 audit, before and after, 2027-01-01
 
 Method: headed-GPU flags in headless Playwright Chromium (D3D11), 1920×1080, high quality, adaptive quality off, 15 s of held throttle per sample, one build at a time. CPU figures come from Chrome DevTools `Performance.getMetrics`. "Before" is the V13 tree as staged by the previous work.

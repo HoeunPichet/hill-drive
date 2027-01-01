@@ -44,6 +44,8 @@ pnpm test:all
 | `tests/e2e/v13-audit.spec.ts` | A run starts even when the audio device never wakes up |
 | `tests/unit/v13-race-balance.test.ts` | Headless 1,000 m pace of each difficulty against a driver who only holds the throttle. Shared simulator: `tests/unit/race-sim.ts` |
 | `tests/unit/v11-vehicles.test.ts` | Stock and upgraded traversal for every catalog vehicle, including motorcycles and modern cars |
+| `tests/unit/v14-joy.test.ts` | Save v9 migration, first ride, adventure seeds, encounters, Festival rotation, moments, rival rewards, Expedition stages, one-second revival |
+| `tests/e2e/v14-joy.spec.ts` | Menu Ride Again, Festival and Expedition hubs, Play hub still available |
 
 ## Browser coverage
 

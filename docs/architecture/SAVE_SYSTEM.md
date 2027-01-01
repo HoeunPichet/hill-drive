@@ -7,7 +7,7 @@ Progress is stored in one IndexedDB slot. There is no remote save service.
 - Database: `summit-rush`
 - Object store: `saves`
 - Key: `slot-1`
-- Current schema version: `8`
+- Current schema version: `9`
 
 If IndexedDB is unavailable, blocked, or throws on access, the game uses an in-memory fallback and shows a warning.
 
@@ -88,14 +88,28 @@ Version 8 keeps version 7 progress and adds:
 
 Version 7 saves migrate with an idle championship, starter driver cosmetics, seeded time of day, and no trophies. Existing vehicle IDs, unlocks, race records, and presets stay intact.
 
+## Version 9 fields
+
+Version 9 keeps version 8 progress and adds `joy`:
+
+- dismissible onboarding
+- last adventure seed and recent encounter kinds
+- Festival clears and optional replay date
+- local rival stories
+- Expedition stage progress
+- last legendary moments
+- granted look-only reward IDs
+
+Version 8 saves migrate with empty Joy state. Existing vehicle IDs, unlocks, race records, championship, and cosmetics stay intact.
+
 ## Validation and migration
 
 `src/storage/schema.ts`:
 
-- migrates version 0, 1, 2, 3, 4, 5, 6, and 7 payloads to version 8
+- migrates version 0, 1, 2, 3, 4, 5, 6, 7, and 8 payloads to version 9
 - clamps currency and upgrade levels
 - drops unknown vehicle, biome, paint, wheel, and achievement IDs
-- keeps schema version 8; V12 vehicle IDs `dirt-bike`, `adventure-bike`, `modern-rally`, `adventure-suv`, `performance-pickup`, and `electric-offroader` parse from the catalog without dropping existing unlocks or achievement IDs
+- keeps schema version 9; V12 vehicle IDs `dirt-bike`, `adventure-bike`, `modern-rally`, `adventure-suv`, `performance-pickup`, and `electric-offroader` parse from the catalog without dropping existing unlocks or achievement IDs
 - unlocks biomes from best distance when appropriate
 - preserves version 1 and version 2 fixtures’ currency, upgrades, records, and settings
 - revalidates imported local challenges against the current generator

@@ -29,6 +29,8 @@ All assets below are original to Summit Rush. No third-party icon packs, Hill Cl
 | Finish gate | Challenge / time-trial / career finish | Boxes | Original | Per run | Final |
 | Ghost marker | Personal-best ghost on fixed courses | Translucent box | Original | One mesh | Final |
 | Water strips | Jungle and volcanic visual water | Plane, no reflections | Original | One mesh | Final |
+| V14 icons | Festival pennant and Expedition path | Inline SVG paths in `src/app/icons.ts` | Original | Bundled | Final |
+| V14 cards | Festival and Expedition activity cards | Existing biome SVG art plus CSS panels | Original | Bundled | Final |
 
 ## Intentional text treatments
 

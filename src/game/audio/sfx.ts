@@ -1,4 +1,5 @@
 import type { BiomeId, SurfaceId } from '../../shared/types';
+import { createMusic, type MusicPlayer } from './music';
 
 export interface AudioEngine {
   unlock: () => Promise<void>;
@@ -8,6 +9,15 @@ export interface AudioEngine {
   pickup: (kind: 'coin' | 'fuel') => void;
   land: (impact: number) => void;
   rush: () => void;
+  /** The Rush meter is full. */
+  ready: () => void;
+  ability: () => void;
+  countdown: (go: boolean) => void;
+  goal: (cleared: boolean, streak: number) => void;
+  combo: (chains: number) => void;
+  overtake: () => void;
+  finish: (won: boolean) => void;
+  setEnergy: (energy: number) => void;
   ui: () => void;
   setPlaying: (playing: boolean) => void;
   dispose: () => void;
@@ -41,8 +51,7 @@ export function createAudioEngine(): AudioEngine {
   let slipGain: GainNode | null = null;
   let brakeOsc: OscillatorNode | null = null;
   let brakeGain: GainNode | null = null;
-  let musicOsc: OscillatorNode | null = null;
-  let musicGain: GainNode | null = null;
+  let music: MusicPlayer | null = null;
   let ambienceOsc: OscillatorNode | null = null;
   let ambienceGain: GainNode | null = null;
   let volume = 0.7;
@@ -52,7 +61,7 @@ export function createAudioEngine(): AudioEngine {
   let playing = false;
   let biome: BiomeId = 'countryside';
   let voices = 0;
-  const maxVoices = 6;
+  const maxVoices = 10;
 
   const applyGains = () => {
     if (!master || !musicBus || !effectsBus) return;
@@ -105,14 +114,8 @@ export function createAudioEngine(): AudioEngine {
     brakeGain.connect(effectsBus);
     brakeOsc.start();
 
-    musicOsc = ctx.createOscillator();
-    musicGain = ctx.createGain();
-    musicOsc.type = 'sine';
-    musicOsc.frequency.value = 110;
-    musicGain.gain.value = 0;
-    musicOsc.connect(musicGain);
-    musicGain.connect(musicBus);
-    musicOsc.start();
+    music = createMusic(ctx, musicBus);
+    music.setBiome(biome);
 
     ambienceOsc = ctx.createOscillator();
     ambienceGain = ctx.createGain();
@@ -127,7 +130,7 @@ export function createAudioEngine(): AudioEngine {
     return ctx;
   };
 
-  const beep = (freq: number, duration: number, type: OscillatorType, gainValue: number) => {
+  const beep = (freq: number, duration: number, type: OscillatorType, gainValue: number, delay = 0) => {
     if (voices >= maxVoices) return;
     const audio = ensure();
     if (!audio || !effectsBus) return;
@@ -138,7 +141,8 @@ export function createAudioEngine(): AudioEngine {
     gain.gain.value = gainValue;
     osc.connect(gain);
     gain.connect(effectsBus);
-    const now = audio.currentTime;
+    const now = audio.currentTime + delay;
+    gain.gain.value = 0;
     gain.gain.setValueAtTime(gainValue, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     voices += 1;
@@ -149,6 +153,10 @@ export function createAudioEngine(): AudioEngine {
       osc.disconnect();
       gain.disconnect();
     };
+  };
+
+  const chime = (notes: number[], gap: number, type: OscillatorType, gainValue: number) => {
+    notes.forEach((freq, index) => beep(freq, index === notes.length - 1 ? 0.3 : 0.12, type, gainValue, index * gap));
   };
 
   return {
@@ -164,6 +172,7 @@ export function createAudioEngine(): AudioEngine {
       applyGains();
     },
     setBiome(next) {
+      if (next !== biome) music?.setBiome(next);
       biome = next;
       const audio = ensure();
       if (!audio || !ambienceOsc) return;
@@ -171,7 +180,7 @@ export function createAudioEngine(): AudioEngine {
     },
     engine(speed, throttle, isPlaying, slip = 0, brake = 0, surface = 'grass') {
       const audio = ensure();
-      if (!audio || !engineOsc || !engineHarmonic || !engineGain || !slipOsc || !slipGain || !musicGain || !brakeGain || !brakeOsc || !ambienceGain) {
+      if (!audio || !engineOsc || !engineHarmonic || !engineGain || !slipOsc || !slipGain || !brakeGain || !brakeOsc || !ambienceGain) {
         return;
       }
       playing = isPlaying;
@@ -185,7 +194,7 @@ export function createAudioEngine(): AudioEngine {
       const braking = isPlaying && brake > 0.2 && Math.abs(speed) > 2.4;
       brakeOsc.frequency.setTargetAtTime(180 + Math.min(90, Math.abs(speed) * 6), audio.currentTime, 0.08);
       brakeGain.gain.setTargetAtTime(braking ? Math.min(0.028, 0.01 + brake * 0.016) : 0, audio.currentTime, 0.06);
-      musicGain.gain.setTargetAtTime(isPlaying ? 0.018 : 0.012, audio.currentTime, 0.2);
+      music?.tick(isPlaying);
       ambienceGain.gain.setTargetAtTime(isPlaying ? 0.01 : 0.006, audio.currentTime, 0.25);
     },
     pickup(kind) {
@@ -199,6 +208,35 @@ export function createAudioEngine(): AudioEngine {
     rush() {
       beep(240, 0.08, 'sawtooth', 0.04);
       beep(520, 0.16, 'triangle', 0.045);
+    },
+    ready() {
+      chime([620, 830], 0.09, 'triangle', 0.045);
+    },
+    ability() {
+      chime([330, 440], 0.06, 'square', 0.022);
+    },
+    countdown(go) {
+      beep(go ? 880 : 440, go ? 0.42 : 0.16, 'square', go ? 0.05 : 0.04);
+    },
+    goal(cleared, streak) {
+      if (!cleared) {
+        beep(196, 0.16, 'triangle', 0.035);
+        return;
+      }
+      const lift = 2 ** (Math.min(4, Math.max(0, streak - 1)) / 12);
+      chime([523 * lift, 659 * lift, 784 * lift], 0.07, 'triangle', 0.055);
+    },
+    combo(chains) {
+      beep(590 * 2 ** (Math.min(7, chains) / 12), 0.16, 'triangle', 0.045);
+    },
+    overtake() {
+      chime([392, 587], 0.06, 'sawtooth', 0.026);
+    },
+    finish(won) {
+      chime(won ? [523, 659, 784, 1046] : [392, 494, 587], 0.13, 'triangle', 0.06);
+    },
+    setEnergy(energy) {
+      music?.setEnergy(energy);
     },
     ui() {
       beep(520, 0.06, 'triangle', 0.035);
@@ -215,7 +253,6 @@ export function createAudioEngine(): AudioEngine {
         engineHarmonic?.stop();
         slipOsc?.stop();
         brakeOsc?.stop();
-        musicOsc?.stop();
         ambienceOsc?.stop();
       } catch {
         /* already stopped */
@@ -227,8 +264,7 @@ export function createAudioEngine(): AudioEngine {
       slipGain?.disconnect();
       brakeOsc?.disconnect();
       brakeGain?.disconnect();
-      musicOsc?.disconnect();
-      musicGain?.disconnect();
+      music?.dispose();
       ambienceOsc?.disconnect();
       ambienceGain?.disconnect();
       musicBus?.disconnect();
@@ -246,8 +282,7 @@ export function createAudioEngine(): AudioEngine {
       slipGain = null;
       brakeOsc = null;
       brakeGain = null;
-      musicOsc = null;
-      musicGain = null;
+      music = null;
       ambienceOsc = null;
       ambienceGain = null;
     },

@@ -124,7 +124,7 @@ describe('obstacles, ghosts, adaptive quality, migration', () => {
 
   it('migrates a version 2 fixture without losing progress', () => {
     const save = migrateSave(v2Fixture);
-    expect(save.version).toBe(8);
+    expect(save.version).toBe(9);
     expect(save.currency).toBe(120);
     expect(save.upgrades.engine).toBe(2);
     expect(save.upgrades.brakes).toBe(0);

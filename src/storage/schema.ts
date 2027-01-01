@@ -52,6 +52,7 @@ import { defaultRaceConfig, parseRaceConfig } from '../game/race/config';
 import { parseLastPlay, parseRacePresets } from '../game/play/hub';
 import { idleChampionship, parseChampionship } from '../game/race/championship';
 import { defaultDriver } from '../game/progression/collection';
+import { defaultJoy, parseJoy } from '../game/joy/state';
 
 const VEHICLE_IDS = Object.keys(VEHICLES) as VehicleId[];
 const QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
@@ -162,6 +163,7 @@ export function defaultSave(): SaveData {
     timeOfDay: 'seeded',
     headlights: false,
     trophies: [],
+    joy: defaultJoy(),
   };
 }
 
@@ -514,6 +516,11 @@ export function migrateSave(raw: unknown): SaveData {
     }
   }
 
+  if (version < 9) {
+    migrated.version = 9;
+    if (!isRecord(migrated.joy)) migrated.joy = defaultJoy();
+  }
+
   return validateSave(migrated);
 }
 
@@ -634,5 +641,10 @@ export function validateSave(raw: unknown): SaveData {
     trophies: Array.isArray(raw.trophies)
       ? raw.trophies.filter((id): id is string => typeof id === 'string' && id === 'summit-cup').filter((id, index, arr) => arr.indexOf(id) === index)
       : [],
+    joy: (() => {
+      const joy = parseJoy(raw.joy);
+      const vehicleId = unlocked.includes(joy.expedition.vehicleId) ? joy.expedition.vehicleId : STARTER_VEHICLE;
+      return { ...joy, expedition: { ...joy.expedition, vehicleId } };
+    })(),
   };
 }

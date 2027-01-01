@@ -7,6 +7,8 @@ export type ScreenId =
   | 'records'
   | 'race'
   | 'championship'
+  | 'festival'
+  | 'expedition'
   | 'loading'
   | 'playing'
   | 'paused'
@@ -299,6 +301,7 @@ export interface SaveData {
   timeOfDay: TimeOfDaySetting;
   headlights: boolean;
   trophies: string[];
+  joy: import('../game/joy/state').JoyState;
 }
 
 export interface CustomChallenge {
@@ -344,6 +347,7 @@ export interface HudSnapshot {
   abilityRemaining: number;
   abilityReady: boolean;
   eventWarning: string;
+  momentLabel: string;
   personality: string;
   objective: string;
   hint: string;
@@ -399,6 +403,9 @@ export interface RunResult {
   raceStandings?: RaceStandingResult[];
   raceBestTime?: number | null;
   raceNewBest?: boolean;
+  moments?: import('../game/joy/state').LegendaryMoment[];
+  rivalNote?: string;
+  encounterKinds?: import('../game/joy/state').EncounterKind[];
 }
 
 export interface InputState {

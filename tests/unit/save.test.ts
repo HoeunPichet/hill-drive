@@ -18,12 +18,12 @@ describe('save validation and migration', () => {
     const save = validateSave(null);
     expect(save.currency).toBe(0);
     expect(save.unlockedVehicles).toContain('ridge-runner');
-    expect(save.version).toBe(8);
+    expect(save.version).toBe(9);
   });
 
   it('migrates version 0 payloads', () => {
     const save = migrateSave({ currency: 12, bestDistance: 80 });
-    expect(save.version).toBe(8);
+    expect(save.version).toBe(9);
     expect(save.currency).toBe(12);
     expect(save.bestDistance).toBe(80);
     expect(save.selectedVehicle).toBe('ridge-runner');
@@ -31,7 +31,7 @@ describe('save validation and migration', () => {
 
   it('migrates a version 1 fixture without losing progress', () => {
     const save = migrateSave(v1Fixture);
-    expect(save.version).toBe(8);
+    expect(save.version).toBe(9);
     expect(save.currency).toBe(80);
     expect(save.upgrades.engine).toBe(1);
     expect(save.upgrades.suspension).toBe(2);
@@ -81,7 +81,7 @@ describe('save validation and migration', () => {
       expect(store.available).toBe(false);
       expect(store.warning).toMatch(/memory only/);
       const loaded = await store.load();
-      expect(loaded.version).toBe(8);
+      expect(loaded.version).toBe(9);
     } finally {
       if (original) Object.defineProperty(globalThis, 'indexedDB', original);
       else delete (globalThis as { indexedDB?: unknown }).indexedDB;

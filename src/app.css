@@ -863,6 +863,90 @@ fieldset {
   gap: 0.8rem;
 }
 
+.sr-route-pair.is-three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.sr-route.is-explore {
+  background: linear-gradient(120deg, #1b3a3a, #22271f 70%);
+}
+
+.sr-play-extra,
+.sr-contract-board,
+.sr-mastery-board,
+.sr-lab-grid {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.sr-play-extra {
+  margin-top: 0.8rem;
+}
+
+.sr-contract,
+.sr-mastery-card {
+  display: grid;
+  gap: 0.7rem;
+  background: #1b2822;
+  padding: 0.9rem;
+}
+
+.sr-contract-pay {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #ffd04d;
+}
+
+.sr-lab-grid {
+  grid-template-columns: 1fr 1fr;
+}
+
+.sr-lab-grid label,
+.sr-lab-check {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.92rem;
+}
+
+.sr-junction {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  display: grid;
+  place-items: center;
+  background: rgb(8 14 12 / 0.72);
+  padding: 1rem;
+}
+
+.sr-junction-card {
+  width: min(42rem, 94vw);
+  max-height: min(88vh, 40rem);
+  overflow: auto;
+  background: #14201b;
+  padding: 1rem;
+}
+
+.sr-junction .sr-btn {
+  color: #f3ead4;
+}
+
+.sr-junction-routes {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
+@media (max-width: 980px) {
+  .sr-route-pair.is-three,
+  .sr-junction-routes,
+  .sr-lab-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .sr-route {
   display: grid;
   grid-template-columns: 10rem minmax(0, 1fr);
@@ -2210,6 +2294,12 @@ fieldset {
   border-left: 4px solid #e8b423;
   padding: 0.45rem 1.7rem 0.5rem 0.8rem;
   clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+}
+
+.sr-hud .sr-tutorial {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin-top: 0.35rem;
 }
 
 .sr-hud-main {

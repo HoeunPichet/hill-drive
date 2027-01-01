@@ -82,7 +82,7 @@
     </figure>
 
     {#if stage}
-      <div class="sr-route-pair">
+      <div class="sr-route-pair is-three">
         {#each stage.routes as route (route.id)}
           <article class={['sr-route', `is-${route.id}`]}>
             <BiomeArt biome={routeBiome(save, route)} />
@@ -95,12 +95,14 @@
             <ul class="sr-route-pay">
               <li><Icon name="coin" size={17} /> <strong class="sr-num">{route.coins}</strong> now</li>
               {#if route.id === 'bold'}<li><Icon name="flag" size={17} /> <strong class="sr-num">+{EXPEDITION_BOLD_BONUS}</strong> at the summit</li>{/if}
+              {#if route.id === 'explore'}<li><Icon name="maps" size={17} /> Discovery route</li>{/if}
             </ul>
             <UiButton variant={route.id === 'bold' ? 'primary' : 'default'} block testid={`expedition-route-${route.id}`} disabled={!routeAvailable(save, route)} onclick={() => onroute(route)}>{routeAvailable(save, route) ? 'Take this route' : 'Vehicle locked'}</UiButton>
+            <p class="sr-muted text-sm">Risk: {route.id === 'safe' ? 'Low' : route.id === 'bold' ? 'High' : 'Medium'} · Reward: {route.coins} coins</p>
           </article>
         {/each}
       </div>
-      <p class="sr-muted">Summit purse so far: <strong class="sr-num">{expeditionFinishCoins(trip.bolds)}</strong> coins. A run that falls short costs nothing. Try it again or take the other route.</p>
+      <p class="sr-muted">Summit purse so far: <strong class="sr-num">{expeditionFinishCoins(trip.bolds)}</strong> coins. A run that falls short costs nothing. Try it again or take another route.</p>
       <div class="sr-route-exit">
         <UiButton testid="expedition-exit" onclick={onback}>Leave for now</UiButton>
         {#if confirmAbandon}
@@ -117,7 +119,7 @@
           <p>
             {trip.completed
               ? 'Every Expedition uses new ground, and a trip of three bold routes pays the most.'
-              : 'Each stage offers two routes: a calm one, or a harder one that pays more. Your progress is kept between stages, so you can stop at any camp.'}
+              : 'Each stage offers three routes: a calm one, a harder one that pays more, and an exploration line. Your progress is kept between stages, so you can stop at any camp.'}
           </p>
           <p class="sr-muted">{vehicle.name} makes the whole trip. Pick another one in the Garage first if you like.</p>
         </div>

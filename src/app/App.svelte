@@ -126,7 +126,15 @@
   import { joyRewards } from '../game/joy/rewards';
   import FestivalScreen from './screens/FestivalScreen.svelte';
   import ExpeditionScreen from './screens/ExpeditionScreen.svelte';
+  import ContractsScreen from './screens/ContractsScreen.svelte';
+  import LabScreen from './screens/LabScreen.svelte';
+  import MasteryScreen from './screens/MasteryScreen.svelte';
   import JoyRewards from './screens/JoyRewards.svelte';
+  import { contractSeed, type ContractDef } from '../game/uncharted/contracts';
+  import { upsertLabConfig } from '../game/uncharted/lab';
+  import { ROUTE_PREVIEWS } from '../game/uncharted/routes';
+  import type { LabConfig, RouteChoice } from '../game/uncharted/state';
+  import type { MasteryDef } from '../game/uncharted/mastery';
   import GoalCard from './GoalCard.svelte';
   import MomentCard from './MomentCard.svelte';
   import { BIOMES, GENERATOR_VERSION, recordKey } from '../game/terrain/biomes';
@@ -164,6 +172,11 @@
     stuntLabel: '',
     stuntChains: 0,
     ghostVisible: false,
+    ghostDelta: '',
+    cargo: 100,
+    cargoTracked: false,
+    contractLabel: '',
+    junctionOpen: false,
     mode: 'adventure',
     biome: 'countryside',
     surface: 'grass',
@@ -670,6 +683,40 @@
     await startActivity(activity, { festival: $state.snapshot(activity) as FestivalActivity });
   }
 
+  async function startContract(contract: ContractDef, vehicleId: VehicleId) {
+    await persist({
+      ...sanitizeFreePlay(save),
+      selectedVehicle: vehicleId,
+      selectedBiome: contract.biome,
+      selectedMode: contract.mode,
+    });
+    await startRun({ contractId: contract.id, courseSeed: contractSeed(contract), junction: false });
+  }
+
+  async function startMastery(challenge: MasteryDef) {
+    await persist({
+      ...sanitizeFreePlay(save),
+      selectedVehicle: challenge.vehicleId,
+      selectedBiome: challenge.biome,
+      selectedMode: challenge.mode,
+    });
+    await startRun({ masteryId: challenge.id, courseSeed: challenge.seed });
+  }
+
+  async function startLab(config: LabConfig) {
+    await persist({
+      ...sanitizeFreePlay(save),
+      selectedBiome: config.biome,
+      selectedMode: config.mode,
+      uncharted: { ...save.uncharted, lab: upsertLabConfig(save.uncharted.lab, config), selectedLabId: config.id },
+    });
+    await startRun({ lab: config, courseSeed: config.seed, junction: config.mode === 'adventure' });
+  }
+
+  function chooseJunction(choice: RouteChoice) {
+    game?.chooseJunction(choice);
+  }
+
   async function startExpeditionRoute(route: ExpeditionRoute) {
     if (!save.joy.expedition.active || !routeAvailable(save, route)) return;
     const biome = routeBiome(save, route);
@@ -677,7 +724,7 @@
     const { vehicleId, stageIndex } = save.joy.expedition;
     await startActivity(
       { mode: route.mode, biome, vehicleId, seed: expeditionSeed(save, route.id), raceDistance: route.raceDistance, raceDifficulty: route.raceDifficulty },
-      { expedition: { stageIndex, routeId: route.id, mode: route.mode, biome } },
+      { expedition: { stageIndex, routeId: route.id, mode: route.mode, biome }, junction: route.id === 'explore' && route.mode === 'adventure' },
     );
   }
 
@@ -1307,6 +1354,23 @@
     />
   {/if}
 
+  {#if screen === 'contracts'}
+    <ContractsScreen {save} onback={() => openPlay('modes')} onstart={(contract, vehicleId) => void startContract(contract, vehicleId)} />
+  {/if}
+
+  {#if screen === 'lab'}
+    <LabScreen
+      {save}
+      onback={() => openPlay('modes')}
+      onsave={(config) => void persist({ ...save, uncharted: { ...save.uncharted, lab: upsertLabConfig(save.uncharted.lab, config), selectedLabId: config.id } })}
+      ondrive={(config) => void startLab(config)}
+    />
+  {/if}
+
+  {#if screen === 'mastery'}
+    <MasteryScreen {save} onback={() => openPlay('modes')} onstart={(challenge) => void startMastery(challenge)} />
+  {/if}
+
   {#if screen === 'championship'}
     <main class="sr-screen" data-testid="championship-screen">
       <div class="sr-shell">
@@ -1409,7 +1473,21 @@
               </button>
             {/each}
           </div>
-          <button class="sr-ticket sr-academy-entry" data-testid="play-academy" onclick={() => void startAcademy()}>
+            <div class="sr-play-extra">
+              <button class="sr-ticket sr-academy-entry" data-testid="play-contracts" onclick={() => (screen = 'contracts')}>
+                <Icon name="contract" size={26} />
+                <span><strong>Adventure Contracts</strong><span class="sr-muted">Fuel, air, and clean driving. Pick a job.</span></span>
+              </button>
+              <button class="sr-ticket sr-academy-entry" data-testid="play-lab" onclick={() => (screen = 'lab')}>
+                <Icon name="lab" size={26} />
+                <span><strong>Summit Lab</strong><span class="sr-muted">Build a course and share the seed.</span></span>
+              </button>
+              <button class="sr-ticket sr-academy-entry" data-testid="play-mastery" onclick={() => (screen = 'mastery')}>
+                <Icon name="mastery" size={26} />
+                <span><strong>Vehicle Mastery</strong><span class="sr-muted">Skill trials that unlock liveries.</span></span>
+              </button>
+            </div>
+            <button class="sr-ticket sr-academy-entry" data-testid="play-academy" onclick={() => void startAcademy()}>
             <Icon name="academy" size={26} />
             <span>
               <strong>Driving academy</strong>
@@ -1902,8 +1980,9 @@
           <p class="sr-hud-objective">{hud.objective}</p>
         {/if}
         <p class="sr-hud-sub" data-testid="hud-surface">{hud.surface} · {hud.weather}{hud.weatherEffect ? ` · ${hud.weatherEffect}` : ''}</p>
+        {#if hud.cargoTracked || hud.cargo < 100}<p class="sr-hud-cargo" data-testid="hud-cargo">Cargo {Math.round(hud.cargo)}</p>{/if}
         {#if hud.ghostVisible}
-          <p class="sr-hud-sub"><Icon name="ghost" size={14} /> Your best run</p>
+          <p class="sr-hud-sub" data-testid="hud-ghost"><Icon name="ghost" size={14} /> Your best run{#if hud.ghostDelta} · {hud.ghostDelta}{/if}</p>
         {/if}
       </div>
       {#if hud.mode === 'race'}
@@ -2053,6 +2132,26 @@
     {#if hud.rushActive}<div class="sr-rush-frame" aria-hidden="true"></div>{/if}
   {/if}
 
+  {#if hud.junctionOpen && (screen === 'playing' || screen === 'paused')}
+    <div class="sr-junction" data-testid="junction-overlay">
+      <div class="sr-junction-card">
+        <p class="sr-kicker">Junction</p>
+        <h2 class="sr-heading">Choose the next line</h2>
+        <p class="sr-muted">Preview the risk and the purse, then commit. Competitive races keep one shared line.</p>
+        <div class="sr-junction-routes">
+          {#each ROUTE_PREVIEWS as route}
+            <article class="sr-contract">
+              <p class="sr-kicker">{route.risk} risk · {route.reward}</p>
+              <h3>{route.title}</h3>
+              <p class="text-sm">{route.blurb}</p>
+              <UiButton variant={route.id === 'risky' ? 'primary' : 'default'} block testid={`junction-${route.id}`} onclick={() => chooseJunction(route.id)}>{route.title}</UiButton>
+            </article>
+          {/each}
+        </div>
+      </div>
+    </div>
+  {/if}
+
   {#if screen === 'paused' && photoOpen}
     <div class="sr-photo-bar" data-testid="photo-mode">
       <p class="sr-kicker">Photo mode</p>
@@ -2072,7 +2171,7 @@
       </div>
     </div>
   {:else if screen === 'paused'}
-    <Dialog title="Paused" testid="pause-menu" kicker={`${MODES[hud.mode].name} · ${hud.distance.toFixed(0)} m`}>
+    <Dialog title="Paused" testid="pause-menu" kicker={`${hud.objective || MODES[hud.mode].name} · ${hud.distance.toFixed(0)} m`}>
       <div class="mt-4 flex flex-col gap-3">
         <UiButton variant="primary" block testid="resume-button" onclick={resumeGame}>Resume</UiButton>
         {#if !confirmRestart}
@@ -2084,8 +2183,8 @@
         {/if}
         <UiButton block testid="photo-open" onclick={openPhoto}><Icon name="camera" /> Photo mode</UiButton>
         <UiButton block onclick={() => { game?.suspend(); openSettings('paused'); }}>Settings</UiButton>
-        {#if runContext.festival || runContext.expedition}
-          <UiButton block testid="pause-activity" onclick={() => { if (game) void persist(game.currentSave()); leaveGameplay(runContext.festival ? 'festival' : 'expedition'); }}>{runContext.festival ? 'Back to Festival' : 'Back to Expedition'}</UiButton>
+        {#if runContext.festival || runContext.expedition || runContext.contractId || runContext.masteryId || runContext.lab}
+          <UiButton block testid="pause-activity" onclick={() => { if (game && hud.mode === 'adventure' && game.endAdventureForResults()) return; if (game) void persist(game.currentSave()); leaveGameplay(runContext.festival ? 'festival' : runContext.expedition ? 'expedition' : runContext.contractId ? 'contracts' : runContext.masteryId ? 'mastery' : 'lab'); }}>{runContext.festival ? 'Back to Festival' : runContext.expedition ? 'Back to Expedition' : runContext.contractId ? 'Back to Contracts' : runContext.masteryId ? 'Back to Mastery' : 'Back to Lab'}</UiButton>
         {:else if hud.mode === 'race' && !cupRace}
           <UiButton block onclick={() => { if (game) void persist(game.currentSave()); leaveGameplay('play'); }}>Race settings</UiButton>
         {:else if save.selectedChallenge}
@@ -2112,9 +2211,9 @@
               <h2 class="sr-heading">{won ? 'Victory' : result.reason === 'finish' ? `Place ${result.racePlace}` : 'Race over'}</h2>
             {:else}
               <p class="sr-kicker">{MODES[result.mode].name} · {BIOMES[save.selectedBiome].name}</p>
-              <h2 class="sr-heading">{result.reason === 'finish' ? 'Course complete' : result.practice ? 'Practice over' : result.newBest ? 'New best' : 'Run over'}</h2>
+              <h2 class="sr-heading">{result.reason === 'finish' ? (result.mode === 'adventure' ? 'Ridge complete' : 'Course complete') : result.practice ? 'Practice over' : result.newBest ? 'New best' : 'Run over'}</h2>
               <p class="sr-muted">
-                {result.practice ? 'Practice awards no currency.' : result.reason === 'fuel' ? 'The tank ran dry.' : result.reason === 'rollover' ? 'The vehicle rolled and could not recover.' : result.reason === 'finish' ? 'You reached the finish gate.' : 'The vehicle crashed.'}
+                {result.practice ? 'Practice awards no currency.' : result.reason === 'fuel' ? 'The tank ran dry.' : result.reason === 'rollover' ? 'The vehicle rolled and could not recover.' : result.reason === 'finish' ? (result.mode === 'adventure' ? 'You reached the target on this ridge.' : 'You reached the finish gate.') : 'The vehicle crashed.'}
               </p>
             {/if}
           </div>
@@ -2130,11 +2229,17 @@
             <strong>
               {#if result.activity.kind === 'festival'}
                 {result.activity.finishedAll ? 'Every Festival activity cleared' : result.activity.cleared ? 'Festival activity cleared' : runContext.festival?.goals ? `${result.goals?.cleared ?? 0} of ${runContext.festival.goals} goals` : 'Not cleared yet'}
+              {:else if result.activity.kind === 'contract'}
+                {result.activity.cleared ? 'Contract complete' : 'Contract not finished yet'}
+              {:else if result.activity.kind === 'mastery'}
+                {result.activity.cleared ? 'Mastery trial complete' : 'Mastery trial not finished yet'}
+              {:else if result.activity.kind === 'lab'}
+                {result.activity.cleared ? 'Lab course finished' : 'Lab course not finished'}
               {:else}
                 {result.activity.finishedAll ? 'You reached the summit' : result.activity.cleared ? 'Stage cleared' : 'Stage not finished yet'}
               {/if}
             </strong>
-            <span>{result.activity.cleared ? (result.activity.coins ? `+${result.activity.coins} coins` : 'Already paid') : 'Reach the target to clear it. Trying again is free.'}</span>
+            <span>{result.activity.cleared ? (result.activity.coins ? `+${result.activity.coins} coins` : result.activity.kind === 'lab' ? 'Lab records stay in the Lab. Course coins stay on the ridge.' : result.activity.kind === 'mastery' ? (result.activity.finishedAll ? 'Livery and trophy unlocked.' : 'Already cleared') : 'Already paid') : 'The target was missed. Trying again is free.'}</span>
           </p>
         {/if}
         {#if result.challengeId}
@@ -2183,12 +2288,13 @@
             {:else}
               <div><dt>Landings</dt><dd>{result.cleanLandings}</dd></div>
               <div><dt>Flips</dt><dd>{result.flips}</dd></div>
+              {#if result.cargoTracked || (result.cargo != null && result.cargo < 100)}<div><dt>Cargo</dt><dd>{Math.round(result.cargo ?? 100)}</dd></div>{/if}
             {/if}
             {#if result.goals}<div><dt>Goals</dt><dd data-testid="results-goals">{result.goals.cleared}/{result.goals.attempted}</dd></div>{/if}
             <div><dt>Rushes</dt><dd>{result.rushes ?? 0}</dd></div>
           </dl>
           {#if result.moments?.length}<MomentCard moments={result.moments} />{/if}
-          {#if result.mode !== 'race' && !result.practice}
+          {#if result.mode !== 'race' && !result.practice && result.activity?.kind !== 'lab'}
             <details class="sr-results-breakdown">
               <summary>Where the {result.totalAward} coins came from</summary>
               <p class="sr-results-line"><span>{result.coinsCollected} coins collected, {COIN_VALUE} each</span><span class="sr-num">{result.coinsCollected * COIN_VALUE}</span></p>
@@ -2219,7 +2325,7 @@
             <UiButton onclick={() => leaveGameplay('championship')}>Championship</UiButton>
           {:else}
             {#if result.activity?.cleared}
-              <UiButton variant="primary" testid={`results-${result.activity.kind}`} onclick={() => leaveGameplay(result!.activity!.kind)}>{stageLeft ? 'Next stage' : result.activity.kind === 'festival' ? 'Back to Festival' : 'See the summit'}</UiButton>
+              <UiButton variant="primary" testid={`results-${result.activity.kind}`} onclick={() => leaveGameplay(result!.activity!.kind === 'contract' ? 'contracts' : result!.activity!.kind === 'mastery' ? 'mastery' : result!.activity!.kind === 'lab' ? 'lab' : result!.activity!.kind)}>{stageLeft ? 'Next stage' : result.activity.kind === 'festival' ? 'Back to Festival' : result.activity.kind === 'contract' ? 'Contracts' : result.activity.kind === 'mastery' ? 'Mastery' : result.activity.kind === 'lab' ? 'Lab' : 'See the summit'}</UiButton>
             {/if}
             {#if result.mode === 'race'}
               <UiButton variant={result.activity?.cleared ? 'default' : 'primary'} testid="results-retry" onclick={() => void startRematch()}>{result.activity && !result.activity.cleared ? 'Try again' : 'Rematch · same ridge'}</UiButton>
@@ -2238,7 +2344,7 @@
               <UiButton testid="results-garage" onclick={() => { game?.suspend(); screen = 'garage'; }}>Garage</UiButton>
             {/if}
             {#if result.activity && !result.activity.cleared}
-              <UiButton testid={`results-${result.activity.kind}`} onclick={() => leaveGameplay(result!.activity!.kind)}>{result.activity.kind === 'festival' ? 'Festival' : 'Expedition'}</UiButton>
+              <UiButton testid={`results-${result.activity.kind}`} onclick={() => leaveGameplay(result!.activity!.kind === 'contract' ? 'contracts' : result!.activity!.kind === 'mastery' ? 'mastery' : result!.activity!.kind === 'lab' ? 'lab' : result!.activity!.kind)}>{result.activity.kind === 'festival' ? 'Festival' : result.activity.kind === 'contract' ? 'Contracts' : result.activity.kind === 'mastery' ? 'Mastery' : result.activity.kind === 'lab' ? 'Lab' : 'Expedition'}</UiButton>
             {/if}
             {#if result.challengeId}<UiButton onclick={() => leaveGameplay('career')}>Career</UiButton>{/if}
           {/if}
@@ -2360,7 +2466,7 @@
                     onclick={() => void choosePaint(paint.id)}
                   >
                     <span class="sr-swatch" style={`background:${paintHex(paint.id, save.selectedVehicle)}`}></span>
-                    <strong>{paint.name}</strong>{#if !save.cosmetics.unlockedPaints.includes(paint.id)}<small>{paint.cost} coins</small>{/if}
+                    <strong>{paint.name}</strong>{#if !save.cosmetics.unlockedPaints.includes(paint.id)}<small>{paint.cost > 0 ? `${paint.cost} coins` : 'Mastery'}</small>{/if}
                   </button>
                 {/each}
               </div>

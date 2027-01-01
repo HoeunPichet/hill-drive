@@ -13,6 +13,9 @@
     'stunt-combo': 'combo',
     'big-air': 'adventure',
     'goal-streak': 'medal',
+    'near-miss': 'revival',
+    'perfect-landing': 'check',
+    'spectacular-jump': 'adventure',
   };
 </script>
 

@@ -92,8 +92,12 @@ Also implemented in V5:
 Also implemented in V9:
 
 - Bot Race uses a 3 s countdown, start-line progress, interpolated finish times, and a post-finish wait of 28 s, extended to 46 s when a remaining racer is close or reviving.
-- Automatic revival is always on in Bot Race for the player and bots. Other modes keep crash, rollover, and empty-fuel failure.
+- Automatic revival is always on in Bot Race for the player and bots. Revival lasts one second of active race time. Other modes keep crash, rollover, and empty-fuel failure.
+- Race courses use a canonical seed, biome, and mode signature. Solid race obstacles and puddles span the track so every lane meets the same hazards.
+- Pause includes Return to Main Menu with confirmation. Unfinished Bot Races abandon without a finish award.
 - Race rewards settle once and scale with difficulty, distance, and finishing place.
+- Motorcycles use two centerline wheels, balance assistance, and visual lean. The chassis collider sits slightly higher than a car so ferry lips stay climbable. Short obstacle launches recover pitch; a held-throttle long jump can still complete a flip. Modern cars keep four-wheel physics with distinct handling.
+- Achievement unlocks use settled run or race events. Restart, revival, and abandonment do not duplicate rewards.
 
 Also implemented in V8:
 
@@ -110,4 +114,4 @@ Not implemented:
 
 ## Audio and HUD
 
-Audio uses persistent Web Audio nodes and separate music/effects buses. HUD values publish at 8 Hz. The overlay can show FPS, frame time, draw calls, triangles, chunks, and bodies in development, or in production when the URL contains `?perf=1`. `?debug=1` adds seed, pose, slip, contacts, suspension, weather, flow, geometry/texture counts, and course validation. Pause offers resume, restart confirmation, settings, and exit. Low fuel adds the text `LOW` beside the fuel meter. Idle vehicles with no throttle do not burn fuel.
+Audio uses persistent Web Audio nodes and separate music/effects buses. HUD values publish at 8 Hz. The overlay can show FPS, frame time, draw calls, triangles, chunks, and bodies in development, or in production when the URL contains `?perf=1`. `?debug=1` adds seed, pose, slip, contacts, suspension, weather, flow, geometry/texture counts, course validation, and the nearest obstacle. Leaving an unfinished adventure, challenge, time-trial, or practice run settles the driven distance so biome unlocks and best distance are kept. Pause offers resume, restart confirmation, settings, and exit. Low fuel adds the text `LOW` beside the fuel meter. Idle vehicles with no throttle do not burn fuel.

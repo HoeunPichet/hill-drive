@@ -26,7 +26,7 @@ Wheel mounts are shared by physics and rendering through `wheelLayout()`. Visual
 
 V3 handling tweaks stayed small: Trail Jeep brake force 36 → 38 and suspension relaxation 3.5 → 3.7; Dune Buggy relaxation 3.0 → 3.15. V4 keeps those vehicle values. Generator version 5 versions records because ferry obstacles change course identity.
 
-V7 handling keeps the same engine-force values. Keyboard and touch throttle/brake ramp over a few physics steps. Reverse starts only after the vehicle is nearly stopped. Speed-dependent slip remains, with a slightly smaller grip reduction. Suspension compression and relaxation rose modestly for landing stability. Airborne throttle and brake still pitch the vehicle; with no pitch input the chassis applies a small leveling torque.
+V7 handling keeps the same engine-force values. Keyboard and touch throttle/brake ramp over a few physics steps. Reverse starts only after the vehicle is nearly stopped. Speed-dependent slip remains, with a slightly smaller grip reduction. Suspension compression and relaxation rose modestly for landing stability. Airborne throttle and brake still pitch the vehicle; with no pitch input the chassis applies a small leveling torque. Held throttle uses a ramped air-authority curve, a settle assist, and a grounded wheelie limiter so stock and upgraded vehicles can survive mandatory crests without removing intentional flips. Dune Buggy and Crag Hauler centers of mass sit slightly lower so upgraded launches stay recoverable.
 
 | Save ID | Display name | Handling identity |
 | --- | --- | --- |

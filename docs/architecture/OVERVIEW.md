@@ -43,19 +43,20 @@ src/
 - Tuning lives in data files rather than UI code.
 - Existing vehicle IDs (`ridge-runner`, `summit-buggy`, `peak-hauler`) were kept so older saves still load. Display names are Trail Jeep, Dune Buggy, and Rock Crawler. V2 adds `rally-car` (Ridge Rally) and `monster-truck` (Crag Hauler).
 - Career is a progression layer over the existing modes. Practice awards no currency.
-- Save schema is version 7, with migrations from versions 0–6. Version 6 adds Bot Race configuration and local race records. Version 7 adds Quick Play memory, the last race seed, and named race presets.
-- Generator version is 6. Terrain envelopes, chunk validation, and a deterministic fallback keep mandatory routes within starter and rally limits.
+- Save schema is version 8, with migrations from versions 0–7. Version 6 adds Bot Race configuration and local race records. Version 7 adds Quick Play memory, the last race seed, and named race presets. Version 8 adds Summit Championship, cosmetic collection, driver portraits, time of day, and trophies.
+- Generator version is 8. Terrain envelopes, chunk validation, and a deterministic fallback keep mandatory routes within starter and rally limits. Jump faces stay wide enough for starter and rally traversal.
 - Weekly challenges use local ISO week keys `YYYY-Www`.
 - Local challenges reuse validated seeds. They do not award career, daily, or weekly rewards.
 - V6 player-facing screens share semantic CSS tokens and racing layouts in `src/app.css`. The menu lazy-loads the same vehicle preview used by the garage and disposes it on leave.
 - Pause restart and garage spending ask for confirmation. R still requests restart through the existing game event path.
 - V7 keeps the V6 interface and adds throttle/brake ramping, landing stability, crest camera look-ahead, combo feedback, and a small low-quality particle pool. Engine force values were not raised to hide terrain problems.
 - Hidden tabs pause a running session and resume it when the tab is visible again, unless the player had already paused. WebGL context loss opens the pause menu. IndexedDB access failures fall back to memory storage.
-- Leaving gameplay disposes the engine. Career starts do not unlock a biome early. Free play never keeps a locked biome selected.
+- Leaving gameplay disposes the engine. Unfinished non-race runs settle driven distance on leave so best distance and biome unlocks persist. Career starts do not unlock a biome early. Free play never keeps a locked biome selected.
 - V8 keeps the V6/V7 interface and adds Terrain Director inspection, Apex Flow, deterministic weather, a readable personal-best ghost, and `?debug=1` diagnostics. Idle vehicles no longer burn fuel. WebGL probe contexts and disposed renderers release their contexts so repeated menu starts stay available.
 - V9 adds offline Bot Race. Racers share the adventure generator with a race seed salt, matched vehicle class, non-blocking lanes, and automatic revival. Low-quality race rendering merges vehicle bodies, instances wheels and pickups, and rebuilds vehicle views when adaptive quality changes.
 - The V9 UI overhaul replaces the earlier dashboard layout with the Ridge Plate identity, self-hosted fonts, illustrated environment art, and redesigned screens. See [VISUAL_IDENTITY.md](./VISUAL_IDENTITY.md).
 - V10 replaces separate Maps and Bot Race menu entries with a Play Hub. Play chooses a mode, then a context-aware configuration, then Start Game. Career stays a separate progression entry.
+- V11 turns the home screen into an Adventure Hub, names the Bot Race rivals Blaze, Atlas, and Maverick, and adds a local Summit Championship. Cosmetics stay independent of physics.
 
 ## Related documents
 

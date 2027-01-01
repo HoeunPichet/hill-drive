@@ -38,6 +38,8 @@ pnpm test:all
 | `tests/unit/v9-bots-sim.test.ts` | Bot controller decisions |
 | `tests/unit/v9-bots-1000.test.ts` | Medium/Hard 1,000 m bot finishes on the race seed |
 | `tests/unit/v9-bots-live-lanes.test.ts` | Multi-lane bot traversal |
+| `tests/unit/v12-velocity.test.ts` | One-second revival, lane-equivalent race obstacles, chunk-order independence, 100 race seeds per biome, two-wheel motorcycles, bike flip, 100+ achievements, settlement idempotence, achievement evaluation guards, new-class opening traversal |
+| `tests/unit/v11-vehicles.test.ts` | Stock and upgraded traversal for every catalog vehicle, including motorcycles and modern cars |
 
 ## Browser coverage
 

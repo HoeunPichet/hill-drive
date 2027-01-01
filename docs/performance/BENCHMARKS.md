@@ -2,6 +2,17 @@
 
 Actual measurements only. Targets are listed separately in [PERFORMANCE_BUDGET.md](./PERFORMANCE_BUDGET.md).
 
+## V11 sample, 2026-12-31
+
+Method: Playwright Chromium, production preview, 1280×720, Bot Race countryside, low quality, `?perf=1`.
+
+| Asset | Gzip size |
+| --- | --- |
+| Menu JS | 71.05 kB |
+| CSS | 7.63 kB |
+
+Race drive sample: FPS 49, 22.5 ms, 45 draws, 18,958 tris, 11 chunks, 19 bodies, quality low. This is not 60 Hz panel certification.
+
 ## Environment
 
 - Date: 2026-12-30

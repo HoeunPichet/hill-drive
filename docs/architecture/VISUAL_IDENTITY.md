@@ -1,6 +1,6 @@
 # Visual identity
 
-Summit Rush uses a Ridge Plate motorsport identity: night-pine surfaces, gold race plates, ember race actions, and condensed display type. The identity is original to this project. No third-party game UI, icon packs, or copyrighted racing artwork are used.
+Summit Rush uses an Odyssey Plate motorsport identity: night-pine surfaces, gold race plates, ember race actions, condensed display type, and a miniature adventure-hub presentation. The identity is original to this project. No third-party game UI, icon packs, or copyrighted racing artwork are used.
 
 ## Brand
 
@@ -50,7 +50,7 @@ Environment previews are original SVG landscapes in `src/app/BiomeArt.svelte`. V
 
 ## Screen composition
 
-- Main menu: centered brand, live vehicle stage, vehicle and currency plate, Play and Bot Race plates, compact dock
+- Adventure Hub: centered brand, illustrated ridge diorama, live vehicle stage, Play, Bot Race, Championship, Maps, and the Garage / Career / Records / Settings dock
 - Bot Race: lobby with vehicle preview, named opponents, difficulty marks, distance plates, summary
 - Garage: showroom preview, vehicle chips, tabs for vehicles, upgrades, and setup
 - Maps: illustrated biome cards and mode plates

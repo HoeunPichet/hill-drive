@@ -54,7 +54,7 @@ export const BOT_PROFILES: Record<RaceDifficulty, BotProfile> = {
   medium: {
     reaction: 0.16,
     lookAhead: 14,
-    cruise: 0.88,
+    cruise: 0.905,
     climb: 0.98,
     brakeSlope: 0.62,
     dropLimit: 3,
@@ -77,6 +77,28 @@ export const BOT_PROFILES: Record<RaceDifficulty, BotProfile> = {
     recover: 0.9,
   },
 };
+
+/** Seconds a rival sits on a full meter before pressing Rush. Skill shows in the timing, never in a stronger Rush. */
+export const BOT_RUSH_DELAY: Record<RaceDifficulty, number> = { easy: 7, medium: 1.4, hard: 0.4 };
+const BOT_RUSH_PATIENCE = 3.5;
+
+/**
+ * When a rival presses Rush. Blaze attacks climbs, Maverick attacks drops, and Atlas goes as soon as the wheels are down.
+ * Nobody waits forever for the perfect spot.
+ */
+export function decideBotRush(
+  personality: 'aggressive' | 'consistent' | 'risk',
+  difficulty: RaceDifficulty,
+  readySeconds: number,
+  observation: Pick<BotObservation, 'grounded' | 'slope'>,
+): boolean {
+  const delay = BOT_RUSH_DELAY[difficulty];
+  if (readySeconds < delay || !observation.grounded) return false;
+  if (readySeconds > delay + BOT_RUSH_PATIENCE) return true;
+  if (personality === 'aggressive') return observation.slope > 0.05;
+  if (personality === 'risk') return observation.slope < -0.04;
+  return true;
+}
 
 export function createBotMemory(): BotMemory {
   return { hold: 0, throttle: 0, brake: 0, mistakeTimer: 0, runup: 0 };

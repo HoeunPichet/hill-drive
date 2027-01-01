@@ -7,9 +7,9 @@ export const RUSH_LONG_JUMP = 20;
 export const RUSH_LONG_JUMP_AIR = 0.7;
 export const RUSH_DRIVE_PER_METER = 0.42;
 export const RUSH_MIN_TRAVEL = 2.4;
-export const RUSH_ENGINE_SCALE = 1.12;
+export const RUSH_ENGINE_SCALE = 1.35;
 export const RUSH_AIR_SCALE = 1.22;
-export const RUSH_SPEED_SCALE = 1.08;
+export const RUSH_SPEED_SCALE = 1.2;
 
 export interface RushState {
   enabled: boolean;
@@ -27,8 +27,9 @@ export interface RushState {
   ready: boolean;
 }
 
-export function rushEnabledForMode(mode: string): boolean {
-  return mode !== 'race';
+/** Every mode has Rush. In a race the rivals charge and spend the same meter as the player. */
+export function rushEnabledForMode(_mode: string): boolean {
+  return true;
 }
 
 export function createRush(enabled: boolean): RushState {
@@ -147,12 +148,25 @@ export function awardRushOvertake(rush: RushState, distance: number, speed: numb
   rush.ready = rush.value >= RUSH_MAX;
 }
 
+/** Charge from a cleared encounter goal. It fills while Rush is running too, so a goal cleared on Rush is never wasted. */
+export function awardRushGoal(rush: RushState, amount: number): void {
+  if (!rush.enabled) return;
+  rush.value = Math.min(RUSH_MAX, rush.value + amount);
+  rush.peak = Math.max(rush.peak, rush.value);
+  rush.ready = !rush.active && rush.value >= RUSH_MAX;
+}
+
 export function rushEngineScale(rush: RushState | null | undefined): number {
   return rush?.active ? RUSH_ENGINE_SCALE : 1;
 }
 
 export function rushAirScale(rush: RushState | null | undefined): number {
   return rush?.active ? RUSH_AIR_SCALE : 1;
+}
+
+/** Pull keeps going past the normal top speed, or Rush would only be felt on climbs. */
+export function rushTopScale(rush: RushState | null | undefined): number {
+  return rush?.active ? RUSH_SPEED_SCALE : 1;
 }
 
 export function rushSpeedCap(base: number, rush: RushState | null | undefined): number {

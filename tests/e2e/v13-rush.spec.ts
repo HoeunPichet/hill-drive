@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { startMode } from './nav';
 
-test('adventure shows Rush and Bot Race keeps classic rules', async ({ page }) => {
+test('adventure shows Rush and Bot Race has Rush without vehicle abilities', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('main-menu')).toBeVisible();
   await startMode(page, 'adventure');
@@ -19,8 +19,8 @@ test('adventure shows Rush and Bot Race keeps classic rules', async ({ page }) =
 
   await startMode(page, 'race');
   await expect(page.getByTestId('hud')).toBeVisible();
-  await expect(page.getByTestId('hud-rush')).toHaveCount(0);
-  await expect(page.getByTestId('rush-button')).toHaveCount(0);
+  await expect(page.getByTestId('hud-rush')).toBeVisible();
+  await expect(page.getByTestId('rush-button')).toBeVisible();
   await expect(page.getByTestId('hud-ability')).toHaveCount(0);
   await expect(page.getByTestId('ability-button')).toHaveCount(0);
 });

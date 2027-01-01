@@ -28,8 +28,8 @@ function drive(rush: ReturnType<typeof createRush>, distance: number, steps = 1)
 }
 
 describe('V13 Rush Mode', () => {
-  it('disables Rush in classic Bot Race and enables it in solo driving', () => {
-    expect(rushEnabledForMode('race')).toBe(false);
+  it('gives every mode the same Rush, for the player and the rivals', () => {
+    expect(rushEnabledForMode('race')).toBe(true);
     expect(rushEnabledForMode('adventure')).toBe(true);
     expect(rushEnabledForMode('challenge')).toBe(true);
   });

@@ -13,9 +13,19 @@ export function raceInspectChunks(distance = RACE_MAX_DISTANCE): number {
   return chunksCoveringDistance(distance);
 }
 
+const MAX_COURSE_RESULTS = 128;
+const courseResults = new Map<string, boolean>();
+
+/** Validation is a pure function of its inputs, and one race start asks for the same answer several times. */
 export function raceCourseOk(seed: number, biome: BiomeId, distance = RACE_MAX_DISTANCE): boolean {
+  const key = `${seed}:${biome}:${raceInspectChunks(distance)}`;
+  const known = courseResults.get(key);
+  if (known !== undefined) return known;
   const directed = inspectCourse(seed, biome, 'race', raceInspectChunks(distance));
-  return directed.validation.ok && starterFitsCourse(seed, 'race', biome);
+  const ok = directed.validation.ok && starterFitsCourse(seed, 'race', biome);
+  if (courseResults.size >= MAX_COURSE_RESULTS) courseResults.delete(courseResults.keys().next().value!);
+  courseResults.set(key, ok);
+  return ok;
 }
 
 export function resolveRaceSeed(biome: BiomeId, requested: number | null | undefined, distance = RACE_MAX_DISTANCE): number {

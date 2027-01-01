@@ -15,6 +15,8 @@ const fallbackChunks = new Map<string, Set<number>>();
 const stabilizedChunks = new Map<string, Set<number>>();
 const crestHold = new Map<string, number>();
 const leaveHold = new Map<string, number>();
+/** Course read by the previous call. A run reads one course thousands of times per second. */
+let recent: { seed: number; biome: BiomeId; mode: ModeId; samples: number[] } | null = null;
 
 function easedCourse(seed: number, practice: boolean): boolean {
   return practice || CAREER_SEEDS.has(seed);
@@ -174,6 +176,15 @@ function stabilizeChunk(samples: number[], chunkIndex: number, maxSlope: number)
 }
 
 function clampedSamples(seed: number, biome: BiomeId, mode: ModeId, x: number): number[] {
+  if (
+    recent &&
+    recent.seed === seed &&
+    recent.biome === biome &&
+    recent.mode === mode &&
+    recent.samples.length > Math.ceil((x + CHUNK_LENGTH) / CLAMP_STEP)
+  ) {
+    return recent.samples;
+  }
   const key = cacheKey(seed, biome, mode);
   let samples = heightCache.get(key);
   if (!samples) {
@@ -224,6 +235,7 @@ function clampedSamples(seed: number, biome: BiomeId, mode: ModeId, x: number): 
   }
   crestHold.set(key, hold);
   leaveHold.set(key, leave);
+  recent = { seed, biome, mode, samples };
   return samples;
 }
 
@@ -282,6 +294,7 @@ export function heightCacheSize(): number {
 }
 
 export function resetHeightCache(): void {
+  recent = null;
   heightCache.clear();
   fallbackChunks.clear();
   stabilizedChunks.clear();

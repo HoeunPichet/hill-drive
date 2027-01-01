@@ -14,11 +14,24 @@ export function clampCustomSeed(seed: number): number {
   return Math.min(CUSTOM_SEED_MAX, Math.max(CUSTOM_SEED_MIN, Math.floor(seed)));
 }
 
+const MAX_COURSE_RESULTS = 64;
+const courseResults = new Map<string, boolean>();
+
+/** Saves re-parse local courses on every write, so each course is validated once per session. */
+function localCourseOk(seed: number, biome: BiomeId, mode: ModeId): boolean {
+  const key = `${seed}:${biome}:${mode}`;
+  const known = courseResults.get(key);
+  if (known !== undefined) return known;
+  const ok = validateCourse(seed, biome, mode, 12).ok;
+  if (courseResults.size >= MAX_COURSE_RESULTS) courseResults.delete(courseResults.keys().next().value!);
+  courseResults.set(key, ok);
+  return ok;
+}
+
 export function makeCustomChallenge(biome: BiomeId, mode: ModeId, seed: number): CustomChallenge | null {
   if (!BIOME_IDS.has(biome) || !MODE_IDS.has(mode)) return null;
   const safeSeed = clampCustomSeed(seed);
-  const check = validateCourse(safeSeed, biome, mode, 12);
-  if (!check.ok) return null;
+  if (!localCourseOk(safeSeed, biome, mode)) return null;
   return {
     id: `local-${biome}-${mode}-${safeSeed}`,
     name: `Local ${BIOMES[biome].name} ${safeSeed}`,

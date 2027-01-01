@@ -151,6 +151,19 @@
     weatherEffect: '',
     flow: 0,
     flowLabel: '',
+    rush: 0,
+    rushReady: false,
+    rushActive: false,
+    rushRemaining: 0,
+    rushLabel: '',
+    rushEnabled: false,
+    abilityEnabled: false,
+    abilityName: '',
+    abilityEnergy: 0,
+    abilityActive: false,
+    abilityRemaining: 0,
+    abilityReady: false,
+    eventWarning: '',
     personality: '',
     objective: '',
     hint: '',
@@ -175,6 +188,8 @@
   let preview: GaragePreview | null = null;
   let throttleHeld = $state(false);
   let brakeHeld = $state(false);
+  let rushHeld = $state(false);
+  let abilityHeld = $state(false);
   let confirmReset = $state(false);
   let confirmRestart = $state(false);
   let confirmLeave = $state(false);
@@ -854,6 +869,16 @@
     if (kind === 'gas') throttleHeld = held;
     else brakeHeld = held;
     game?.setTouch(throttleHeld, brakeHeld);
+  }
+
+  function setRushHold(held: boolean) {
+    rushHeld = held;
+    game?.setTouchRush(held);
+  }
+
+  function setAbilityHold(held: boolean) {
+    abilityHeld = held;
+    game?.setTouchAbility(held);
   }
 
   async function startPreview(target: HTMLCanvasElement, expected: ScreenId) {
@@ -1581,8 +1606,30 @@
         {/if}
         <p class="sr-muted">{hud.objective}</p>
         <p class="sr-muted" data-testid="hud-surface">{hud.surface} · {hud.weather}{#if hud.weatherEffect} · {hud.weatherEffect}{/if}</p>
+        {#if hud.eventWarning}
+          <p class="text-amber" data-testid="hud-event">{hud.eventWarning}</p>
+        {/if}
         {#if hud.flow >= 8}
           <p data-testid="hud-flow">Flow {hud.flow.toFixed(0)}</p>
+        {/if}
+        {#if hud.abilityEnabled}
+          <div class="sr-rush-meter" data-testid="hud-ability">
+            <p class="sr-hud-num">{hud.abilityActive ? `${hud.abilityName} ${hud.abilityRemaining.toFixed(1)} s` : `${hud.abilityName} ${hud.abilityEnergy.toFixed(0)}`}</p>
+            <div class="sr-rush-track" aria-hidden="true">
+              <span style={`width:${hud.abilityActive ? (hud.abilityRemaining / 2.4) * 100 : hud.abilityEnergy}%`}></span>
+            </div>
+          </div>
+        {/if}
+        {#if hud.rushEnabled}
+          <div class="sr-rush-meter" data-testid="hud-rush">
+            <p class="sr-hud-num">{hud.rushActive ? `Rush ${hud.rushRemaining.toFixed(1)} s` : hud.rushReady ? 'Rush ready' : `Rush ${hud.rush.toFixed(0)}`}</p>
+            <div class="sr-rush-track" aria-hidden="true">
+              <span style={`width:${hud.rushActive ? (hud.rushRemaining / 5) * 100 : hud.rush}%`}></span>
+            </div>
+            {#if hud.rushLabel}
+              <p class="text-amber" data-testid="hud-rush-label">{hud.rushLabel}</p>
+            {/if}
+          </div>
         {/if}
         {#if hud.stuntLabel}
           <p class="text-amber" data-testid="hud-stunt">{hud.stuntLabel}</p>
@@ -1658,7 +1705,31 @@
         onpointercancel={() => setPedal('brake', false)}
         onlostpointercapture={() => setPedal('brake', false)}
       ><Icon name="brake" size={26} /> Brake</button>
-      <p class="hidden pb-3 text-sm text-sand/80 sm:block">{CONTROL_LAYOUTS[save.settings.controlLayout].label} · Esc pause</p>
+      {#if hud.abilityEnabled}
+        <button
+          class={['sr-rush-btn', hud.abilityReady || hud.abilityActive ? 'is-ready' : '', abilityHeld ? 'is-held' : '']}
+          data-testid="ability-button"
+          aria-label={`Activate ${hud.abilityName}`}
+          disabled={!hud.abilityReady && !hud.abilityActive}
+          onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setAbilityHold(true); }}
+          onpointerup={() => setAbilityHold(false)}
+          onpointercancel={() => setAbilityHold(false)}
+          onlostpointercapture={() => setAbilityHold(false)}
+        >{hud.abilityName}</button>
+      {/if}
+      {#if hud.rushEnabled}
+        <button
+          class={['sr-rush-btn', hud.rushReady || hud.rushActive ? 'is-ready' : '', rushHeld ? 'is-held' : '']}
+          data-testid="rush-button"
+          aria-label="Activate Rush"
+          disabled={!hud.rushReady && !hud.rushActive}
+          onpointerdown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setRushHold(true); }}
+          onpointerup={() => setRushHold(false)}
+          onpointercancel={() => setRushHold(false)}
+          onlostpointercapture={() => setRushHold(false)}
+        >Rush</button>
+      {/if}
+      <p class="hidden pb-3 text-sm text-sand/80 sm:block">{CONTROL_LAYOUTS[save.settings.controlLayout].label}{#if hud.abilityEnabled} · Q ability{/if}{#if hud.rushEnabled} · E / Shift Rush{/if} · Esc pause</p>
       <button
         class={['sr-pedal', throttleHeld ? 'is-held-gas' : '']}
         style={`min-height:${5 * save.settings.touchScale}rem; min-width:${6.4 * save.settings.touchScale}rem`}

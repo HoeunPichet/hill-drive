@@ -618,6 +618,50 @@ button,
   background: #d4532a;
 }
 
+.sr-rush-meter {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 7.5rem;
+}
+
+.sr-rush-track {
+  height: 0.45rem;
+  background: rgb(243 234 212 / 0.16);
+  box-shadow: inset 0 0 0 1px #3d5248;
+}
+
+.sr-rush-track span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #e8b423, #d4532a);
+}
+
+.sr-rush-btn {
+  min-height: 3.4rem;
+  min-width: 5.4rem;
+  border: 0;
+  background: rgb(22 32 27 / 0.94);
+  color: #f3ead4;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 0 2px #3d5248;
+}
+
+.sr-rush-btn.is-ready {
+  background: #e8b423;
+  color: #0c1411;
+}
+
+.sr-rush-btn.is-held {
+  filter: brightness(1.08);
+}
+
+.sr-rush-btn:disabled {
+  opacity: 0.55;
+}
+
 .sr-nav {
   display: grid;
   grid-template-columns: 1fr 1fr;

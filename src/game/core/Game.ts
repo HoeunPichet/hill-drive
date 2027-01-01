@@ -123,7 +123,25 @@ import { SURFACES, boundedGrip, surfaceAt, surfaceProfile } from '../terrain/sur
 import { weatherAt } from '../terrain/weather';
 import { inspectCourse, starterFitsCourse } from '../terrain/director';
 import { describeRaceCourse, type RaceCourseDescriptor } from '../race/course';
+import { eventGripScale, eventWarningAt, eventsForCourse, type CourseEvent } from '../events/director';
 import { updateFlow } from '../gameplay/flow';
+import {
+  createRush,
+  noteRushRevival,
+  rushAirScale,
+  rushEnabledForMode,
+  rushEngineScale,
+  rushSpeedCap,
+  updateRush,
+  type RushState,
+} from '../gameplay/rush';
+import {
+  abilityDriveMods,
+  abilityEnabledForMode,
+  createAbility,
+  updateAbility,
+  type AbilityState,
+} from '../gameplay/ability';
 import { challengeById, evaluateChallenge } from '../progression/career';
 import { ghostKey, interpolateGhost, isCompatibleGhost, makeGhost, trimGhosts } from '../progression/ghosts';
 import { createLifecycle, disposeLifecycle, isSimulating, pauseLifecycle, resumeLifecycle, setHidden, startLifecycle } from './lifecycle';
@@ -233,6 +251,10 @@ export class Game {
   private weatherLabel = 'Clear';
   private weatherEffect = '';
   private lastCleanLandings = 0;
+  private lastFlips = 0;
+  private rush: RushState = createRush(true);
+  private ability: AbilityState = createAbility('ridge-runner', true);
+  private courseEvents: CourseEvent[] = [];
   private courseOk = true;
   private finishMoment = false;
   private race: RaceSession | null = null;
@@ -321,6 +343,14 @@ export class Game {
 
   setTouch(throttle: boolean, brake: boolean): void {
     this.controls?.setTouch(throttle, brake);
+  }
+
+  setTouchRush(held: boolean): void {
+    this.controls?.setTouchRush(held);
+  }
+
+  setTouchAbility(held: boolean): void {
+    this.controls?.setTouchAbility(held);
   }
 
   pause(): void {
@@ -437,7 +467,9 @@ export class Game {
     this.vehicle = null;
     this.race = null;
     this.pendingRace = null;
-    delete (window as Window & { __SR_DROP?: () => void }).__SR_DROP;
+    delete (window as Window & { __SR_DROP?: () => void; __SR_RUSH?: () => void }).__SR_DROP;
+    delete (window as Window & { __SR_RUSH?: () => void }).__SR_RUSH;
+    delete (window as Window & { __SR_ABILITY?: () => void }).__SR_ABILITY;
   }
 
   private applyAudioSettings(): void {
@@ -486,6 +518,9 @@ export class Game {
     const finish = racing ? this.pendingRace!.distance : (this.challenge?.finishDistance ?? MODES[this.mode].finishDistance);
     const fuelCapacity = racing ? raceFuelCapacity(this.tuning.fuelCapacity, this.pendingRace!.distance) : this.tuning.fuelCapacity;
     this.run = createRun(crypto.randomUUID(), this.seed, fuelCapacity, this.biome, this.mode, finish);
+    this.rush = createRush(rushEnabledForMode(this.mode));
+    this.ability = createAbility(this.save.selectedVehicle, abilityEnabledForMode(this.mode));
+    this.courseEvents = eventsForCourse(this.seed, this.biome);
     this.race = racing ? createRaceSession(this.pendingRace!) : null;
     this.raceCourse = racing
       ? describeRaceCourse(this.seed, this.biome, 'race', this.pendingRace!.distance)
@@ -502,11 +537,22 @@ export class Game {
     this.hint = this.tutorialHint(0, 0);
     this.syncChunks(startX);
     if (this.showDebug) {
-      (window as Window & { __SR_DROP?: () => void }).__SR_DROP = () => {
+      (window as Window & { __SR_DROP?: () => void; __SR_RUSH?: () => void }).__SR_DROP = () => {
         if (!this.vehicle) return;
         const pose = readPose(this.vehicle);
         const y = heightAt(pose.x, this.seed, this.biome, this.mode) - 3.2;
         this.vehicle.body.setTranslation({ x: pose.x, y, z: pose.z }, true);
+      };
+      (window as Window & { __SR_RUSH?: () => void }).__SR_RUSH = () => {
+        if (!this.rush.enabled) return;
+        this.rush.value = 100;
+        this.rush.ready = true;
+        this.rush.label = 'Rush ready';
+      };
+      (window as Window & { __SR_ABILITY?: () => void }).__SR_ABILITY = () => {
+        if (!this.ability.enabled) return;
+        this.ability.energy = 100;
+        this.ability.cooldown = 0;
       };
     }
     this.view.setFinish(finish, this.seed, this.biome, this.mode, racing ? 4.15 : 1.6);
@@ -522,6 +568,7 @@ export class Game {
     this.wasGrounded = true;
     this.stuckTimer = 0;
     this.lastCleanLandings = 0;
+    this.lastFlips = 0;
     this.weatherLabel = 'Clear';
     this.weatherEffect = '';
     this.surface = surfaceAt(startX, this.seed, this.biome);
@@ -607,7 +654,7 @@ export class Game {
     const weather = weatherAt(x, this.seed, this.biome);
     this.weatherLabel = weather.label;
     this.weatherEffect = weather.effect;
-    const grip = boundedGrip(profile.grip * BIOMES[this.biome].grip * weather.gripMul);
+    const grip = boundedGrip(profile.grip * BIOMES[this.biome].grip * weather.gripMul) * eventGripScale(this.courseEvents, x);
     return { grip, rolling: profile.rolling * weather.rollingMul, id: profile.id };
   }
 
@@ -626,7 +673,12 @@ export class Game {
       this.surface = surface.id;
       this.view?.particles.setColor(SURFACES[this.surface].particle);
     }
-    applyDrive(this.vehicle, this.throttleApplied, this.brakeApplied, PHYSICS_DT, surface.grip, surface.rolling);
+    const abilityMods = abilityDriveMods(this.ability, slopeAt(poseNow.x, this.seed, 0.5, this.biome, this.mode), isGrounded(this.vehicle));
+    applyDrive(this.vehicle, this.throttleApplied, this.brakeApplied, PHYSICS_DT, surface.grip, surface.rolling, {
+      engine: rushEngineScale(this.rush) * abilityMods.engine,
+      air: rushAirScale(this.rush) * abilityMods.air,
+      grip: abilityMods.grip,
+    });
     this.simTime += PHYSICS_DT;
     for (const obstacle of this.obstacles) {
       const entry = this.obstacleBodies.get(obstacle.id);
@@ -637,7 +689,7 @@ export class Game {
     this.vehicle.controller.updateVehicle(PHYSICS_DT, this.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC);
     this.world.step();
     constrainPlanar(this.vehicle);
-    clampVehicleSpeed(this.vehicle);
+    clampVehicleSpeed(this.vehicle, rushSpeedCap(this.tuning.maxSpeed + 3.2, this.rush));
     reacquireWheelContact(this.vehicle, heightAt(readPose(this.vehicle).x, this.seed, this.biome, this.mode));
     const settledPose = readPose(this.vehicle);
     const nearGround = settledPose.y - heightAt(settledPose.x, this.seed, this.biome, this.mode) < 1.15;
@@ -684,6 +736,7 @@ export class Game {
       this.audio.pickup(nearby.fuel ? 'fuel' : 'coin');
     }
 
+    const airBefore = this.run.airborne ? this.run.airTimer : 0;
     updateRunProgress(
       this.run,
       pose.x,
@@ -711,6 +764,8 @@ export class Game {
       slipping: averageSlip(this.vehicle) > 5.2,
       dt: PHYSICS_DT,
     });
+    this.tickRush(grounded, airBefore);
+    this.tickAbility();
     if (this.run.ended && this.run.reason === 'finish' && !this.finishMoment) {
       this.finishMoment = true;
       this.run.flow.label = 'Summit finish';
@@ -979,6 +1034,41 @@ export class Game {
     this.pause();
   }
 
+  private tickAbility(): void {
+    if (!this.run || !this.vehicle) return;
+    const wasActive = this.ability.active;
+    updateAbility(this.ability, {
+      dt: PHYSICS_DT,
+      distance: this.run.distance,
+      speed: this.vehicle.controller.currentVehicleSpeed(),
+      throttle: this.throttleApplied,
+      activate: this.controls?.consumeAbility() ?? false,
+      paused: false,
+    });
+    if (!wasActive && this.ability.active) this.audio.ui();
+  }
+
+  private tickRush(grounded: boolean, landedAirTime: number): void {
+    if (!this.run || !this.vehicle) return;
+    const wasReady = this.rush.ready;
+    const wasActive = this.rush.active;
+    updateRush(this.rush, {
+      dt: PHYSICS_DT,
+      distance: this.run.distance,
+      speed: this.vehicle.controller.currentVehicleSpeed(),
+      grounded,
+      throttle: this.throttleApplied,
+      cleanLandings: this.run.cleanLandings,
+      flips: this.run.flips,
+      landedAirTime,
+      activate: this.controls?.consumeRush() ?? false,
+      paused: false,
+    });
+    this.lastFlips = this.run.flips;
+    if (!wasActive && this.rush.active) this.audio.rush();
+    else if (!wasReady && this.rush.ready) this.audio.ui();
+  }
+
   private publishHud(): void {
     if (!this.run || !this.vehicle) return;
     const key = recordKey(this.biome, this.mode, this.save.selectedVehicle);
@@ -1004,6 +1094,24 @@ export class Game {
       weatherEffect: this.weatherEffect,
       flow: this.run.flow.value,
       flowLabel: this.run.flow.label,
+      rush: this.rush.value,
+      rushReady: this.rush.ready,
+      rushActive: this.rush.active,
+      rushRemaining: this.rush.remaining,
+      rushLabel: this.rush.label,
+      rushEnabled: this.rush.enabled,
+      abilityEnabled: this.ability.enabled,
+      abilityName: this.ability.def.name,
+      abilityEnergy: this.ability.energy,
+      abilityActive: this.ability.active,
+      abilityRemaining: this.ability.remaining,
+      abilityReady: this.ability.enabled && this.ability.energy >= 100 && !this.ability.active && this.ability.cooldown <= 0,
+      eventWarning: this.vehicle
+        ? (eventWarningAt(this.courseEvents, readPose(this.vehicle).x)?.warning ??
+          (eventGripScale(this.courseEvents, readPose(this.vehicle).x) < 1
+            ? `${this.courseEvents[0]?.name ?? 'Event'} · reduced grip`
+            : ''))
+        : '',
       personality: VEHICLE_PERSONALITY[this.save.selectedVehicle],
       objective: this.objectiveLabel(),
       hint: this.hint,
@@ -1622,6 +1730,7 @@ export class Game {
     if (ready) {
       this.respawnActor(this.vehicle, RACE_PLAYER_LANE_Z, this.run.distance, this.run.fuel);
       completeRevival(this.race.playerRevival);
+      noteRushRevival(this.rush, this.run.distance);
       this.snapRaceCamera();
       return;
     }

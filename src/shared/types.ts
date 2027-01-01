@@ -331,6 +331,19 @@ export interface HudSnapshot {
   weatherEffect: string;
   flow: number;
   flowLabel: string;
+  rush: number;
+  rushReady: boolean;
+  rushActive: boolean;
+  rushRemaining: number;
+  rushLabel: string;
+  rushEnabled: boolean;
+  abilityEnabled: boolean;
+  abilityName: string;
+  abilityEnergy: number;
+  abilityActive: boolean;
+  abilityRemaining: number;
+  abilityReady: boolean;
+  eventWarning: string;
   personality: string;
   objective: string;
   hint: string;
@@ -389,6 +402,8 @@ export interface RunResult {
 export interface InputState {
   throttle: number;
   brake: number;
+  rush: boolean;
+  ability: boolean;
 }
 
 export interface PerfSnapshot {

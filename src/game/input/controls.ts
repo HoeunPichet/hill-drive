@@ -6,6 +6,10 @@ export interface ControlBindings {
   snapshot: () => InputState;
   clear: () => void;
   setTouch: (throttle: boolean, brake: boolean) => void;
+  setTouchRush: (held: boolean) => void;
+  consumeRush: () => boolean;
+  setTouchAbility: (held: boolean) => void;
+  consumeAbility: () => boolean;
   setLayout: (layout: ControlLayout) => void;
   pollGamepad: () => void;
   restoreHeld: () => void;
@@ -23,17 +27,23 @@ export function resolveDriveInput(
   touchBrake: boolean,
   gamepadThrottle: number,
   gamepadBrake: number,
+  rushHeld = false,
+  abilityHeld = false,
 ): InputState {
   const mapping = keysForLayout(layout);
   let throttle = touchThrottle ? 1 : 0;
   let brake = touchBrake ? 1 : 0;
+  let rush = rushHeld;
+  let ability = abilityHeld;
   for (const code of keys) {
     if (mapping.gas.has(code)) throttle = 1;
     if (mapping.brake.has(code)) brake = 1;
+    if (code === 'KeyE' || code === 'ShiftLeft' || code === 'ShiftRight') rush = true;
+    if (code === 'KeyQ') ability = true;
   }
   throttle = Math.max(throttle, gamepadThrottle);
   brake = Math.max(brake, gamepadBrake);
-  return { throttle, brake };
+  return { throttle, brake, rush, ability };
 }
 
 function applyDeadzone(value: number, zone = 0.18): number {
@@ -54,6 +64,12 @@ export function createControls(
   let touchBrake = false;
   let gamepadThrottle = 0;
   let gamepadBrake = 0;
+  let touchRush = false;
+  let gamepadRush = false;
+  let rushLatch = false;
+  let touchAbility = false;
+  let gamepadAbility = false;
+  let abilityLatch = false;
   let pauseLatch = false;
 
   const clear = () => {
@@ -62,6 +78,10 @@ export function createControls(
     touchBrake = false;
     gamepadThrottle = 0;
     gamepadBrake = 0;
+    touchRush = false;
+    gamepadRush = false;
+    touchAbility = false;
+    gamepadAbility = false;
   };
 
   const restoreHeld = () => {
@@ -82,7 +102,14 @@ export function createControls(
       return;
     }
     const mapping = keysForLayout(currentLayout);
-    if (mapping.gas.has(event.code) || mapping.brake.has(event.code)) {
+    if (
+      mapping.gas.has(event.code) ||
+      mapping.brake.has(event.code) ||
+      event.code === 'KeyE' ||
+      event.code === 'KeyQ' ||
+      event.code === 'ShiftLeft' ||
+      event.code === 'ShiftRight'
+    ) {
       event.preventDefault();
       held.add(event.code);
       keys.add(event.code);
@@ -112,12 +139,44 @@ export function createControls(
 
   return {
     snapshot() {
-      return resolveDriveInput(keys, currentLayout, touchThrottle, touchBrake, gamepadThrottle, gamepadBrake);
+      return resolveDriveInput(
+        keys,
+        currentLayout,
+        touchThrottle,
+        touchBrake,
+        gamepadThrottle,
+        gamepadBrake,
+        touchRush || gamepadRush,
+        touchAbility || gamepadAbility,
+      );
     },
     clear,
     setTouch(throttle, brake) {
       touchThrottle = throttle;
       touchBrake = brake;
+    },
+    setTouchRush(held) {
+      touchRush = held;
+    },
+    consumeRush() {
+      const held =
+        touchRush ||
+        gamepadRush ||
+        keys.has('KeyE') ||
+        keys.has('ShiftLeft') ||
+        keys.has('ShiftRight');
+      const pressed = held && !rushLatch;
+      rushLatch = held;
+      return pressed;
+    },
+    setTouchAbility(held) {
+      touchAbility = held;
+    },
+    consumeAbility() {
+      const held = touchAbility || gamepadAbility || keys.has('KeyQ');
+      const pressed = held && !abilityLatch;
+      abilityLatch = held;
+      return pressed;
     },
     setLayout(next) {
       if (next === currentLayout) return;
@@ -141,6 +200,8 @@ export function createControls(
       const b = pad.buttons[1]?.pressed ? 1 : 0;
       gamepadThrottle = Math.max(applyDeadzone(rt), a);
       gamepadBrake = Math.max(applyDeadzone(lt), b);
+      gamepadRush = Boolean(pad.buttons[2]?.pressed);
+      gamepadAbility = Boolean(pad.buttons[3]?.pressed);
       const start = Boolean(pad.buttons[9]?.pressed);
       if (start && !pauseLatch) onPause();
       pauseLatch = start;

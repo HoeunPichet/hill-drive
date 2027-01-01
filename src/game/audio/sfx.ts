@@ -7,6 +7,7 @@ export interface AudioEngine {
   engine: (speed: number, throttle: number, playing: boolean, slip?: number, brake?: number, surface?: SurfaceId) => void;
   pickup: (kind: 'coin' | 'fuel') => void;
   land: (impact: number) => void;
+  rush: () => void;
   ui: () => void;
   setPlaying: (playing: boolean) => void;
   dispose: () => void;
@@ -194,6 +195,10 @@ export function createAudioEngine(): AudioEngine {
     land(impact) {
       beep(78 + impact * 16, 0.14, 'sine', Math.min(0.09, 0.024 + impact * 0.011));
       beep(46 + impact * 8, 0.18, 'triangle', Math.min(0.05, 0.012 + impact * 0.006));
+    },
+    rush() {
+      beep(240, 0.08, 'sawtooth', 0.04);
+      beep(520, 0.16, 'triangle', 0.045);
     },
     ui() {
       beep(520, 0.06, 'triangle', 0.035);

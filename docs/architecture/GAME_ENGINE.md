@@ -38,6 +38,8 @@ A run tracks distance, fuel, coins, airtime, flips, clean landings, stunt chains
 
 A clean landing or landed flip can start a stunt chain if the vehicle has traveled more than 2.4 m since the previous credited landing. A later skill within 3.2 s continues the chain. Nearby bounce landings do not add chain credit. Adventure HUD shows clean-landing and combo counts.
 
+Rush is a separate skill meter from Apex Flow. Solo driving modes charge Rush from traveling throttle, clean landings, long jumps, and landed flips. Stationary throttle, revival windows, and classic Bot Race do not charge Rush. At 100 the player can activate a five-second Rush with E, Shift, the touch Rush button, or gamepad X. Rush adds bounded acceleration and airborne control. It does not change global physics time or grant invulnerability. Pause freezes the Rush timer.
+
 End conditions:
 
 - fuel depleted after the vehicle stops

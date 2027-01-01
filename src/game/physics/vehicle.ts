@@ -184,6 +184,7 @@ export function applyDrive(
   dt: number,
   surfaceGrip = 1,
   rolling = 1,
+  rush: { engine?: number; air?: number; grip?: number } = {},
 ): void {
   const speed = vehicle.controller.currentVehicleSpeed();
   const grounded = isGrounded(vehicle);
@@ -194,7 +195,7 @@ export function applyDrive(
   let engine = 0;
   let brakeForce = 0.7;
   if (throttle > 0.05) {
-    engine = (tuning.engineForce * throttle * curve) / Math.max(0.85, rolling);
+    engine = (tuning.engineForce * throttle * curve * (rush.engine ?? 1)) / Math.max(0.85, rolling);
     brakeForce = 0;
   } else if (brake > 0.05) {
     if (speed > 0.42) {
@@ -207,7 +208,7 @@ export function applyDrive(
 
   const speedRatio = clamp(Math.abs(speed) / maxSpeed, 0, 1);
   const slipDemand = (Math.abs(throttle) * 0.42 + Math.abs(brake) * 0.24) * speedRatio;
-  const grip = tuning.frictionSlip * surfaceGrip * (1 - slipDemand * 0.18);
+  const grip = tuning.frictionSlip * surfaceGrip * (rush.grip ?? 1) * (1 - slipDemand * 0.18);
 
   for (let i = 0; i < controller.numWheels(); i += 1) {
     const bikeRear = tuning.wheelCount === 2 && i === 1;
@@ -230,7 +231,7 @@ export function applyDrive(
     vehicle.airTime += dt;
     const pitchInput = throttle - brake;
     const resist = clamp(1 - Math.abs(ang) / 7.5, 0.25, 1);
-    const authority = clamp(0.2 + Math.max(0, vehicle.airTime - 0.34) * 1.35, 0.2, 1);
+    const authority = clamp(0.2 + Math.max(0, vehicle.airTime - 0.34) * 1.35, 0.2, 1) * (rush.air ?? 1);
     if (Math.abs(pitchInput) > 0.05) {
       body.applyTorqueImpulse({ x: 0, y: 0, z: pitchInput * tuning.airTorque * dt * 14.4 * resist * authority }, true);
       const settle = clamp(-pitch * 4.6 - ang * 1.55, -5.4, 5.4);

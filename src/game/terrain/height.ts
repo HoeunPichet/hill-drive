@@ -35,6 +35,10 @@ function sectionKind(x: number, seed: number): SectionKind {
   return 'stunt';
 }
 
+export function courseSectionAt(x: number, seed: number, biome: BiomeId): SectionKind {
+  return sectionKind(x, biomeSeed(seed, biome));
+}
+
 function jumpBump(x: number, seed: number, difficulty: number, biome: BiomeId, practice: boolean, careerEase = false): number {
   const cell = biome === 'desert' ? 58 : biome === 'jungle' ? 42 : 46;
   const index = Math.floor(x / cell);

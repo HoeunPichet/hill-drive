@@ -5,9 +5,12 @@ import { defaultSave, migrateSave } from './schema';
 export interface SaveStore {
   load: () => Promise<SaveData>;
   save: (data: SaveData) => Promise<void>;
-  available: boolean;
-  warning: string | null;
+  readonly available: boolean;
+  readonly warning: string | null;
 }
+
+export const READ_FAILED_WARNING =
+  'Your saved progress could not be read, so this session will not overwrite it. Reload the page to try again.';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -40,6 +43,8 @@ function idbPut(db: IDBDatabase, data: SaveData): Promise<void> {
     store.put(data, SAVE_SLOT);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error('IndexedDB write failed'));
+    // A quota failure aborts the transaction without firing onerror.
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'));
   });
 }
 
@@ -63,18 +68,27 @@ export async function createSaveStore(): Promise<SaveStore> {
       return createMemoryStore();
     }
     const db = await openDb();
+    // Once a read fails, the stored slot is unknown. Writing defaults over it would erase real progress.
+    let readFailed = false;
     return {
-      available: true,
-      warning: null,
+      get available() {
+        return !readFailed;
+      },
+      get warning() {
+        return readFailed ? READ_FAILED_WARNING : null;
+      },
       async load() {
         try {
           const raw = await idbGet(db);
+          readFailed = false;
           return migrateSave(raw ?? defaultSave());
         } catch {
+          readFailed = true;
           return defaultSave();
         }
       },
       async save(data) {
+        if (readFailed) return;
         await idbPut(db, migrateSave(data));
       },
     };

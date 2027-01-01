@@ -230,6 +230,7 @@ export interface RaceHudRacer {
   remaining: number;
   finished: boolean;
   reviving: boolean;
+  rushing: boolean;
   isPlayer: boolean;
 }
 
@@ -348,6 +349,11 @@ export interface HudSnapshot {
   abilityReady: boolean;
   eventWarning: string;
   momentLabel: string;
+  /** The next or current trail goal. */
+  goal: import('../game/joy/goals').GoalHud | null;
+  /** Seconds to the racer ahead and behind, or null when there is none. */
+  gapAhead: number | null;
+  gapBehind: number | null;
   personality: string;
   objective: string;
   hint: string;
@@ -374,6 +380,7 @@ export interface RunResult {
   landingBonus: number;
   stuntBonus: number;
   flowBonus: number;
+  goalBonus: number;
   careerBonus: number;
   rotationBonus: number;
   weeklyBonus: number;
@@ -406,6 +413,12 @@ export interface RunResult {
   moments?: import('../game/joy/state').LegendaryMoment[];
   rivalNote?: string;
   encounterKinds?: import('../game/joy/state').EncounterKind[];
+  /** Trail goals of this run. */
+  goals?: { cleared: number; attempted: number; bestStreak: number };
+  rushes?: number;
+  /** What this run did for the Festival activity or Expedition stage it was started for. */
+  activity?: { kind: 'festival' | 'expedition'; cleared: boolean; coins: number; finishedAll: boolean };
+  newJoyRewards?: string[];
 }
 
 export interface InputState {

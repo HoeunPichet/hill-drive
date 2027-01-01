@@ -59,6 +59,20 @@ export function wheelStations(tuning: VehicleTuning): { x: number; z: number }[]
 
 export const RACER_COLLISION_GROUPS = (0x0002 << 16) | 0x0001;
 
+/**
+ * Cars use a box. Motorcycles ride lower over their wheels, so the nose is shorter and its lower corner is cut away:
+ * a square corner stopped them dead on a log or a bridge that the front wheel was already climbing.
+ * The rear stays square because it limits wheelies.
+ */
+function chassisShape(rapier: RapierModule, tuning: VehicleTuning): RAPIER.ColliderDesc {
+  const { x: hx, y: hy, z: hz } = tuning.halfExtents;
+  if (tuning.wheelCount !== 2) return rapier.ColliderDesc.cuboid(hx, hy, hz);
+  const nose = hx * 0.8;
+  const points: number[] = [];
+  for (const z of [-hz, hz]) points.push(-hx, hy, z, -hx, -hy, z, hx * 0.5, -hy, z, nose, hy * 0.5, z, nose, hy, z);
+  return rapier.ColliderDesc.convexHull(new Float32Array(points)) ?? rapier.ColliderDesc.cuboid(hx, hy, hz);
+}
+
 export function spawnVehicle(
   rapier: RapierModule,
   world: RAPIER.World,
@@ -79,10 +93,9 @@ export function spawnVehicle(
       .setCcdEnabled(true),
   );
 
-  const { x: hx, y: hy, z: hz } = tuning.halfExtents;
-  const colliderDesc = rapier.ColliderDesc.cuboid(hx, hy, hz)
+  const colliderDesc = chassisShape(rapier, tuning)
     .setDensity(0)
-    .setFriction(0.7)
+    .setFriction(tuning.wheelCount === 2 ? 0.5 : 0.7)
     .setRestitution(0.03)
     .setTranslation(0, tuning.wheelCount === 2 ? 0.1 : 0.04, 0);
   if (isolateRacers) {
@@ -184,12 +197,12 @@ export function applyDrive(
   dt: number,
   surfaceGrip = 1,
   rolling = 1,
-  rush: { engine?: number; air?: number; grip?: number; wheelie?: number; fuelled?: boolean } = {},
+  rush: { engine?: number; top?: number; air?: number; grip?: number; wheelie?: number; fuelled?: boolean } = {},
 ): void {
   const speed = vehicle.controller.currentVehicleSpeed();
   const grounded = isGrounded(vehicle);
   const { tuning, controller, body } = vehicle;
-  const maxSpeed = tuning.maxSpeed;
+  const maxSpeed = tuning.maxSpeed * (rush.top ?? 1);
   const curve = torqueCurve(speed, maxSpeed, tuning.archetype);
 
   let engine = 0;

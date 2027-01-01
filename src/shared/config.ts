@@ -13,7 +13,7 @@ import type {
 } from './types';
 
 export const GAME_TITLE = 'Summit Rush';
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 export const SCORING_VERSION = 1;
 export const SAVE_DB_NAME = 'summit-rush';
 export const SAVE_STORE = 'saves';
@@ -440,6 +440,9 @@ export const PAINTS: Record<PaintId, { id: PaintId; name: string; color: number;
   moss: { id: 'moss', name: 'Moss', color: 0x3f8f4a, cost: 45 },
   sand: { id: 'sand', name: 'Sand', color: 0xc4a15a, cost: 55 },
   night: { id: 'night', name: 'Night', color: 0x2a3344, cost: 55 },
+  ridge: { id: 'ridge', name: 'Ridge', color: 0x6b7c3a, cost: 0 },
+  dusk: { id: 'dusk', name: 'Dusk', color: 0x8a4b6b, cost: 0 },
+  volt: { id: 'volt', name: 'Volt', color: 0x3ecfbf, cost: 0 },
 };
 
 export const WHEEL_STYLES: Record<WheelStyleId, { id: WheelStyleId; name: string; width: number; hub: number; cost: number }> = {

@@ -169,7 +169,7 @@ describe('v5 economy and save compatibility', () => {
       career: { completed: ['intro-ridge'], medals: { 'intro-ridge': 'gold' }, best: {}, claimed: ['intro-ridge'] },
     });
     expect(save.currency).toBe(77);
-    expect(save.version).toBe(9);
+    expect(save.version).toBe(10);
     expect(save.career.completed).toContain('intro-ridge');
     expect(save.customChallenges).toEqual([]);
   });

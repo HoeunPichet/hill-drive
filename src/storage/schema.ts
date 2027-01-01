@@ -53,12 +53,14 @@ import { parseLastPlay, parseRacePresets } from '../game/play/hub';
 import { idleChampionship, parseChampionship } from '../game/race/championship';
 import { defaultDriver } from '../game/progression/collection';
 import { defaultJoy, parseJoy } from '../game/joy/state';
+import { defaultUncharted, parseUncharted } from '../game/uncharted/state';
+import { parseLabConfigs } from '../game/uncharted/lab';
 
 const VEHICLE_IDS = Object.keys(VEHICLES) as VehicleId[];
 const QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
 const BIOME_IDS = Object.keys(BIOMES) as BiomeId[];
 const MODE_IDS: ModeId[] = ['adventure', 'challenge', 'time-trial', 'practice', 'race'];
-const PAINT_IDS: PaintId[] = ['stock', 'ember', 'tide', 'moss', 'sand', 'night'];
+const PAINT_IDS: PaintId[] = ['stock', 'ember', 'tide', 'moss', 'sand', 'night', 'ridge', 'dusk', 'volt'];
 const WHEEL_IDS: WheelStyleId[] = ['stock', 'rally', 'heavy', 'knobby'];
 const ACCESSORY_IDS: AccessoryId[] = ['none', 'rack', 'spare', 'banner'];
 const HELMET_IDS: HelmetId[] = ['trail', 'ember', 'night'];
@@ -164,6 +166,7 @@ export function defaultSave(): SaveData {
     headlights: false,
     trophies: [],
     joy: defaultJoy(),
+    uncharted: defaultUncharted(),
   };
 }
 
@@ -521,6 +524,11 @@ export function migrateSave(raw: unknown): SaveData {
     if (!isRecord(migrated.joy)) migrated.joy = defaultJoy();
   }
 
+  if (version < 10) {
+    migrated.version = 10;
+    if (!isRecord(migrated.uncharted)) migrated.uncharted = defaultUncharted();
+  }
+
   return validateSave(migrated);
 }
 
@@ -639,12 +647,16 @@ export function validateSave(raw: unknown): SaveData {
     timeOfDay: TIME_SETTINGS.includes(raw.timeOfDay as TimeOfDaySetting) ? (raw.timeOfDay as TimeOfDaySetting) : 'seeded',
     headlights: Boolean(raw.headlights),
     trophies: Array.isArray(raw.trophies)
-      ? raw.trophies.filter((id): id is string => typeof id === 'string' && id === 'summit-cup').filter((id, index, arr) => arr.indexOf(id) === index)
+      ? raw.trophies
+          .filter((id): id is string => typeof id === 'string' && (id === 'summit-cup' || id.startsWith('mastery-')))
+          .filter((id, index, arr) => arr.indexOf(id) === index)
+          .slice(0, 16)
       : [],
     joy: (() => {
       const joy = parseJoy(raw.joy);
       const vehicleId = unlocked.includes(joy.expedition.vehicleId) ? joy.expedition.vehicleId : STARTER_VEHICLE;
       return { ...joy, expedition: { ...joy.expedition, vehicleId } };
     })(),
+    uncharted: parseUncharted(raw.uncharted, unlockedBiomes, parseLabConfigs),
   };
 }

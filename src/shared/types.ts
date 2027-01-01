@@ -9,6 +9,9 @@ export type ScreenId =
   | 'championship'
   | 'festival'
   | 'expedition'
+  | 'contracts'
+  | 'lab'
+  | 'mastery'
   | 'loading'
   | 'playing'
   | 'paused'
@@ -40,7 +43,7 @@ export type ModeId = 'adventure' | 'challenge' | 'time-trial' | 'practice' | 'ra
 
 export type RaceDifficulty = 'easy' | 'medium' | 'hard';
 
-export type PaintId = 'stock' | 'ember' | 'tide' | 'moss' | 'sand' | 'night';
+export type PaintId = 'stock' | 'ember' | 'tide' | 'moss' | 'sand' | 'night' | 'ridge' | 'dusk' | 'volt';
 
 export type WheelStyleId = 'stock' | 'rally' | 'heavy' | 'knobby';
 
@@ -303,6 +306,7 @@ export interface SaveData {
   headlights: boolean;
   trophies: string[];
   joy: import('../game/joy/state').JoyState;
+  uncharted: import('../game/uncharted/state').UnchartedState;
 }
 
 export interface CustomChallenge {
@@ -328,6 +332,11 @@ export interface HudSnapshot {
   stuntLabel: string;
   stuntChains: number;
   ghostVisible: boolean;
+  ghostDelta: string;
+  cargo: number;
+  cargoTracked: boolean;
+  contractLabel: string;
+  junctionOpen: boolean;
   mode: ModeId;
   biome: BiomeId;
   surface: SurfaceId;
@@ -397,6 +406,8 @@ export interface RunResult {
   flips: number;
   stuntChains: number;
   fuelLeft: number;
+  cargo?: number;
+  cargoTracked?: boolean;
   newAchievements: string[];
   challengeId: string | null;
   challengeComplete: boolean;
@@ -417,7 +428,7 @@ export interface RunResult {
   goals?: { cleared: number; attempted: number; bestStreak: number };
   rushes?: number;
   /** What this run did for the Festival activity or Expedition stage it was started for. */
-  activity?: { kind: 'festival' | 'expedition'; cleared: boolean; coins: number; finishedAll: boolean };
+  activity?: { kind: 'festival' | 'expedition' | 'contract' | 'mastery' | 'lab'; cleared: boolean; coins: number; finishedAll: boolean };
   newJoyRewards?: string[];
 }
 

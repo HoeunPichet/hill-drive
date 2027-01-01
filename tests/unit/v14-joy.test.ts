@@ -14,7 +14,7 @@ import { RACE_REVIVAL_SECONDS, RACE_MIN_DISTANCE } from '../../src/game/race/con
 describe('V14 Project Joy', () => {
   it('migrates version 8 saves and keeps progress', () => {
     const save = migrateSave({ ...defaultSave(), version: 8, currency: 420, joy: undefined });
-    expect(save.version).toBe(9);
+    expect(save.version).toBe(10);
     expect(save.currency).toBe(420);
     expect(save.joy.expedition.active).toBe(false);
     expect(save.unlockedVehicles).toContain('ridge-runner');

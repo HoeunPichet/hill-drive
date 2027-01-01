@@ -2,7 +2,7 @@ import type { BiomeId, HelmetId, ModeId, PaintId, SaveData, VehicleId, WheelStyl
 import { STARTER_BIOME, STARTER_MODE, STARTER_VEHICLE } from '../../shared/config';
 
 export type EncounterKind = 'scenic' | 'technical' | 'stunt' | 'shortcut' | 'rival' | 'hazard';
-export type MomentKind = 'clean-landing' | 'recovery' | 'overtake' | 'close-finish' | 'stunt-combo';
+export type MomentKind = 'clean-landing' | 'recovery' | 'overtake' | 'close-finish' | 'stunt-combo' | 'big-air' | 'goal-streak';
 export type FestivalLength = 'short' | 'medium' | 'long';
 export type ExpeditionRouteId = 'safe' | 'bold';
 
@@ -18,6 +18,8 @@ export interface RivalStory {
   losses: number;
   close: number;
   rematches: number;
+  /** Wins in a row over this rival. */
+  streak: number;
   lastLine: string;
 }
 
@@ -33,6 +35,10 @@ export interface ExpeditionProgress {
   vehicleId: VehicleId;
   completed: boolean;
   claimed: boolean;
+  /** Bold routes finished in the current Expedition. */
+  bolds: number;
+  /** Expeditions finished so far. */
+  runs: number;
 }
 
 export interface JoyState {
@@ -48,7 +54,7 @@ export interface JoyState {
 }
 
 export function defaultRivalStory(): RivalStory {
-  return { races: 0, wins: 0, losses: 0, close: 0, rematches: 0, lastLine: '' };
+  return { races: 0, wins: 0, losses: 0, close: 0, rematches: 0, streak: 0, lastLine: '' };
 }
 
 export function defaultExpedition(): ExpeditionProgress {
@@ -59,6 +65,8 @@ export function defaultExpedition(): ExpeditionProgress {
     vehicleId: STARTER_VEHICLE,
     completed: false,
     claimed: false,
+    bolds: 0,
+    runs: 0,
   };
 }
 
@@ -93,7 +101,7 @@ export function rideAgainTarget(save: SaveData): { mode: ModeId; biome: BiomeId;
 }
 
 const ENCOUNTER_KINDS: EncounterKind[] = ['scenic', 'technical', 'stunt', 'shortcut', 'rival', 'hazard'];
-const MOMENT_KINDS: MomentKind[] = ['clean-landing', 'recovery', 'overtake', 'close-finish', 'stunt-combo'];
+const MOMENT_KINDS: MomentKind[] = ['clean-landing', 'recovery', 'overtake', 'close-finish', 'stunt-combo', 'big-air', 'goal-streak'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -117,6 +125,7 @@ export function parseJoy(raw: unknown): JoyState {
         losses: asCount(src.losses),
         close: asCount(src.close),
         rematches: asCount(src.rematches),
+        streak: asCount(src.streak),
         lastLine: typeof src.lastLine === 'string' ? src.lastLine.slice(0, 160) : '',
       };
     }
@@ -157,6 +166,9 @@ export function parseJoy(raw: unknown): JoyState {
       vehicleId: typeof expeditionRaw.vehicleId === 'string' ? (expeditionRaw.vehicleId as JoyState['expedition']['vehicleId']) : fallback.expedition.vehicleId,
       completed: Boolean(expeditionRaw.completed),
       claimed: Boolean(expeditionRaw.claimed),
+      bolds: Math.min(3, asCount(expeditionRaw.bolds)),
+      // Saves from before the counter existed still know that one trip was finished.
+      runs: Math.max(asCount(expeditionRaw.runs), expeditionRaw.completed ? 1 : 0),
     },
     lastMoments,
     grantedRewards: Array.isArray(raw.grantedRewards)

@@ -2,37 +2,63 @@ import type { RaceStandingResult, SaveData } from '../../shared/types';
 import { NAMED_RIVALS } from '../race/rivals';
 import { defaultRivalStory, type RivalStory } from './state';
 
-const WIN_LINES: Record<string, string> = {
-  'bot-1': 'Blaze: You took the climb. Next time I brake later.',
-  'bot-2': 'Atlas: Clean race. I will keep the same pace.',
-  'bot-3': 'Maverick: You held the landing. I still want the drop.',
-};
+export const CLOSE_FINISH_SECONDS = 1.2;
 
-const LOSS_LINES: Record<string, string> = {
-  'bot-1': 'Blaze: Too careful on the crest. Come back for a rematch.',
-  'bot-2': 'Atlas: Steady wins this one. Same rules next race.',
-  'bot-3': 'Maverick: The drop paid off. Try the bold line.',
-};
+type Ending = 'win' | 'closeWin' | 'loss' | 'closeLoss' | 'streak';
 
-const CLOSE_LINES: Record<string, string> = {
-  'bot-1': 'Blaze: That finish was close. Rematch, same ridge.',
-  'bot-2': 'Atlas: A close finish. The next one decides it.',
-  'bot-3': 'Maverick: Almost. One more run.',
+const LINES: Record<string, Record<Ending, string>> = {
+  'bot-1': {
+    win: 'Blaze: You took the climb. Next time I press Rush earlier.',
+    closeWin: 'Blaze: One more climb and I had you.',
+    loss: 'Blaze: Too careful on the crest. Come back for a rematch.',
+    closeLoss: 'Blaze: I heard your engine the whole way. Again?',
+    streak: 'Blaze: That is three in a row. I am taking this personally.',
+  },
+  'bot-2': {
+    win: 'Atlas: Clean race. I will keep the same pace.',
+    closeWin: 'Atlas: A close finish. The next one decides it.',
+    loss: 'Atlas: Steady wins this one. Same rules next race.',
+    closeLoss: 'Atlas: Close. Save your Rush for the last climb.',
+    streak: 'Atlas: Three losses. I am changing my notes.',
+  },
+  'bot-3': {
+    win: 'Maverick: You held the landing. I still want the drop.',
+    closeWin: 'Maverick: Almost. One more run.',
+    loss: 'Maverick: The drop paid off. Try it flat out.',
+    closeLoss: 'Maverick: I nearly lost it on the last jump. Worth it.',
+    streak: 'Maverick: Three straight. Fine, teach me that line.',
+  },
 };
 
 export function rivalStoryLine(id: string, story: RivalStory, won: boolean, close: boolean): string {
-  if (close) return CLOSE_LINES[id] ?? 'Close finish. Rematch when you are ready.';
-  if (won) return WIN_LINES[id] ?? 'Good race. Rematch is open.';
-  return LOSS_LINES[id] ?? 'The rival took this one. Rematch is open.';
+  const lines = LINES[id];
+  if (!lines) return won ? 'Good race. Rematch is open.' : 'The rival took this one. Rematch is open.';
+  if (won && story.streak >= 3) return lines.streak;
+  if (won) return close ? lines.closeWin : lines.win;
+  return close ? lines.closeLoss : lines.loss;
 }
 
-export function recordRivalStories(
-  save: SaveData,
-  standings: RaceStandingResult[],
-  _playerWon: boolean,
-  closeFinish: boolean,
-  rematch: boolean,
-): SaveData {
+/** Seconds between the player and a rival, or null when either one did not finish. */
+function finishGap(player: RaceStandingResult | undefined, rival: RaceStandingResult): number | null {
+  if (!player?.finished || !rival.finished || player.finishTime == null || rival.finishTime == null) return null;
+  return Math.abs(rival.finishTime - player.finishTime);
+}
+
+/** The rival who finished closest to the player. That is who the race was about. */
+export function closestRival(standings: RaceStandingResult[]): { row: RaceStandingResult; gap: number | null } | null {
+  const player = standings.find((item) => item.isPlayer);
+  const rivals = standings.filter((item) => !item.isPlayer);
+  if (rivals.length === 0) return null;
+  const scored = rivals.map((row) => ({ row, gap: finishGap(player, row) }));
+  scored.sort(
+    (a, b) =>
+      (a.gap ?? Number.POSITIVE_INFINITY) - (b.gap ?? Number.POSITIVE_INFINITY) ||
+      Math.abs(a.row.place - (player?.place ?? 0)) - Math.abs(b.row.place - (player?.place ?? 0)),
+  );
+  return scored[0]!;
+}
+
+export function recordRivalStories(save: SaveData, standings: RaceStandingResult[], rematch: boolean): SaveData {
   const rivals = { ...save.joy.rivals };
   const player = standings.find((item) => item.isPlayer);
   for (const rival of NAMED_RIVALS) {
@@ -40,22 +66,25 @@ export function recordRivalStories(
     if (!row) continue;
     const previous = rivals[rival.id] ?? defaultRivalStory();
     const won = Boolean(player?.finished && player.place < row.place);
+    const gap = finishGap(player, row);
+    const close = gap != null && gap <= CLOSE_FINISH_SECONDS;
     const next: RivalStory = {
       races: previous.races + 1,
       wins: previous.wins + (won ? 1 : 0),
       losses: previous.losses + (won ? 0 : 1),
-      close: previous.close + (closeFinish ? 1 : 0),
+      close: previous.close + (close ? 1 : 0),
       rematches: previous.rematches + (rematch ? 1 : 0),
-      lastLine: rivalStoryLine(rival.id, previous, won, closeFinish),
+      streak: won ? previous.streak + 1 : 0,
+      lastLine: '',
     };
+    next.lastLine = rivalStoryLine(rival.id, next, won, close);
     rivals[rival.id] = next;
   }
   return { ...save, joy: { ...save.joy, rivals } };
 }
 
-export function featuredRivalLine(save: SaveData): string {
-  const ranked = NAMED_RIVALS.map((rival) => ({ rival, story: save.joy.rivals[rival.id] ?? defaultRivalStory() }))
-    .filter((item) => item.story.races > 0)
-    .sort((a, b) => b.story.races - a.story.races);
-  return ranked[0]?.story.lastLine || 'Blaze, Atlas, and Maverick are waiting on the ridge.';
+/** What the closest rival of this race says. */
+export function raceRivalLine(save: SaveData, standings: RaceStandingResult[]): string {
+  const closest = closestRival(standings);
+  return (closest && save.joy.rivals[closest.row.id]?.lastLine) || '';
 }

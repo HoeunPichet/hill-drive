@@ -59,10 +59,12 @@ export function buildChunkMesh(
 
       const edge = Math.abs(z) / TRACK_HALF_WIDTH;
       const surface = SURFACES[surfaceAt(x, seed, biome)];
+      // Worn wheel lines keep the track readable where its surface matches the ground beside it.
+      const worn = edge < 0.5 ? 0.84 : 1;
       const shade = 0.28 + (1 - Math.min(1, Math.abs(slope))) * 0.18;
-      colors[p] = surface.color[0] * 0.72 + palette.grass[0] * 0.28 + edge * 0.08;
-      colors[p + 1] = surface.color[1] * (0.78 + shade * 0.18) + palette.grass[1] * 0.16;
-      colors[p + 2] = surface.color[2] * 0.72 + palette.grass[2] * 0.22 + edge * 0.04;
+      colors[p] = (surface.color[0] * 0.72 + palette.grass[0] * 0.28 + edge * 0.08) * worn;
+      colors[p + 1] = (surface.color[1] * (0.78 + shade * 0.18) + palette.grass[1] * 0.16) * worn;
+      colors[p + 2] = (surface.color[2] * 0.72 + palette.grass[2] * 0.22 + edge * 0.04) * worn;
     }
   }
 

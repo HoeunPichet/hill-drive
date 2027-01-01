@@ -1,5 +1,22 @@
 import * as THREE from 'three';
 
+function makePuffTexture(): THREE.DataTexture {
+  const size = 32;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const distance = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
+      const i = (y * size + x) * 4;
+      data.fill(255, i, i + 3);
+      data[i + 3] = Math.round(255 * Math.max(0, 1 - distance) ** 0.8);
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 export class ParticlePool {
   readonly points: THREE.Points;
   private readonly positions: Float32Array;
@@ -8,6 +25,7 @@ export class ParticlePool {
   private readonly max: number;
   private cursor = 0;
   private color: THREE.Color;
+  private readonly sprite = makePuffTexture();
 
   constructor(max: number, color: number) {
     this.max = Math.max(0, max);
@@ -19,9 +37,10 @@ export class ParticlePool {
     geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
     const material = new THREE.PointsMaterial({
       color: this.color,
-      size: 0.18,
+      size: 0.62,
+      map: this.sprite,
       transparent: true,
-      opacity: 0.7,
+      opacity: 0.55,
       depthWrite: false,
     });
     this.points = new THREE.Points(geometry, material);
@@ -38,7 +57,7 @@ export class ParticlePool {
     (this.points.material as THREE.PointsMaterial).color.copy(this.color);
   }
 
-  burst(x: number, y: number, count: number, spread = 1.4): void {
+  burst(x: number, y: number, count: number, spread = 1.4, z = 0): void {
     if (this.max === 0) return;
     for (let i = 0; i < count; i += 1) {
       const idx = this.cursor;
@@ -46,7 +65,7 @@ export class ParticlePool {
       const p = idx * 3;
       this.positions[p] = x + (Math.random() - 0.5) * 0.4;
       this.positions[p + 1] = y + 0.1;
-      this.positions[p + 2] = (Math.random() - 0.5) * 0.5;
+      this.positions[p + 2] = z + (Math.random() - 0.5) * 0.5;
       this.velocities[p] = (Math.random() - 0.5) * spread;
       this.velocities[p + 1] = 0.6 + Math.random() * 1.1;
       this.velocities[p + 2] = (Math.random() - 0.5) * 0.4;
@@ -75,6 +94,7 @@ export class ParticlePool {
   dispose(): void {
     this.points.geometry.dispose();
     (this.points.material as THREE.Material).dispose();
+    this.sprite.dispose();
     this.points.removeFromParent();
   }
 }

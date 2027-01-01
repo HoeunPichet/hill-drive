@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CHUNK_SEGMENTS_X, CHUNK_SEGMENTS_Z, QUALITY, SHOULDER_OUTER, TRACK_HALF_WIDTH, WATER_PLANE_LENGTH, WATER_PLANE_WIDTH } from '../../shared/config';
+import { CHUNK_LENGTH, CHUNK_SEGMENTS_X, QUALITY, SHOULDER_OUTER, TRACK_HALF_WIDTH, WATER_PLANE_LENGTH, WATER_PLANE_WIDTH } from '../../shared/config';
 import type { BiomeId, ModeId, QualityPreset, TimeOfDay } from '../../shared/types';
 import { atmosphereFor } from './atmosphere';
+import { Backdrop } from './backdrop';
+import type { CourseEvent } from '../events/director';
 import type { Pickup } from '../gameplay/pickups';
 import { ParticlePool } from '../effects/particles';
 import { ferryLocalProfile, obstacleSignature, rampWorldProfile, type Obstacle } from '../terrain/obstacles';
@@ -61,7 +63,16 @@ function makeRampGeometry(obstacle: Obstacle): THREE.BufferGeometry {
   return geometry;
 }
 
-function makeFerryWoodGeometry(obstacle: Obstacle): THREE.BufferGeometry {
+/** Extruded shapes have no index and boxes do, so a direct merge fails. Everything is flattened first. */
+function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const flat = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const merged = mergeGeometries(flat, false);
+  for (const part of new Set([...parts, ...flat])) part.dispose();
+  if (!merged) throw new Error('Scene geometry parts have different attributes.');
+  return merged;
+}
+
+export function makeFerryWoodGeometry(obstacle: Obstacle): THREE.BufferGeometry {
   const profile = ferryLocalProfile(obstacle);
   const deckShape = new THREE.Shape();
   deckShape.moveTo(profile[0]!.x, profile[0]!.y);
@@ -79,25 +90,15 @@ function makeFerryWoodGeometry(obstacle: Obstacle): THREE.BufferGeometry {
   postR.translate(obstacle.hx - 0.28, -0.42, -obstacle.hz + 0.18);
   const mast = new THREE.BoxGeometry(0.07, 0.7, 0.07);
   mast.translate(obstacle.hx - 0.35, 0.42, 0);
-  const merged = mergeGeometries([deck, railL, railR, postL, postR, mast], false);
-  deck.dispose();
-  railL.dispose();
-  railR.dispose();
-  postL.dispose();
-  postR.dispose();
-  mast.dispose();
-  return merged ?? new THREE.BoxGeometry(obstacle.hx * 2, obstacle.hy * 2, obstacle.hz * 2);
+  return mergeParts([deck, railL, railR, postL, postR, mast]);
 }
 
-function makeFerryAccentGeometry(obstacle: Obstacle): THREE.BufferGeometry {
+export function makeFerryAccentGeometry(obstacle: Obstacle): THREE.BufferGeometry {
   const stripe = new THREE.BoxGeometry(0.22, 0.035, obstacle.hz * 1.45);
   stripe.translate(0, obstacle.hy + 0.02, 0);
   const flag = new THREE.BoxGeometry(0.34, 0.18, 0.04);
   flag.translate(obstacle.hx - 0.16, 0.68, 0);
-  const merged = mergeGeometries([stripe, flag], false);
-  stripe.dispose();
-  flag.dispose();
-  return merged ?? new THREE.BoxGeometry(0.22, 0.035, obstacle.hz * 1.45);
+  return mergeParts([stripe, flag]);
 }
 
 function makeFerryView(
@@ -120,12 +121,7 @@ function makeCoinGeometry(): THREE.BufferGeometry {
   mark.translate(0, 0.05, 0);
   const peak = new THREE.ConeGeometry(0.1, 0.12, 3);
   peak.translate(0, 0.1, 0);
-  const merged = mergeGeometries([disc, rim, mark, peak], false);
-  disc.dispose();
-  rim.dispose();
-  mark.dispose();
-  peak.dispose();
-  return merged ?? new THREE.CylinderGeometry(0.34, 0.34, 0.07, 16);
+  return mergeParts([disc, rim, mark, peak]);
 }
 
 function makeFuelGeometry(): THREE.BufferGeometry {
@@ -137,13 +133,16 @@ function makeFuelGeometry(): THREE.BufferGeometry {
   handle.translate(-0.02, 0.28, 0);
   const stripe = new THREE.BoxGeometry(0.4, 0.08, 0.25);
   stripe.translate(0, 0.04, 0);
-  const merged = mergeGeometries([body, cap, handle, stripe], false);
-  body.dispose();
-  cap.dispose();
-  handle.dispose();
-  stripe.dispose();
-  return merged ?? new THREE.BoxGeometry(0.38, 0.52, 0.24);
+  return mergeParts([body, cap, handle, stripe]);
 }
+
+const EVENT_COLORS: Record<BiomeId, [number, number]> = {
+  countryside: [0x8a5a30, 0x6a4322],
+  desert: [0xe8c484, 0xc99a58],
+  snow: [0x9fd4ee, 0xd8f1fb],
+  jungle: [0x3a2814, 0x5a4020],
+  volcanic: [0x2a2022, 0xc24a24],
+};
 
 export class WorldView {
   readonly renderer: THREE.WebGLRenderer;
@@ -182,9 +181,13 @@ export class WorldView {
   private chunkSeed = 0;
   private courseSignature = '';
   private readonly obstacleColliders = new Map<string, THREE.Mesh>();
-  private sky: THREE.Mesh;
-  private mountains: THREE.Group;
-  private mountainMat: THREE.MeshLambertMaterial;
+  private readonly backdrop = new Backdrop();
+  private readonly shoulderMat: THREE.MeshLambertMaterial;
+  private readonly postGeo: THREE.BoxGeometry;
+  private readonly postMat: THREE.MeshLambertMaterial;
+  private readonly eventMat: THREE.MeshLambertMaterial;
+  private eventGroup: THREE.Group | null = null;
+  private ghostWheels = 0;
   private finishGate: THREE.Group | null = null;
   private ghost: THREE.Group | null = null;
   private ghostMat: THREE.MeshLambertMaterial | null = null;
@@ -199,6 +202,8 @@ export class WorldView {
   private landmarkMat: THREE.MeshLambertMaterial;
   private landmarkRoofMat: THREE.MeshLambertMaterial;
   private debug = false;
+  /** True until the next frame has drawn every material that can first appear mid-run. */
+  private coldShaders = true;
   private colliderMat: THREE.MeshBasicMaterial;
 
   constructor(canvas: HTMLCanvasElement, quality: QualityPreset, biome: BiomeId = 'countryside') {
@@ -278,11 +283,12 @@ export class WorldView {
     this.landmarkMat = new THREE.MeshLambertMaterial({ color: 0x8a6232 });
     this.landmarkRoofMat = new THREE.MeshLambertMaterial({ color: 0x6a3a28 });
 
-    this.sky = this.buildSky(def.skyTop, def.skyBottom);
-    this.scene.add(this.sky);
-    this.mountainMat = new THREE.MeshLambertMaterial({ color: def.decorLeaf });
-    this.mountains = this.buildMountains();
-    this.scene.add(this.mountains);
+    this.shoulderMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+    this.postGeo = new THREE.BoxGeometry(0.11, 0.62, 0.11);
+    this.postMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    this.eventMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+    this.backdrop.setLook(biome, atmosphereFor(biome, this.timeOfDay, false));
+    this.scene.add(this.backdrop.group);
     this.particles = new ParticlePool(QUALITY[quality].particles, def.dirt);
     this.scene.add(this.particles.points);
   }
@@ -295,6 +301,7 @@ export class WorldView {
   setQuality(quality: QualityPreset): void {
     if (this.quality === quality) return;
     this.quality = quality;
+    this.coldShaders = true;
     this.renderer.setPixelRatio(resolvePixelRatio(quality));
     this.renderer.shadowMap.enabled = QUALITY[quality].shadows;
     this.sun.castShadow = QUALITY[quality].shadows;
@@ -381,8 +388,7 @@ export class WorldView {
       const mesh = new THREE.Mesh(geometry, this.terrainMat);
       mesh.receiveShadow = QUALITY[this.quality].shadows;
       const extras = this.buildDecorations(index, seed, biome, mode);
-      extras.add(this.buildSkirt(data.positions));
-      extras.add(this.buildShoulder(index, seed, biome, mode));
+      extras.add(this.buildShoulder(index, seed, biome, mode), this.buildPosts(index, seed, biome, mode));
       this.scene.add(mesh, extras);
       const chunk: ChunkView = { index, mesh, extras, collider: null };
       this.chunks.set(index, chunk);
@@ -483,11 +489,19 @@ export class WorldView {
     const group = new THREE.Group();
     const post = new THREE.Color(0xf3ead7);
     const banner = new THREE.Color(0xe0a126);
+    const ink = new THREE.Color(0x14181a);
     const parts = [
-      this.coloredBox(0.16, 2.4, 0.16, 0, 1.2, -halfWidth, post),
-      this.coloredBox(0.16, 2.4, 0.16, 0, 1.2, halfWidth, post),
-      this.coloredBox(0.12, 0.45, halfWidth * 2, 0, 2.2, 0, banner),
+      this.coloredBox(0.16, 3.6, 0.16, 0, 1.8, -halfWidth, post),
+      this.coloredBox(0.16, 3.6, 0.16, 0, 1.8, halfWidth, post),
+      this.coloredBox(0.12, 0.2, halfWidth * 2 + 0.3, 0, 3.55, 0, banner),
     ];
+    const squares = Math.round(halfWidth * 4);
+    for (let row = 0; row < 2; row += 1) {
+      for (let i = 0; i < squares; i += 1) {
+        const width = (halfWidth * 2) / squares;
+        parts.push(this.coloredBox(0.1, 0.35, width, 0, 2.92 + row * 0.35, -halfWidth + width * (i + 0.5), (i + row) % 2 ? post : ink));
+      }
+    }
     const geometry = mergeGeometries(parts, false);
     for (const part of parts) part.dispose();
     const mesh = new THREE.Mesh(geometry ?? new THREE.BoxGeometry(0.16, 2.4, 0.16), new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -497,23 +511,36 @@ export class WorldView {
     this.scene.add(group);
   }
 
-  setGhost(visible: boolean): void {
+  setGhost(visible: boolean, wheelCount = 4): void {
     if (!visible) {
       if (this.ghost) this.ghost.visible = false;
       return;
     }
-    if (!this.ghost) this.buildGhost();
+    if (!this.ghost || this.ghostWheels !== wheelCount) this.buildGhost(wheelCount);
     if (this.ghost) this.ghost.visible = true;
   }
 
-  syncGhost(x: number, y: number, pitch: number): void {
-    if (!this.ghost) this.setGhost(true);
+  syncGhost(x: number, y: number, pitch: number, wheelCount = 4): void {
+    this.setGhost(true, wheelCount);
     if (!this.ghost) return;
     this.ghost.position.set(x, y, 1.15);
     this.ghost.rotation.z = pitch;
   }
 
-  private buildGhost(): void {
+  private disposeGhost(): void {
+    if (!this.ghost) return;
+    this.ghost.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+    });
+    this.ghostMat?.dispose();
+    this.scene.remove(this.ghost);
+    this.ghost = null;
+    this.ghostMat = null;
+  }
+
+  private buildGhost(wheelCount: number): void {
+    this.disposeGhost();
+    this.ghostWheels = wheelCount;
     this.ghostMat = new THREE.MeshLambertMaterial({
       color: 0x7ec8e3,
       transparent: true,
@@ -521,14 +548,24 @@ export class WorldView {
       depthWrite: false,
     });
     const group = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.42, 0.82), this.ghostMat);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.46, 0.74), this.ghostMat);
-    cabin.position.set(-0.18, 0.4, 0);
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.22, 0.76), this.ghostMat);
-    nose.position.set(0.78, 0.08, 0);
-    group.add(body, cabin, nose);
+    const block = (w: number, h: number, d: number, x: number, y: number) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.ghostMat!);
+      mesh.position.set(x, y, 0);
+      group.add(mesh);
+    };
+    const bike = wheelCount === 2;
+    if (bike) {
+      block(1, 0.26, 0.24, 0, 0.1);
+      block(0.3, 0.62, 0.34, -0.14, 0.52);
+      block(0.24, 0.24, 0.26, 0, 0.92);
+      block(0.1, 0.5, 0.5, 0.52, 0.34);
+    } else {
+      block(2.05, 0.42, 0.82, 0, 0);
+      block(0.78, 0.46, 0.74, -0.18, 0.4);
+      block(0.52, 0.22, 0.76, 0.78, 0.08);
+    }
     for (const x of [0.72, -0.72]) {
-      for (const z of [0.4, -0.4]) {
+      for (const z of bike ? [0] : [0.4, -0.4]) {
         const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 10);
         wheelGeo.rotateX(Math.PI / 2);
         const wheel = new THREE.Mesh(wheelGeo, this.ghostMat!);
@@ -544,8 +581,6 @@ export class WorldView {
     this.sun.position.set(x - 18, y + 24, 16);
     this.sun.target.position.set(x + 6, y, 0);
     this.sun.target.updateMatrixWorld();
-    this.sky.position.set(x, y, 0);
-    this.mountains.position.set(x * 0.35, 0, -18);
     if (this.water) {
       let minY = heightAt(x, this.chunkSeed, this.biome, this.mode);
       for (let dx = -16; dx <= 40; dx += 4) {
@@ -556,7 +591,34 @@ export class WorldView {
   }
 
   render(camera: THREE.Camera): void {
+    this.backdrop.follow(camera);
+    if (this.coldShaders) this.warmShaders(camera);
+    else this.renderer.render(this.scene, camera);
+  }
+
+  /**
+   * Draws one speck of each late material with the first frame. Otherwise the first event zone,
+   * puddle, or coin of a run compiles its shader while the player is driving.
+   */
+  private warmShaders(camera: THREE.Camera): void {
+    this.coldShaders = false;
+    const speck = this.coloredBox(0.001, 0.001, 0.001, 0, 0, 0, new THREE.Color(0xffffff));
+    const group = new THREE.Group();
+    const instanced = new THREE.InstancedMesh(speck, this.coinMat, 1);
+    instanced.setMatrixAt(0, new THREE.Matrix4());
+    group.add(instanced);
+    for (const material of [this.eventMat, this.shoulderMat, this.terrainMat, this.logMat, this.puddleMat, this.waterMat]) {
+      group.add(new THREE.Mesh(speck, material));
+    }
+    group.traverse((obj) => {
+      obj.frustumCulled = false;
+    });
+    group.position.copy(camera.position);
+    this.scene.add(group);
     this.renderer.render(this.scene, camera);
+    this.scene.remove(group);
+    instanced.dispose();
+    speck.dispose();
   }
 
   stats(): { drawCalls: number; triangles: number; chunks: number; geometries: number; textures: number } {
@@ -588,22 +650,17 @@ export class WorldView {
       });
       this.finishGate = null;
     }
-    if (this.ghost) {
-      this.ghost.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) obj.geometry.dispose();
-      });
-      this.ghostMat?.dispose();
-      this.scene.remove(this.ghost);
-      this.ghost = null;
-      this.ghostMat = null;
-    }
+    this.disposeGhost();
     if (this.water) {
       this.water.geometry.dispose();
       this.water = null;
     }
-    this.mountains.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) obj.geometry.dispose();
-    });
+    this.clearEvents();
+    this.backdrop.dispose();
+    this.shoulderMat.dispose();
+    this.postGeo.dispose();
+    this.postMat.dispose();
+    this.eventMat.dispose();
     this.sun.shadow.map?.dispose();
     this.particles.dispose();
     this.terrainMat.dispose();
@@ -628,7 +685,6 @@ export class WorldView {
     this.ferryStripeMat.dispose();
     this.puddleMat.dispose();
     this.waterMat.dispose();
-    this.mountainMat.dispose();
     this.landmarkCabin.dispose();
     this.landmarkRoof.dispose();
     this.landmarkPole.dispose();
@@ -636,8 +692,6 @@ export class WorldView {
     this.landmarkPool.dispose();
     this.landmarkMat.dispose();
     this.landmarkRoofMat.dispose();
-    this.sky.geometry.dispose();
-    (this.sky.material as THREE.Material).dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
@@ -690,7 +744,9 @@ export class WorldView {
           ? new THREE.CylinderGeometry(obstacle.radius, obstacle.radius, obstacle.hz * 2, 10)
           : obstacle.kind === 'rock'
             ? new THREE.SphereGeometry(obstacle.radius, 10, 8)
-            : new THREE.BoxGeometry(obstacle.hx * 2, Math.max(0.12, obstacle.hy * 2), obstacle.hz * 2);
+            : obstacle.kind === 'ramp'
+              ? makeRampGeometry(obstacle)
+              : new THREE.BoxGeometry(obstacle.hx * 2, Math.max(0.12, obstacle.hy * 2), obstacle.hz * 2);
       collider = new THREE.Mesh(geometry, this.colliderMat);
       if (obstacle.kind === 'log' || (obstacle.kind === 'rock' && obstacle.hz > obstacle.radius + 0.05)) {
         collider.rotation.x = Math.PI / 2;
@@ -698,7 +754,8 @@ export class WorldView {
       this.scene.add(collider);
       this.obstacleColliders.set(obstacle.id, collider);
     }
-    collider.position.set(obstacle.x, obstacle.y, obstacle.z);
+    // Ramp geometry is already in world space.
+    if (obstacle.kind !== 'ramp') collider.position.set(obstacle.x, obstacle.y, obstacle.z);
   }
 
   private releaseChunk(chunk: ChunkView): void {
@@ -708,21 +765,24 @@ export class WorldView {
     }
     this.scene.remove(chunk.mesh, chunk.extras);
     chunk.mesh.geometry.dispose();
-    chunk.extras.traverse((obj) => {
+    this.disposeExtras(chunk.extras);
+  }
+
+  private disposeExtras(extras: THREE.Group): void {
+    const shared = new Set<THREE.BufferGeometry>([
+      this.trunkGeo,
+      this.leafGeo,
+      this.rockGeo,
+      this.postGeo,
+      this.landmarkCabin,
+      this.landmarkRoof,
+      this.landmarkPole,
+      this.landmarkFall,
+      this.landmarkPool,
+    ]);
+    extras.traverse((obj) => {
       if (obj instanceof THREE.InstancedMesh) obj.dispose();
-      if (
-        obj instanceof THREE.Mesh &&
-        obj.geometry !== this.trunkGeo &&
-        obj.geometry !== this.leafGeo &&
-        obj.geometry !== this.rockGeo &&
-        obj.geometry !== this.landmarkCabin &&
-        obj.geometry !== this.landmarkRoof &&
-        obj.geometry !== this.landmarkPole &&
-        obj.geometry !== this.landmarkFall &&
-        obj.geometry !== this.landmarkPool
-      ) {
-        obj.geometry.dispose();
-      }
+      if (obj instanceof THREE.Mesh && !shared.has(obj.geometry)) obj.geometry.dispose();
     });
   }
 
@@ -740,12 +800,8 @@ export class WorldView {
     this.hemi.intensity = look.hemiIntensity;
     this.sun.color.setHex(look.sunColor);
     this.sun.intensity = look.sunIntensity;
-    this.mountainMat.color.setHex(
-      biome === 'snow' ? 0xc5d4dc : biome === 'desert' ? 0xc4924a : biome === 'volcanic' ? 0x6a4a42 : biome === 'jungle' ? 0x245c34 : def.decorLeaf,
-    );
     this.particles.setColor(biome === 'snow' ? 0xe8f1f6 : biome === 'desert' ? 0xd8b06a : biome === 'jungle' ? 0x5a4a28 : biome === 'volcanic' ? 0x6a625c : 0x8a6a3a);
-    const skyMat = this.sky.material as THREE.MeshBasicMaterial;
-    skyMat.color.setHex(look.fog);
+    this.backdrop.setLook(biome, look);
     this.ensureWater(biome === 'jungle' || biome === 'volcanic');
   }
 
@@ -761,36 +817,6 @@ export class WorldView {
     }
     this.water.visible = true;
     this.waterMat.color.setHex(this.biome === 'volcanic' ? 0x6a4038 : 0x2f6a58);
-  }
-
-  private buildSky(top: number, bottom: number): THREE.Mesh {
-    const geo = new THREE.SphereGeometry(160, 12, 8);
-    const colors: number[] = [];
-    const pos = geo.getAttribute('position');
-    const topC = new THREE.Color(top);
-    const botC = new THREE.Color(bottom);
-    for (let i = 0; i < pos.count; i += 1) {
-      const t = THREE.MathUtils.clamp((pos.getY(i) + 40) / 160, 0, 1);
-      const c = botC.clone().lerp(topC, t);
-      colors.push(c.r, c.g, c.b);
-    }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
-    return new THREE.Mesh(geo, mat);
-  }
-
-  private buildMountains(): THREE.Group {
-    const group = new THREE.Group();
-    const parts: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 6; i += 1) {
-      const geo = new THREE.ConeGeometry(8 + i, 10 + (i % 3) * 3, 5);
-      geo.translate(i * 22 - 20, 4, 0);
-      parts.push(geo);
-    }
-    const merged = mergeGeometries(parts, false);
-    for (const part of parts) part.dispose();
-    group.add(new THREE.Mesh(merged ?? new THREE.ConeGeometry(8, 10, 5), this.mountainMat));
-    return group;
   }
 
   private coloredBox(
@@ -835,107 +861,183 @@ export class WorldView {
   private rebuildChunkExtras(): void {
     for (const chunk of this.chunks.values()) {
       this.scene.remove(chunk.extras);
-      chunk.extras.traverse((obj) => {
-        if (obj instanceof THREE.InstancedMesh) obj.dispose();
-        if (
-          obj instanceof THREE.Mesh &&
-          obj.geometry !== this.trunkGeo &&
-          obj.geometry !== this.leafGeo &&
-          obj.geometry !== this.rockGeo &&
-          obj.geometry !== this.landmarkCabin &&
-          obj.geometry !== this.landmarkRoof &&
-          obj.geometry !== this.landmarkPole &&
-          obj.geometry !== this.landmarkFall &&
-          obj.geometry !== this.landmarkPool
-        ) {
-          obj.geometry.dispose();
-        }
-      });
+      this.disposeExtras(chunk.extras);
       const extras = this.buildDecorations(chunk.index, this.chunkSeed, this.biome, this.mode);
-      const positions = chunk.mesh.geometry.getAttribute('position');
-      extras.add(this.buildSkirt(positions.array as Float32Array));
-      extras.add(this.buildShoulder(chunk.index, this.chunkSeed, this.biome, this.mode));
+      extras.add(
+        this.buildShoulder(chunk.index, this.chunkSeed, this.biome, this.mode),
+        this.buildPosts(chunk.index, this.chunkSeed, this.biome, this.mode),
+      );
       this.scene.add(extras);
       chunk.extras = extras;
     }
   }
 
-  private buildSkirt(positions: Float32Array): THREE.Mesh {
-    const vertsX = CHUNK_SEGMENTS_X + 1;
-    const front: number[] = [];
-    const back: number[] = [];
-    for (let ix = 0; ix < vertsX; ix += 1) {
-      const fi = ix * 3;
-      front.push(positions[fi]!, positions[fi + 1]!, positions[fi + 2]!);
-      const bi = (CHUNK_SEGMENTS_Z * vertsX + ix) * 3;
-      back.push(positions[bi]!, positions[bi + 1]!, positions[bi + 2]!);
-    }
-    const skirtPos: number[] = [];
-    const indices: number[] = [];
-    const pushEdge = (edge: number[], outward: number) => {
-      const base = skirtPos.length / 3;
-      for (let i = 0; i < vertsX; i += 1) {
-        const x = edge[i * 3]!;
-        const y = edge[i * 3 + 1]!;
-        const z = edge[i * 3 + 2]!;
-        skirtPos.push(x, y, z, x, y - 2.4, z + outward);
-      }
-      for (let i = 0; i < vertsX - 1; i += 1) {
-        const a = base + i * 2;
-        indices.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
-      }
-    };
-    pushEdge(front, -0.02);
-    pushEdge(back, 0.02);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(skirtPos, 3));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    return new THREE.Mesh(geometry, this.dirtMat);
-  }
-
+  /** Ground from the track edge out to the haze. It follows the track height near the road and a smoothed one far away. */
   private buildShoulder(chunkIndex: number, seed: number, biome: BiomeId, mode: ModeId): THREE.Mesh {
     const startX = chunkIndex * 24;
-    const vertsX = CHUNK_SEGMENTS_X + 1;
-    const outer = SHOULDER_OUTER;
+    const xs = Array.from({ length: CHUNK_SEGMENTS_X + 1 }, (_, i) => startX + (i / CHUNK_SEGMENTS_X) * 24);
+    // The course starts at 0, but the camera sees behind the start line.
+    if (chunkIndex === 0) for (let x = -4; x >= -84; x -= 8) xs.unshift(x);
+    const grass = BIOMES[biome].grass;
+    const dirt = new THREE.Color(BIOMES[biome].dirt);
     const positions: number[] = [];
+    const colors: number[] = [];
     const indices: number[] = [];
-    const pushSide = (sign: number) => {
+    // z, drop below the track, height noise, share of smoothed height, share of dirt colour
+    const rows: Array<[number, number, number, number, number]>[] = [
+      [
+        [TRACK_HALF_WIDTH, 0, 0, 0, 0.55],
+        [6.4, 0.12, 0.08, 0, 0.1],
+        [SHOULDER_OUTER, 0.9, 0.3, 0.2, 0],
+        [26, 4.5, 0.8, 0.7, 0],
+      ],
+      [
+        [-TRACK_HALF_WIDTH, 0, 0, 0, 0.55],
+        [-6.4, 0.06, 0.1, 0, 0.1],
+        [-SHOULDER_OUTER, 0.3, 0.55, 0.3, 0],
+        [-20, 0.9, 1.5, 0.75, 0],
+        [-36, 2.6, 2.6, 1, 0.1],
+        [-62, 7, 3.4, 1, 0.2],
+      ],
+    ];
+    for (const side of rows) {
       const base = positions.length / 3;
-      for (let ix = 0; ix < vertsX; ix += 1) {
-        const x = startX + (ix / CHUNK_SEGMENTS_X) * 24;
+      for (let ix = 0; ix < xs.length; ix += 1) {
+        const x = xs[ix]!;
+        const column = Math.round(x);
         const y = heightAt(x, seed, biome, mode);
-        positions.push(x, y, sign * TRACK_HALF_WIDTH, x, y - 0.05, sign * outer);
+        const smooth =
+          (y + heightAt(Math.max(0, x - 9), seed, biome, mode) + heightAt(x + 9, seed, biome, mode) +
+            heightAt(Math.max(0, x - 18), seed, biome, mode) + heightAt(x + 18, seed, biome, mode)) / 5;
+        for (const [z, drop, noise, blend, soil] of side) {
+          // Neighbouring columns share a noise value in pairs, which leaves broad facets instead of spikes.
+          const pair = Math.floor(column / 3);
+          const step = (column % 3) / 3;
+          const row = Math.round(z * 10);
+          const wobble = (hash2(pair, row + seed) * (1 - step) + hash2(pair + 1, row + seed) * step - 0.5) * 2;
+          positions.push(x, y + (smooth - y) * blend - drop + wobble * noise, z);
+          const shade = 0.84 + hash2(column, row + 7) * 0.24;
+          colors.push(
+            (grass[0] * (1 - soil) + dirt.r * soil) * shade,
+            (grass[1] * (1 - soil) + dirt.g * soil) * shade,
+            (grass[2] * (1 - soil) + dirt.b * soil) * shade,
+          );
+        }
       }
-      for (let ix = 0; ix < vertsX - 1; ix += 1) {
-        const a = base + ix * 2;
-        if (sign > 0) indices.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
-        else indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      const depth = side.length;
+      for (let ix = 0; ix < xs.length - 1; ix += 1) {
+        for (let iz = 0; iz < depth - 1; iz += 1) {
+          const a = base + ix * depth + iz;
+          const b = a + depth;
+          if (side === rows[0]) indices.push(a, a + 1, b, b, a + 1, b + 1);
+          else indices.push(a, b, a + 1, a + 1, b, b + 1);
+        }
       }
-    };
-    pushSide(1);
-    pushSide(-1);
+    }
+    if (chunkIndex === 0) {
+      const base = positions.length / 3;
+      const y = heightAt(0, seed, biome, mode);
+      for (const x of [-84, 0]) {
+        for (const z of [-TRACK_HALF_WIDTH, TRACK_HALF_WIDTH]) {
+          positions.push(x, y, z);
+          colors.push(dirt.r * 0.5 + grass[0] * 0.5, dirt.g * 0.5 + grass[1] * 0.5, dirt.b * 0.5 + grass[2] * 0.5);
+        }
+      }
+      indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+    }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
-    return new THREE.Mesh(geometry, this.terrainMat);
+    return new THREE.Mesh(geometry, this.shoulderMat);
+  }
+
+  /** Painted marker posts along both edges. They show speed and where the drivable track ends. */
+  private buildPosts(chunkIndex: number, seed: number, biome: BiomeId, mode: ModeId): THREE.InstancedMesh {
+    const posts = new THREE.InstancedMesh(this.postGeo, this.postMat, 8);
+    const dummy = new THREE.Object3D();
+    const amber = new THREE.Color(0xe8b423);
+    const white = new THREE.Color(0xf3ead4);
+    for (let i = 0; i < 4; i += 1) {
+      const x = chunkIndex * CHUNK_LENGTH + 3 + i * 6;
+      const y = heightAt(x, seed, biome, mode) + 0.26;
+      for (const side of [0, 1]) {
+        dummy.position.set(x, y, side ? TRACK_HALF_WIDTH + 0.25 : -TRACK_HALF_WIDTH - 0.25);
+        dummy.updateMatrix();
+        posts.setMatrixAt(i * 2 + side, dummy.matrix);
+        posts.setColorAt(i * 2 + side, i % 2 ? white : amber);
+      }
+    }
+    return posts;
+  }
+
+  /** Paints the reduced-grip zone on the track and puts a warning board on each side before it. */
+  setEvents(events: CourseEvent[], seed: number, biome: BiomeId, mode: ModeId): void {
+    this.clearEvents();
+    if (events.length === 0) return;
+    const group = new THREE.Group();
+    const [base, accent] = EVENT_COLORS[biome].map((hex) => new THREE.Color(hex)) as [THREE.Color, THREE.Color];
+    const dark = new THREE.Color(0x14181a);
+    const amber = new THREE.Color(0xe8b423);
+    for (const event of events) {
+      const positions: number[] = [];
+      const colors: number[] = [];
+      for (let x = event.startX; x < event.endX; x += 1) {
+        const y0 = heightAt(x, seed, biome, mode) + 0.025;
+        const y1 = heightAt(x + 1, seed, biome, mode) + 0.025;
+        const z = TRACK_HALF_WIDTH;
+        positions.push(x, y0, -z, x, y0, z, x + 1, y1, -z, x + 1, y1, -z, x, y0, z, x + 1, y1, z);
+        const tone = base.clone().lerp(accent, biome === 'countryside' ? Math.round(x) % 2 : hash2(Math.round(x), seed));
+        for (let i = 0; i < 6; i += 1) colors.push(tone.r, tone.g, tone.b);
+      }
+      const zone = new THREE.BufferGeometry();
+      zone.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      zone.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      zone.computeVertexNormals();
+      group.add(new THREE.Mesh(zone, this.eventMat));
+
+      const boardX = event.startX - 5;
+      const boardY = heightAt(boardX, seed, biome, mode);
+      const parts: THREE.BufferGeometry[] = [];
+      for (const z of [-TRACK_HALF_WIDTH - 0.6, TRACK_HALF_WIDTH + 0.6]) {
+        parts.push(this.coloredBox(0.12, 1.1, 0.12, 0, 0.55, z, dark));
+        for (let i = 0; i < 4; i += 1) parts.push(this.coloredBox(0.08, 0.5, 0.27, 0, 1.3, z - 0.41 + i * 0.27, i % 2 ? dark : amber));
+      }
+      const boards = mergeGeometries(parts, false);
+      for (const part of parts) part.dispose();
+      const mesh = new THREE.Mesh(boards, this.eventMat);
+      mesh.position.set(boardX, boardY, 0);
+      group.add(mesh);
+    }
+    this.eventGroup = group;
+    this.scene.add(group);
+  }
+
+  private clearEvents(): void {
+    if (!this.eventGroup) return;
+    this.scene.remove(this.eventGroup);
+    this.eventGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+    });
+    this.eventGroup = null;
   }
 
   private buildDecorations(chunkIndex: number, seed: number, biome: BiomeId, mode: ModeId): THREE.Group {
     const group = new THREE.Group();
     const density = QUALITY[this.quality].decorations;
-    const count = Math.max(1, Math.round((biome === 'desert' || biome === 'volcanic' ? 4 : 5) * density));
+    const count = Math.max(1, Math.round((biome === 'desert' || biome === 'volcanic' ? 8 : 12) * density));
     const start = chunkIndex * 24;
     const dummy = new THREE.Object3D();
     if (biome === 'desert' || biome === 'volcanic') {
       const rocks = new THREE.InstancedMesh(this.rockGeo, this.rockMat, count);
       for (let i = 0; i < count; i += 1) {
         const x = start + 2 + hash2(chunkIndex * 9 + i, seed + 60) * 20;
-        const side = hash2(chunkIndex * 5 + i, seed + 61) > 0.5 ? 1 : -1;
-        const z = side * ((side > 0 ? 8.15 : 5.55) + hash2(chunkIndex + i, seed + 62) * 0.4);
-        const y = heightAt(x, seed, biome, mode);
-        const scale = 0.7 + hash2(i + chunkIndex, seed + 63) * 0.6;
+        const near = i % 4 === 3;
+        const spread = hash2(chunkIndex + i, seed + 62);
+        const z = near ? 6.2 + spread * 1.4 : -(5.9 + spread * spread * 22);
+        const y = heightAt(x, seed, biome, mode) - Math.max(0, -z - 11) * 0.05;
+        const scale = near ? 0.35 + spread * 0.3 : 0.8 + hash2(i + chunkIndex, seed + 63) * (1 + spread * 2);
         dummy.position.set(x, y + 0.25 * scale, z);
         dummy.scale.setScalar(scale);
         dummy.rotation.set(0, hash2(i, seed) * 2, 0);
@@ -951,10 +1053,12 @@ export class WorldView {
     const leaves = new THREE.InstancedMesh(this.leafGeo, this.leafMat, count);
     for (let i = 0; i < count; i += 1) {
       const x = start + 2 + hash2(chunkIndex * 9 + i, seed + 60) * 20;
-      const side = hash2(chunkIndex * 5 + i, seed + 61) > 0.5 ? 1 : -1;
-      const z = side * ((side > 0 ? 8.15 : 5.55) + hash2(chunkIndex + i, seed + 62) * 0.4);
-      const y = heightAt(x, seed, biome, mode);
-      const scale = (biome === 'snow' ? 0.95 : biome === 'jungle' ? 1.15 : 0.8) + hash2(i + chunkIndex, seed + 63) * 0.5;
+      // Trees stand on the far side only. In front of the camera they used to hide the vehicle.
+      const near = i % 5 === 4;
+      const spread = hash2(chunkIndex + i, seed + 62);
+      const z = near ? 6.2 + spread * 1.4 : -(6.3 + spread * spread * 24);
+      const y = heightAt(x, seed, biome, mode) - Math.max(0, -z - 11) * 0.06;
+      const scale = near ? 0.28 + spread * 0.16 : 0.25 + spread * 0.7 + (biome === 'snow' ? 0.95 : biome === 'jungle' ? 1.15 : 0.8) + hash2(i + chunkIndex, seed + 63) * 0.5;
       dummy.position.set(x, y + 0.55 * scale, z);
       dummy.scale.set(scale, biome === 'snow' || biome === 'jungle' ? scale * 1.25 : scale, scale);
       dummy.rotation.set(0, 0, 0);
@@ -975,8 +1079,7 @@ export class WorldView {
     if (QUALITY[this.quality].decorations < 0.5) return;
     if (hash2(chunkIndex, seed + 90) < 0.62) return;
     const x = chunkIndex * 24 + 8 + hash2(chunkIndex, seed + 91) * 8;
-    const side = hash2(chunkIndex, seed + 92) > 0.5 ? 1 : -1;
-    const z = side * 9.4;
+    const z = -9.4 - hash2(chunkIndex, seed + 92) * 3;
     const y = heightAt(x, seed, biome, mode);
     const kind = Math.floor(hash2(chunkIndex, seed + 93) * 4);
     if (kind === 0 || biome === 'countryside' || biome === 'snow') {

@@ -19,7 +19,7 @@ export interface AtmosphereLook {
 
 const PALETTES: Record<TimeOfDay, Omit<AtmosphereLook, 'timeOfDay' | 'headlights'>> = {
   dawn: {
-    skyTop: 0xf0b27a,
+    skyTop: 0x7e9fc4,
     skyBottom: 0xf6d7b0,
     fog: 0xd7b48a,
     hemiSky: 0xf3d2b0,
@@ -39,14 +39,14 @@ const PALETTES: Record<TimeOfDay, Omit<AtmosphereLook, 'timeOfDay' | 'headlights
     hemiIntensity: 1.18,
   },
   dusk: {
-    skyTop: 0xc45c4a,
-    skyBottom: 0xe8a06a,
-    fog: 0xb56a58,
-    hemiSky: 0xe8a06a,
-    hemiGround: 0x3a2a28,
-    sunColor: 0xff8a4a,
-    sunIntensity: 1.05,
-    hemiIntensity: 0.92,
+    skyTop: 0x4b4f82,
+    skyBottom: 0xf2a676,
+    fog: 0xcf9686,
+    hemiSky: 0xdcb9b4,
+    hemiGround: 0x4a4238,
+    sunColor: 0xffb685,
+    sunIntensity: 1.15,
+    hemiIntensity: 1.05,
   },
   night: {
     skyTop: 0x0b1424,

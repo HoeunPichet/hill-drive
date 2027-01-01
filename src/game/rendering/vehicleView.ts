@@ -32,7 +32,7 @@ export class VehicleView {
     paint: PaintId = 'stock',
     wheels: WheelStyleId = 'stock',
     quality: QualityPreset = 'medium',
-    extras: { accessory?: AccessoryId; headlights?: boolean } = {},
+    extras: { accessory?: AccessoryId; headlights?: boolean; lamps?: boolean } = {},
   ) {
     this.tuning = tuning;
     const shadows = quality !== 'low';
@@ -58,6 +58,8 @@ export class VehicleView {
     this.disposables.push(...built.geometries, ...built.materials);
     this.group.add(built.group);
     this.addAccessory(extras.accessory ?? 'none', paintMat, metal, dark);
+    // Rivals only glow. Two real lights per racer would make every surface pay for eight of them at night.
+    if (extras.headlights || extras.lamps) light.emissiveIntensity = 2.6;
     if (extras.headlights) this.addHeadlights();
 
     const style = WHEEL_STYLES[wheels];

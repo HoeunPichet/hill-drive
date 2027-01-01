@@ -43,6 +43,7 @@ export interface RunState {
   finishDistance: number | null;
   practice: boolean;
   flow: FlowState;
+  goalCoins: number;
 }
 
 export function createRun(
@@ -82,6 +83,7 @@ export function createRun(
     finishDistance,
     practice: mode === 'practice',
     flow: createFlow(),
+    goalCoins: 0,
   };
 }
 
@@ -131,7 +133,9 @@ export function updateRunProgress(
     if (landedFlips > 0) run.flips += landedFlips;
 
     const impact = Math.abs(run.lastAirVy);
+    // The vehicle is dropped onto the start line, and that touchdown is not a landing.
     const clean =
+      run.distance > 4 &&
       run.airTimer > 0.28 &&
       groundedWheels >= minLandingWheels &&
       Math.abs(pitch) < 0.58 &&
@@ -229,7 +233,9 @@ export function updateRaceRunProgress(
     if (landedFlips > 0) run.flips += landedFlips;
 
     const impact = Math.abs(run.lastAirVy);
+    // The vehicle is dropped onto the start line, and that touchdown is not a landing.
     const clean =
+      run.distance > 4 &&
       run.airTimer > 0.28 &&
       groundedWheels >= minLandingWheels &&
       Math.abs(pitch) < 0.58 &&
@@ -284,6 +290,7 @@ export function finalizeRun(run: RunState): ScoreBreakdown {
     cleanLandings: run.cleanLandings,
     stuntChains: run.stuntChains,
     flowBonus: run.practice ? 0 : run.flow.bonus,
+    goalCoins: run.practice ? 0 : run.goalCoins,
   });
 }
 

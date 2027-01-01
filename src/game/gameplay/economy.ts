@@ -34,6 +34,7 @@ import { betterMedal } from '../modes/modes';
 import { applyAchievementUnlocks } from '../progression/achievements';
 import { challengeById, evaluateChallenge } from '../progression/career';
 import { isDateKey, isWeekKey, rotationChallenge, weeklyChallenge } from '../progression/rotation';
+import { ENCOUNTER_COIN_CAP } from '../joy/goals';
 import { defaultRecord } from '../../storage/schema';
 
 export interface ScoreInput {
@@ -44,6 +45,8 @@ export interface ScoreInput {
   cleanLandings?: number;
   stuntChains?: number;
   flowBonus?: number;
+  /** Coins from cleared trail goals. */
+  goalCoins?: number;
 }
 
 export interface ScoreBreakdown {
@@ -54,6 +57,7 @@ export interface ScoreBreakdown {
   landingBonus: number;
   stuntBonus: number;
   flowBonus: number;
+  goalBonus: number;
   totalAward: number;
 }
 
@@ -65,6 +69,7 @@ export function scoreRun(input: ScoreInput): ScoreBreakdown {
   const landingBonus = Math.max(0, Math.floor(input.cleanLandings ?? 0)) * CLEAN_LANDING_BONUS;
   const stuntBonus = Math.min(STUNT_CHAIN_CAP, Math.max(0, Math.floor(input.stuntChains ?? 0))) * STUNT_CHAIN_BONUS;
   const flowBonus = Math.max(0, Math.min(36, Math.floor(input.flowBonus ?? 0)));
+  const goalBonus = Math.max(0, Math.min(ENCOUNTER_COIN_CAP, Math.floor(input.goalCoins ?? 0)));
   return {
     coinsCollected,
     distanceBonus,
@@ -73,7 +78,8 @@ export function scoreRun(input: ScoreInput): ScoreBreakdown {
     landingBonus,
     stuntBonus,
     flowBonus,
-    totalAward: coinsCollected + distanceBonus + airtimeBonus + flipBonus + landingBonus + stuntBonus + flowBonus,
+    goalBonus,
+    totalAward: goalBonus + coinsCollected + distanceBonus + airtimeBonus + flipBonus + landingBonus + stuntBonus + flowBonus,
   };
 }
 

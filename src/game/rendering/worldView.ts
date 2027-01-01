@@ -7,7 +7,11 @@ import { Backdrop } from './backdrop';
 import type { CourseEvent } from '../events/director';
 import type { Pickup } from '../gameplay/pickups';
 import { ParticlePool } from '../effects/particles';
-import { ferryLocalProfile, obstacleSignature, rampWorldProfile, type Obstacle } from '../terrain/obstacles';
+import type { Encounter } from '../joy/director';
+import type { EncounterKind } from '../joy/state';
+import { GOAL_COLORS } from '../joy/goalArt';
+import { makeGoalSign } from './goalSigns';
+import { ferryLocalProfile, jumpWorldProfile, obstacleSignature, rampWorldProfile, type Obstacle } from '../terrain/obstacles';
 import { BIOMES } from '../terrain/biomes';
 import { courseChunkSignature } from '../terrain/chunks';
 import { buildChunkMesh } from '../terrain/mesh';
@@ -59,6 +63,49 @@ function makeRampGeometry(obstacle: Obstacle): THREE.BufferGeometry {
   quad(high!.x, high!.y, hz, high!.x, high!.y, -hz, highBottom!.x, highBottom!.y, -hz, highBottom!.x, highBottom!.y, hz);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** Packed earth with painted chevrons on the run-up, so the jump reads from far away. */
+function makeJumpGeometry(obstacle: Obstacle): THREE.BufferGeometry {
+  const profile = jumpWorldProfile(obstacle);
+  const hz = obstacle.hz;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const earth = new THREE.Color(0xa8794a);
+  const side = new THREE.Color(0x6a4a2a);
+  const paint = new THREE.Color(GOAL_COLORS.stunt);
+  const white = new THREE.Color(0xf3ead7);
+  const tri = (points: number[][], color: THREE.Color) => {
+    for (const point of points) {
+      positions.push(point[0]!, point[1]!, point[2]!);
+      colors.push(color.r, color.g, color.b);
+    }
+  };
+  for (let i = 0; i < 3; i += 1) {
+    const a = profile[i]!;
+    const b = profile[i + 1]!;
+    const slices = i === 0 ? 7 : 1;
+    for (let s = 0; s < slices; s += 1) {
+      const at = (t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t + 0.01 });
+      const from = at(s / slices);
+      const to = at((s + 1) / slices);
+      const color = i === 0 ? (s % 2 ? earth : s > 3 ? paint : white) : i === 1 ? paint : earth;
+      tri([[from.x, from.y, hz], [to.x, to.y, hz], [to.x, to.y, -hz]], color);
+      tri([[from.x, from.y, hz], [to.x, to.y, -hz], [from.x, from.y, -hz]], color);
+    }
+  }
+  for (const z of [hz, -hz]) {
+    for (let i = 1; i < profile.length - 1; i += 1) {
+      const [p, q, r] = [profile[0]!, profile[i]!, profile[i + 1]!];
+      const face = [[p.x, p.y, z], [q.x, q.y, z], [r.x, r.y, z]];
+      tri(z > 0 ? [face[0]!, face[2]!, face[1]!] : face, side);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -186,6 +233,9 @@ export class WorldView {
   private readonly postGeo: THREE.BoxGeometry;
   private readonly postMat: THREE.MeshLambertMaterial;
   private readonly eventMat: THREE.MeshLambertMaterial;
+  private readonly goalSignGeo = new THREE.PlaneGeometry(3.7, 1.39);
+  private readonly goalSigns = new Map<EncounterKind, THREE.MeshBasicMaterial>();
+  private goalGroup: THREE.Group | null = null;
   private eventGroup: THREE.Group | null = null;
   private ghostWheels = 0;
   private finishGate: THREE.Group | null = null;
@@ -441,6 +491,8 @@ export class WorldView {
           mesh = log;
         } else if (obstacle.kind === 'ramp') {
           mesh = new THREE.Mesh(makeRampGeometry(obstacle), this.rampMat);
+        } else if (obstacle.kind === 'jump') {
+          mesh = new THREE.Mesh(makeJumpGeometry(obstacle), this.eventMat);
         } else if (obstacle.kind === 'ferry') {
           mesh = makeFerryView(obstacle, this.ferryMat, this.ferryStripeMat);
         } else if (obstacle.kind === 'puddle') {
@@ -456,7 +508,7 @@ export class WorldView {
         this.scene.add(mesh);
         this.obstacleMeshes.set(obstacle.id, mesh);
       }
-      if (obstacle.kind !== 'ramp') {
+      if (obstacle.kind !== 'ramp' && obstacle.kind !== 'jump') {
         mesh.position.set(obstacle.x, obstacle.y, obstacle.z);
       }
       this.syncObstacleCollider(obstacle);
@@ -661,6 +713,13 @@ export class WorldView {
     this.postGeo.dispose();
     this.postMat.dispose();
     this.eventMat.dispose();
+    this.clearGoals();
+    this.goalSignGeo.dispose();
+    for (const material of this.goalSigns.values()) {
+      material.map?.dispose();
+      material.dispose();
+    }
+    this.goalSigns.clear();
     this.sun.shadow.map?.dispose();
     this.particles.dispose();
     this.terrainMat.dispose();
@@ -746,6 +805,8 @@ export class WorldView {
             ? new THREE.SphereGeometry(obstacle.radius, 10, 8)
             : obstacle.kind === 'ramp'
               ? makeRampGeometry(obstacle)
+              : obstacle.kind === 'jump'
+                ? makeJumpGeometry(obstacle)
               : new THREE.BoxGeometry(obstacle.hx * 2, Math.max(0.12, obstacle.hy * 2), obstacle.hz * 2);
       collider = new THREE.Mesh(geometry, this.colliderMat);
       if (obstacle.kind === 'log' || (obstacle.kind === 'rock' && obstacle.hz > obstacle.radius + 0.05)) {
@@ -754,8 +815,8 @@ export class WorldView {
       this.scene.add(collider);
       this.obstacleColliders.set(obstacle.id, collider);
     }
-    // Ramp geometry is already in world space.
-    if (obstacle.kind !== 'ramp') collider.position.set(obstacle.x, obstacle.y, obstacle.z);
+    // Ramp and jump geometry is already in world space.
+    if (obstacle.kind !== 'ramp' && obstacle.kind !== 'jump') collider.position.set(obstacle.x, obstacle.y, obstacle.z);
   }
 
   private releaseChunk(chunk: ChunkView): void {
@@ -1012,6 +1073,55 @@ export class WorldView {
     }
     this.eventGroup = group;
     this.scene.add(group);
+  }
+
+  /** A gate, a painted road edge, and a roadside sign for every goal. Hazards already have their own boards. */
+  setGoals(encounters: Encounter[], seed: number, biome: BiomeId, mode: ModeId): void {
+    this.clearGoals();
+    const group = new THREE.Group();
+    const dark = new THREE.Color(0x14181a);
+    for (const encounter of encounters) {
+      if (encounter.kind === 'hazard') continue;
+      const color = new THREE.Color(GOAL_COLORS[encounter.kind]);
+      const baseY = heightAt(encounter.startX, seed, biome, mode);
+      const parts: THREE.BufferGeometry[] = [];
+      for (const gateX of [encounter.startX, encounter.endX]) {
+        const dx = gateX - encounter.startX;
+        const dy = heightAt(gateX, seed, biome, mode) - baseY;
+        const half = TRACK_HALF_WIDTH + 0.3;
+        for (const z of [-half, half]) {
+          parts.push(this.coloredBox(0.16, z < 0 ? 4.2 : 1.1, 0.16, dx, dy + (z < 0 ? 2.1 : 0.55), z, dark));
+          parts.push(this.coloredBox(0.22, 0.4, 0.22, dx, dy + (z < 0 ? 4 : 1), z, color));
+        }
+        parts.push(this.coloredBox(0.34, 0.03, half * 2, dx, dy + 0.05, 0, color));
+      }
+      const length = encounter.endX - encounter.startX;
+      const jump = encounter.kind === 'stunt' ? 18 : 0;
+      for (let dx = 2 + jump; dx < length - 1; dx += 3) {
+        const dy = heightAt(encounter.startX + dx, seed, biome, mode) - baseY;
+        for (const z of [-TRACK_HALF_WIDTH + 0.2, TRACK_HALF_WIDTH - 0.2]) parts.push(this.coloredBox(1.4, 0.03, 0.22, dx, dy + 0.06, z, color));
+      }
+      const mesh = new THREE.Mesh(mergeParts(parts), this.eventMat);
+      mesh.position.set(encounter.startX, baseY, 0);
+      group.add(mesh);
+
+      const material = this.goalSigns.get(encounter.kind) ?? makeGoalSign(encounter.kind);
+      this.goalSigns.set(encounter.kind, material);
+      const sign = new THREE.Mesh(this.goalSignGeo, material);
+      sign.position.set(encounter.startX + 1.9, baseY + 3.5, -TRACK_HALF_WIDTH - 0.3);
+      group.add(sign);
+    }
+    this.goalGroup = group;
+    this.scene.add(group);
+  }
+
+  private clearGoals(): void {
+    if (!this.goalGroup) return;
+    this.scene.remove(this.goalGroup);
+    this.goalGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.geometry !== this.goalSignGeo) obj.geometry.dispose();
+    });
+    this.goalGroup = null;
   }
 
   private clearEvents(): void {

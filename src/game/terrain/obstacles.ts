@@ -5,7 +5,7 @@ import { courseEnvelope } from './envelopes';
 import { heightAt, slopeAt } from './height';
 import { hash2 } from './rng';
 
-export type ObstacleKind = 'log' | 'rock' | 'ramp' | 'puddle' | 'ferry';
+export type ObstacleKind = 'log' | 'rock' | 'ramp' | 'puddle' | 'ferry' | 'jump';
 
 export interface Obstacle {
   id: string;
@@ -62,6 +62,47 @@ export function rampWorldProfile(obstacle: Obstacle): { x: number; y: number }[]
     { x: x1, y: obstacle.endY + obstacle.rise },
     { x: x1, y: obstacle.endY - obstacle.hy },
     { x: x0, y: obstacle.startY - obstacle.hy },
+  ];
+}
+
+export const JUMP_LENGTH = 13.5;
+export const JUMP_RISE = 1.5;
+
+/** Solid jump with a run-down on the far side, so a slow vehicle can also drive over it. Placed by the encounter director. */
+export function jumpObstacle(startX: number, seed: number, biome: BiomeId, mode: ModeId): Obstacle {
+  const hx = JUMP_LENGTH * 0.5;
+  const startY = heightAt(startX, seed, biome, mode);
+  const endY = heightAt(startX + JUMP_LENGTH, seed, biome, mode);
+  return {
+    id: `j-${Math.round(startX)}`,
+    kind: 'jump',
+    x: startX + hx,
+    y: (startY + endY) * 0.5,
+    z: 0,
+    hx,
+    hy: 0.5,
+    hz: TRACK_HALF_WIDTH,
+    angle: 0,
+    radius: 0,
+    rise: JUMP_RISE,
+    startY,
+    endY,
+    solid: true,
+  };
+}
+
+/** Side view in world space, clockwise from the foot of the run-up. */
+export function jumpWorldProfile(obstacle: Obstacle): { x: number; y: number }[] {
+  const x0 = obstacle.x - obstacle.hx;
+  const length = obstacle.hx * 2;
+  const road = (t: number) => obstacle.startY + (obstacle.endY - obstacle.startY) * t;
+  return [
+    { x: x0, y: road(0) },
+    { x: x0 + length * 0.52, y: road(0.52) + obstacle.rise },
+    { x: x0 + length * 0.61, y: road(0.61) + obstacle.rise },
+    { x: x0 + length, y: road(1) },
+    { x: x0 + length, y: road(1) - obstacle.hy },
+    { x: x0, y: road(0) - obstacle.hy },
   ];
 }
 

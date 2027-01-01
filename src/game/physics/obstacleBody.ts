@@ -1,11 +1,11 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ferryHeight, ferryLocalProfile, quatFromAxisAngle, rampWorldProfile, type Obstacle } from '../terrain/obstacles';
+import { ferryHeight, ferryLocalProfile, jumpWorldProfile, quatFromAxisAngle, rampWorldProfile, type Obstacle } from '../terrain/obstacles';
 import type { RapierModule } from './rapier';
 
 export function spawnObstacleBody(rapier: RapierModule, world: RAPIER.World, obstacle: Obstacle): RAPIER.RigidBody {
-  if (obstacle.kind === 'ramp') {
+  if (obstacle.kind === 'ramp' || obstacle.kind === 'jump') {
     const body = world.createRigidBody(rapier.RigidBodyDesc.fixed());
-    const profile = rampWorldProfile(obstacle);
+    const profile = obstacle.kind === 'jump' ? jumpWorldProfile(obstacle) : rampWorldProfile(obstacle);
     const points = new Float32Array(profile.length * 2 * 3);
     let cursor = 0;
     for (const side of [-obstacle.hz, obstacle.hz]) {
@@ -18,7 +18,7 @@ export function spawnObstacleBody(rapier: RapierModule, world: RAPIER.World, obs
     const desc = rapier.ColliderDesc.convexHull(points);
     if (!desc) {
       world.removeRigidBody(body);
-      throw new Error(`Ramp hull failed for ${obstacle.id}`);
+      throw new Error(`Jump or ramp hull failed for ${obstacle.id}`);
     }
     world.createCollider(desc.setFriction(1.02).setRestitution(0.01), body);
     return body;

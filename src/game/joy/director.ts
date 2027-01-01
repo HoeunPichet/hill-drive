@@ -1,6 +1,10 @@
 import type { BiomeId, ModeId } from '../../shared/types';
+import { clamp } from '../../shared/math';
 import { eventsForCourse, type CourseEvent } from '../events/director';
-import { courseSectionAt, heightAt, slopeAt } from '../terrain/height';
+import { MODES } from '../modes/modes';
+import { heightAt, slopeAt } from '../terrain/height';
+import { jumpObstacle, obstaclesForChunk, JUMP_LENGTH, type Obstacle } from '../terrain/obstacles';
+import { CHUNK_LENGTH } from '../../shared/config';
 import { hash2 } from '../terrain/rng';
 import type { EncounterKind } from './state';
 
@@ -14,96 +18,232 @@ export interface Encounter {
   endX: number;
   warnX: number;
   gripScale: number;
+  /** Speed goals are a share of the vehicle's own top speed, so every vehicle gets the same test. */
+  targetRatio: number;
+  coins: number;
 }
 
-const KIND_COPY: Record<Exclude<EncounterKind, 'hazard'>, { name: string; warning: string }> = {
-  scenic: { name: 'Scenic recovery', warning: 'Open ridge ahead. Ease off and enjoy the landing.' },
-  technical: { name: 'Technical climb', warning: 'Steep climb ahead. Keep the nose down and use short throttle.' },
-  stunt: { name: 'Stunt lip', warning: 'Jump lip ahead. Leave it level for a clean landing.' },
-  shortcut: { name: 'Risk line', warning: 'A faster drop is coming. Brake if the landing looks steep.' },
-  rival: { name: 'Rival pace', warning: 'A rival pace line is marked. Drive cleanly; nobody gets a hidden boost.' },
+const WARN_DISTANCE = 42;
+/** Endless runs end on fuel long before this. */
+const ENDLESS_LENGTH = 6000;
+const FIRST_BAND = 110;
+
+interface KindRule {
+  name: string;
+  warning: string;
+  length: number;
+  targetRatio: number;
+  coins: number;
+}
+
+const RULES: Record<Exclude<EncounterKind, 'hazard'>, KindRule> = {
+  technical: {
+    name: 'Power climb',
+    warning: 'Climb ahead. Save a boost for the steep part.',
+    length: 26,
+    targetRatio: 0.92,
+    coins: 24,
+  },
+  shortcut: {
+    name: 'Speed trap',
+    warning: 'Downhill speed trap. Build speed before the drop.',
+    length: 26,
+    targetRatio: 1.14,
+    coins: 20,
+  },
+  stunt: {
+    name: 'Big jump',
+    warning: 'Jump ahead. Leave it fast and land level.',
+    length: JUMP_LENGTH + 40,
+    targetRatio: 0,
+    coins: 20,
+  },
+  scenic: {
+    name: 'Coast zone',
+    warning: 'Coast zone ahead. Lift off the gas to save fuel.',
+    length: 34,
+    targetRatio: 0,
+    coins: 12,
+  },
+  rival: {
+    name: 'Rival sprint',
+    warning: 'A rival is waiting. Beat them to the far gate.',
+    length: 64,
+    targetRatio: 1,
+    coins: 28,
+  },
 };
 
-const SECTION_KIND: Record<string, EncounterKind | null> = {
-  recovery: 'scenic',
-  technical: 'technical',
-  stunt: 'stunt',
-  rhythm: null,
-  rolling: null,
-};
+const HAZARD_TARGET = 0.9;
+const HAZARD_COINS = 14;
 
-export function encountersForCourse(seed: number, biome: BiomeId, mode: ModeId, recent: EncounterKind[] = []): Encounter[] {
-  const hazard = eventsForCourse(seed, biome)[0]!;
-  const encounters: Encounter[] = [
-    {
-      id: hazard.id,
-      kind: 'hazard',
-      biome,
-      name: hazard.name,
-      warning: hazard.warning,
-      startX: hazard.startX,
-      endX: hazard.endX,
-      warnX: hazard.warnX,
-      gripScale: hazard.gripScale,
-    },
-  ];
+export interface EncounterOptions {
+  /** Metres to the finish, or null on an endless run. */
+  distance?: number | null;
+  /** Career, daily, weekly, and local courses keep their exact ground, so nothing solid is added to them. */
+  fixedCourse?: boolean;
+}
 
-  const budget = mode === 'practice' ? 2 : mode === 'race' ? 4 : 5;
-  const used = new Set<EncounterKind>(['hazard']);
-  const horizon = mode === 'race' ? 920 : 780;
-  for (let x = 108; x < horizon && encounters.length < budget + 1; x += 72) {
-    if (Math.abs(x - hazard.startX) < 54) continue;
-    const kind = kindAt(seed, biome, mode, x, recent, used, encounters.length);
-    if (!kind || kind === 'hazard') continue;
-    if (used.has(kind) && kind !== 'scenic') continue;
-    const copy = KIND_COPY[kind];
-    encounters.push({
-      id: `${biome}-${kind}-${Math.round(x)}`,
-      kind,
-      biome,
-      name: copy.name,
-      warning: copy.warning,
-      startX: x,
-      endX: x + (kind === 'scenic' ? 36 : 24),
-      warnX: x - 38,
-      gripScale: 1,
-    });
-    used.add(kind);
-  }
+function jumpsAllowed(mode: ModeId, fixedCourse: boolean): boolean {
+  return mode === 'race' || (mode === 'adventure' && !fixedCourse);
+}
 
-  if (mode === 'race' && !used.has('rival')) {
-    const x = 420 + Math.floor(hash2(seed, 19) * 80);
-    encounters.push(makeEncounter(biome, 'rival', x));
-    used.add('rival');
-  }
+/**
+ * Goals placed along the whole course from its own terrain: the same seed always gives the same list.
+ * Each one sits where the ground already asks for it, and no kind repeats within two encounters when another fits.
+ */
+export function encountersForCourse(seed: number, biome: BiomeId, mode: ModeId, options: EncounterOptions = {}): Encounter[] {
+  const finish = options.distance === undefined ? MODES[mode].finishDistance : options.distance;
+  const jumps = jumpsAllowed(mode, Boolean(options.fixedCourse));
+  const first = eventsForCourse(seed, biome)[0]!;
+  const encounters: Encounter[] = [hazardEncounter(first, biome)];
+  const end = (finish ?? ENDLESS_LENGTH) - 12;
+  const band = mode === 'race' ? 165 : 130;
+  // Racers already have real rivals and no reason to save fuel. Clocked courses already show the best-run ghost.
+  const kinds: EncounterKind[] =
+    mode === 'race'
+      ? ['technical', 'shortcut', 'stunt']
+      : mode === 'adventure'
+        ? ['technical', 'shortcut', 'stunt', 'scenic', 'rival', 'hazard']
+        : ['technical', 'shortcut'];
+  const history: EncounterKind[] = [];
+  let hazardPassed = false;
+  let freeFrom = 0;
 
-  const fallback: Array<Exclude<EncounterKind, 'hazard'>> = ['scenic', 'technical', 'stunt', 'shortcut'];
-  let cursor = 140;
-  while (encounters.length < Math.min(3, budget + 1) && cursor < horizon) {
-    const kind = fallback.find((item) => !used.has(item)) ?? 'scenic';
-    if (Math.abs(cursor - hazard.startX) >= 54) {
-      encounters.push(makeEncounter(biome, kind, cursor));
-      used.add(kind);
+  for (let index = 0, x = FIRST_BAND; x < end; index += 1, x += band) {
+    if (!hazardPassed && x > first.endX) {
+      history.push('hazard');
+      hazardPassed = true;
     }
-    cursor += 96;
+    const fitting = kinds
+      .filter((kind) => kind !== 'stunt' || jumps)
+      .filter((kind) => kind !== 'hazard' || (jumps && x > 500))
+      .map((kind) => ({ kind, x: siteFor(kind, Math.max(x, freeFrom), x + band - 24, seed, biome, mode) }))
+      .filter((item): item is { kind: EncounterKind; x: number } => item.x != null)
+      .filter((item) => item.x + lengthOf(item.kind) <= end)
+      .filter((item) => item.x - 10 > first.endX || item.x + lengthOf(item.kind) + 10 < first.startX);
+    if (fitting.length === 0) continue;
+    const fresh = fitting.filter((item) => !history.slice(-2).includes(item.kind));
+    const pool = fresh.length > 0 ? fresh : fitting;
+    const roll = hash2(index + 7, seed + 611);
+    // Ground that is even enough for a jump is rare, so a jump gets first call on it half of the time.
+    const jump = roll < 0.5 ? pool.find((item) => item.kind === 'stunt') : undefined;
+    const picked = jump ?? pool[Math.floor(roll * pool.length)]!;
+    encounters.push(
+      picked.kind === 'hazard'
+        ? hazardEncounter({ ...first, id: `${biome}-event-${Math.round(picked.x)}`, startX: picked.x, endX: picked.x + 28, warnX: picked.x - WARN_DISTANCE }, biome)
+        : goalEncounter(biome, picked.kind, picked.x),
+    );
+    history.push(picked.kind);
+    freeFrom = picked.x + lengthOf(picked.kind) + 14;
   }
 
-  return encounters.sort((a, b) => a.startX - b.startX);
+  return encounters.filter((item) => item.endX <= end).sort((a, b) => a.startX - b.startX);
 }
 
-function makeEncounter(biome: BiomeId, kind: Exclude<EncounterKind, 'hazard'>, x: number): Encounter {
-  const copy = KIND_COPY[kind];
+function lengthOf(kind: EncounterKind): number {
+  return kind === 'hazard' ? 28 : RULES[kind].length;
+}
+
+function hazardEncounter(event: CourseEvent, biome: BiomeId): Encounter {
+  return {
+    id: event.id,
+    kind: 'hazard',
+    biome,
+    name: event.name,
+    warning: event.warning,
+    startX: event.startX,
+    endX: event.endX,
+    warnX: event.warnX,
+    gripScale: event.gripScale,
+    targetRatio: HAZARD_TARGET,
+    coins: HAZARD_COINS,
+  };
+}
+
+function goalEncounter(biome: BiomeId, kind: Exclude<EncounterKind, 'hazard'>, x: number): Encounter {
+  const rule = RULES[kind];
   return {
     id: `${biome}-${kind}-${Math.round(x)}`,
     kind,
     biome,
-    name: copy.name,
-    warning: copy.warning,
+    name: rule.name,
+    warning: rule.warning,
     startX: x,
-    endX: x + (kind === 'scenic' ? 36 : 24),
-    warnX: x - 38,
+    endX: x + rule.length,
+    warnX: x - WARN_DISTANCE,
     gripScale: 1,
+    targetRatio: rule.targetRatio,
+    coins: rule.coins,
   };
+}
+
+/** Best place for a goal inside one stretch of road, or null when the ground does not suit it. */
+function siteFor(kind: EncounterKind, from: number, to: number, seed: number, biome: BiomeId, mode: ModeId): number | null {
+  let best: number | null = null;
+  let bestScore = 0;
+  const grade = (x: number, length: number) => (heightAt(x + length, seed, biome, mode) - heightAt(x, seed, biome, mode)) / length;
+  for (let x = Math.ceil(from); x <= to; x += 3) {
+    let score = 0;
+    if (kind === 'technical') score = grade(x, 26) - 0.1;
+    else if (kind === 'shortcut') score = -grade(x, 26) - 0.1;
+    else if (kind === 'stunt') score = jumpScore(x, seed, biome, mode);
+    else if (kind === 'scenic') {
+      const mean = grade(x, 34);
+      score = mean > 0.01 || mean < -0.14 ? 0 : 0.2 - roughness(x, 34, seed, biome, mode);
+    } else if (kind === 'rival') score = 0.13 - Math.abs(grade(x, 64));
+    else score = 0.16 - roughness(x - 4, 40, seed, biome, mode);
+    if (score > bestScore) {
+      best = x;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+function roughness(x: number, length: number, seed: number, biome: BiomeId, mode: ModeId): number {
+  let worst = 0;
+  for (let dx = 0; dx <= length; dx += 3) worst = Math.max(worst, Math.abs(slopeAt(x + dx, seed, 0.6, biome, mode)));
+  return worst;
+}
+
+/** A jump needs an even run-up and a landing that does not climb into the vehicle. */
+function jumpScore(x: number, seed: number, biome: BiomeId, mode: ModeId): number {
+  if (roughness(x - 8, 8 + JUMP_LENGTH, seed, biome, mode) > 0.15) return 0;
+  let climb = 0;
+  let drop = 0;
+  for (let dx = JUMP_LENGTH; dx <= JUMP_LENGTH + 22; dx += 2) {
+    const slope = slopeAt(x + dx, seed, 0.6, biome, mode);
+    climb = Math.max(climb, slope);
+    drop = Math.min(drop, slope);
+  }
+  if (climb > 0.14 || drop < -0.24) return 0;
+  return 0.35 - climb - Math.abs(drop) * 0.3;
+}
+
+/** The solid jumps that belong to the Big jump encounters. Terrain, colliders, and bots all see the same ones. */
+export function jumpsFromEncounters(encounters: Encounter[], seed: number, mode: ModeId): Obstacle[] {
+  return encounters.filter((item) => item.kind === 'stunt').map((item) => jumpObstacle(item.startX + 3, seed, item.biome, mode));
+}
+
+/** Course obstacles for a chunk, without the ones a jump or its landing would collide with. */
+export function courseObstacles(chunkIndex: number, seed: number, biome: BiomeId, mode: ModeId, jumps: Obstacle[]): Obstacle[] {
+  const start = chunkIndex * CHUNK_LENGTH;
+  const own = jumps.filter((jump) => jump.x >= start && jump.x < start + CHUNK_LENGTH);
+  const rest = obstaclesForChunk(chunkIndex, seed, biome, mode).filter(
+    (item) => !jumps.some((jump) => item.x + item.hx > jump.x - jump.hx - 8 && item.x - item.hx < jump.x + jump.hx + 24),
+  );
+  return [...rest, ...own];
+}
+
+/** Height of the jump surface above the road at x, or 0 away from a jump. */
+export function jumpLiftAt(jumps: Obstacle[], x: number): number {
+  for (const jump of jumps) {
+    const t = (x - (jump.x - jump.hx)) / (jump.hx * 2);
+    if (t <= 0 || t >= 1) continue;
+    return jump.rise * clamp(Math.min(t / 0.52, (1 - t) / 0.39), 0, 1);
+  }
+  return 0;
 }
 
 export function encounterWarningAt(encounters: Encounter[], x: number): Encounter | null {
@@ -127,26 +267,4 @@ export function hazardEventsFromEncounters(encounters: Encounter[]): CourseEvent
       warnX: encounter.warnX,
       gripScale: encounter.gripScale,
     }));
-}
-
-function kindAt(
-  seed: number,
-  biome: BiomeId,
-  mode: ModeId,
-  x: number,
-  recent: EncounterKind[],
-  used: Set<EncounterKind>,
-  placed: number,
-): EncounterKind | null {
-  const drop = slopeAt(x + 10, seed, 0.6, biome, mode);
-  const rise = heightAt(x + 8, seed, biome, mode) - heightAt(x, seed, biome, mode);
-  if (drop < -0.28 && rise < 0.15) {
-    if (recent[0] === 'shortcut' && placed === 1) return null;
-    return 'shortcut';
-  }
-  const mapped = SECTION_KIND[courseSectionAt(x, seed, biome)];
-  if (!mapped) return null;
-  if (recent[0] === mapped && placed === 1) return null;
-  if (used.has(mapped) && mapped !== 'scenic') return null;
-  return mapped;
 }

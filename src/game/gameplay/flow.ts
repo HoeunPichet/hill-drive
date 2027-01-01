@@ -39,7 +39,7 @@ export function updateFlow(
   const climbing = input.grounded && speed >= 5.5 && speed <= 28 && Math.abs(input.pitch) < 0.55;
   const managed = climbing && input.throttle > 0.08 && !input.slipping;
   if (managed && input.distance > flow.lastAwardX + 1.2) {
-    flow.value = Math.min(100, flow.value + 22 * input.dt);
+    flow.value = Math.min(100, flow.value + 9 * input.dt);
   } else if (!input.grounded && speed > 4) {
     flow.value = Math.min(100, flow.value + 8 * input.dt);
   } else {

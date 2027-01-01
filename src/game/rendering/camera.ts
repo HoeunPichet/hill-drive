@@ -72,7 +72,7 @@ export class FollowCamera {
     const portrait = this.camera.aspect < 0.75;
     const lookAhead = this.raceView
       ? ((portrait ? 5.2 : 2.2) + Math.max(0, vx) * 0.1) * lookScale
-      : ((portrait ? 2.4 : 5.3) + Math.max(0, vx) * 0.32) * lookScale;
+      : ((portrait ? 2.4 : 5.6) + Math.max(0, vx) * 0.38) * lookScale;
     const follow = this.feel.reducedMotion ? 7.2 : 4.6;
     const crest = Math.max(0, aheadY - y) * (this.feel.reducedMotion ? 0.18 : 0.38);
     const back = portrait ? (this.raceView ? 7.4 : 3.4) : this.raceView ? 10.4 : 5.8;

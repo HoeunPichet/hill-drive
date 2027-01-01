@@ -2,6 +2,20 @@
 
 Actual measurements only. Targets are listed separately in [PERFORMANCE_BUDGET.md](./PERFORMANCE_BUDGET.md).
 
+## V15 local session, 2027-01-01
+
+Method: production `pnpm build` of the uncommitted V15 tree, plus Chromium on the Vite dev server `localhost:5173/?debug=1`. Overlay numbers from the IDE browser are not 60 Hz panel certification.
+
+| Sample | Result |
+| --- | --- |
+| Production build | `index` JS gzip 108.61 kB, CSS gzip 12.90 kB, Game chunk gzip 1,706.49 kB |
+| Contract, mastery, Lab, Survivor, dirt-bike Challenge, Bot Race overlay | About 31–32 FPS, about 31 ms frames, quality low, draws about 36–59 |
+| Dirt bike countryside Hill Challenge | Finished 29.1 s, sampled speed never dropped below 13.91 m/s after 20 m |
+| Bot Race 1,000 m Medium, Ridge Dirt Bike | Finished 73.23 s, place 4, no revival this run |
+
+Physical 60 Hz panels, phones, and a dedicated V15 profiler pass were not run.
+
+
 ## V14 audit, before and after, 2027-01-01
 
 Method: production builds of commit `a8cc112` and of the audited tree, in headless Playwright Chromium with the GPU (D3D11), 1280×720, full throttle, one sample at a time in alternating order. Other programs were running on the computer, so small differences are noise. "Script" is the main thread's share of time in JavaScript from `Performance.getMetrics`.

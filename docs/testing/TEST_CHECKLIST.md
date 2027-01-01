@@ -1,6 +1,17 @@
 # Test checklist
 
-Status date: 2026-12-31.
+Status date: 2027-01-01. V15 evidence lives in [`GAME_EVOLUTION_PROGRESS_V15.md`](../roadmap/GAME_EVOLUTION_PROGRESS_V15.md). This older checklist is kept as history.
+
+## V15
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| `pnpm check` | VERIFIED | 0 errors, 0 warnings |
+| Unit tests | VERIFIED | 255 passed, 42 files |
+| Production build | VERIFIED | `pnpm build` succeeded |
+| Contracts, mastery, Lab, routes | IMPLEMENTED | Browser play recorded in the V15 progress file |
+| Production e2e | VERIFIED | 36 passed in 11.5 m |
+| 60 Hz / phone / gamepad | NOT RUN | Issue `#12` |
 
 ## Automated
 

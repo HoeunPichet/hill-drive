@@ -51,6 +51,9 @@ pnpm test:all
 | `tests/unit/v14-motorcycles.test.ts` | Motorcycles cross moving bridges, logs, rocks, and ramps without being stopped or thrown back |
 | `tests/unit/v14-camera.test.ts` | The whole vehicle stays on screen at six aspects, from standing still to Rush speed |
 | `tests/e2e/v14-joy.spec.ts` | Menu Ride Again, Festival and Expedition hubs, a Festival clear, a run that must not finish a stage, menu fit on four screen sizes |
+| `tests/unit/v15-uncharted.test.ts` | Save v10 migration, contracts, mastery, Lab settlement, share strings, route rewards, ghost trim |
+| `tests/unit/v15-seeds.test.ts` | Contract and mastery seeds pass course validation |
+| `tests/e2e/v15-uncharted.spec.ts` | Play hub opens contracts, Lab, and mastery; Expedition routes; Lab rejects a bad share string |
 
 ## Browser coverage
 

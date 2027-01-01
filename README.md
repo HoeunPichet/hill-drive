@@ -6,7 +6,7 @@ The game is fully client-side. It has no backend and no database server. Progres
 
 Documentation index: [`docs/README.md`](docs/README.md)
 
-Current development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V14.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V14.md)
+Current development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V15.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V15.md)
 
 ## Setup
 
@@ -63,7 +63,7 @@ Unverified or incomplete:
 - Boss Race, Elimination, Stunt Arena, Cargo Delivery, and arcade power-ups are not implemented
 - Tire marks, branching routes, PWA, and save export are not implemented
 
-Details: [`docs/roadmap/GAME_EVOLUTION_PROGRESS_V14.md`](docs/roadmap/GAME_EVOLUTION_PROGRESS_V14.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
+Details: [`docs/roadmap/GAME_EVOLUTION_PROGRESS_V15.md`](docs/roadmap/GAME_EVOLUTION_PROGRESS_V15.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
 
 ## Documentation
 

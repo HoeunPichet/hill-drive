@@ -7,7 +7,7 @@ Progress is stored in one IndexedDB slot. There is no remote save service.
 - Database: `summit-rush`
 - Object store: `saves`
 - Key: `slot-1`
-- Current schema version: `9`
+- Current schema version: `10`
 
 If IndexedDB is unavailable, blocked, or throws on access, the game uses an in-memory fallback and shows a warning.
 
@@ -103,14 +103,28 @@ Version 9 keeps version 8 progress and adds `joy`:
 
 Version 8 saves migrate with empty Joy state. Existing vehicle IDs, unlocks, race records, championship, and cosmetics stay intact.
 
+## Version 10 fields
+
+Version 10 keeps version 9 progress and adds `uncharted`:
+
+- cleared Adventure Contract IDs
+- cleared vehicle mastery IDs
+- mastery reward IDs
+- saved Summit Lab courses, capped at 8
+- selected Lab course
+- Lab records, kept apart from competitive records
+
+Version 9 saves migrate with empty Uncharted state. Existing vehicle IDs, unlocks, race records, Joy progress, and cosmetics stay intact. Night contracts do not write `timeOfDay` or headlights onto the save.
+
 ## Validation and migration
 
 `src/storage/schema.ts`:
 
-- migrates version 0, 1, 2, 3, 4, 5, 6, 7, and 8 payloads to version 9
+- migrates version 0, 1, 2, 3, 4, 5, 6, 7, 8, and 9 payloads to version 10
 - clamps currency and upgrade levels
 - drops unknown vehicle, biome, paint, wheel, and achievement IDs
-- keeps schema version 9; V12 vehicle IDs `dirt-bike`, `adventure-bike`, `modern-rally`, `adventure-suv`, `performance-pickup`, and `electric-offroader` parse from the catalog without dropping existing unlocks or achievement IDs
+- keeps schema version 10; V12 vehicle IDs `dirt-bike`, `adventure-bike`, `modern-rally`, `adventure-suv`, `performance-pickup`, and `electric-offroader` parse from the catalog without dropping existing unlocks or achievement IDs
+- drops ghost recordings whose version or generator version does not match
 - unlocks biomes from best distance when appropriate
 - preserves version 1 and version 2 fixtures’ currency, upgrades, records, and settings
 - revalidates imported local challenges against the current generator

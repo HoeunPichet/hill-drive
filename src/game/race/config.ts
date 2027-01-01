@@ -10,7 +10,7 @@ export const RACE_MIN_OPPONENTS = 1;
 export const RACE_MAX_OPPONENTS = 3;
 export const RACE_DEFAULT_OPPONENTS = 3;
 export const RACE_COUNTDOWN_SECONDS = 3;
-export const RACE_REVIVAL_SECONDS = 3;
+export const RACE_REVIVAL_SECONDS = 1;
 export const RACE_REVIVAL_GRACE_SECONDS = 0.7;
 export const RACE_POST_FINISH_WAIT = 28;
 export const RACE_POST_FINISH_HARD_CAP = 46;
@@ -39,9 +39,9 @@ export const RACE_DIFFICULTY_COPY: Record<RaceDifficulty, { name: string; blurb:
 };
 
 export const BOT_ROSTER = [
-  { id: 'bot-1', name: 'Ridge', mark: 'R', paint: 'ember' as const, laneZ: 1.65 },
-  { id: 'bot-2', name: 'Dust', mark: 'D', paint: 'tide' as const, laneZ: 2.45 },
-  { id: 'bot-3', name: 'Vale', mark: 'V', paint: 'night' as const, laneZ: 3.15 },
+  { id: 'bot-1', name: 'Blaze', mark: 'B', paint: 'ember' as const, personality: 'aggressive' as const, laneZ: 1.65 },
+  { id: 'bot-2', name: 'Atlas', mark: 'A', paint: 'tide' as const, personality: 'consistent' as const, laneZ: 2.45 },
+  { id: 'bot-3', name: 'Maverick', mark: 'M', paint: 'sand' as const, personality: 'risk' as const, laneZ: 3.15 },
 ] as const;
 
 export function defaultRaceConfig(): RaceConfig {

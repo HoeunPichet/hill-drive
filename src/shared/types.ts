@@ -6,6 +6,7 @@ export type ScreenId =
   | 'career'
   | 'records'
   | 'race'
+  | 'championship'
   | 'loading'
   | 'playing'
   | 'paused'
@@ -16,7 +17,18 @@ export type ScreenId =
 
 export type QualityPreset = 'low' | 'medium' | 'high';
 
-export type VehicleId = 'ridge-runner' | 'summit-buggy' | 'peak-hauler' | 'rally-car' | 'monster-truck';
+export type VehicleId =
+  | 'ridge-runner'
+  | 'summit-buggy'
+  | 'peak-hauler'
+  | 'rally-car'
+  | 'monster-truck'
+  | 'dirt-bike'
+  | 'adventure-bike'
+  | 'modern-rally'
+  | 'adventure-suv'
+  | 'performance-pickup'
+  | 'electric-offroader';
 
 export type UpgradeId = 'engine' | 'grip' | 'suspension' | 'brakes' | 'fuel';
 
@@ -30,13 +42,34 @@ export type PaintId = 'stock' | 'ember' | 'tide' | 'moss' | 'sand' | 'night';
 
 export type WheelStyleId = 'stock' | 'rally' | 'heavy' | 'knobby';
 
+export type AccessoryId = 'none' | 'rack' | 'spare' | 'banner';
+
+export type HelmetId = 'trail' | 'ember' | 'night';
+
+export type OutfitId = 'ranger' | 'rally' | 'dusk';
+
+export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night';
+
+export type TimeOfDaySetting = TimeOfDay | 'seeded';
+
 export type ControlLayout = 'standard' | 'arrows';
 
 export type Medal = 'none' | 'bronze' | 'silver' | 'gold';
 
 export type RunEndReason = 'fuel' | 'rollover' | 'crash' | 'finish';
 
-export type VehicleArchetype = 'jeep' | 'buggy' | 'crawler' | 'rally' | 'monster';
+export type VehicleArchetype =
+  | 'jeep'
+  | 'buggy'
+  | 'crawler'
+  | 'rally'
+  | 'monster'
+  | 'bike'
+  | 'adventure-bike'
+  | 'modern'
+  | 'suv'
+  | 'pickup'
+  | 'electric';
 
 export type TuningPreset = 'balanced' | 'climbing' | 'speed';
 
@@ -72,8 +105,63 @@ export interface GameSettings {
 export interface CosmeticState {
   paint: PaintId;
   wheels: WheelStyleId;
+  accessory: AccessoryId;
   unlockedPaints: PaintId[];
   unlockedWheels: WheelStyleId[];
+  unlockedAccessories: AccessoryId[];
+}
+
+export interface DriverState {
+  helmet: HelmetId;
+  outfit: OutfitId;
+  unlockedHelmets: HelmetId[];
+  unlockedOutfits: OutfitId[];
+}
+
+export interface ChampionshipEvent {
+  id: string;
+  name: string;
+  biome: BiomeId;
+  distance: number;
+  seedSalt: number;
+}
+
+export interface ChampionshipRacer {
+  id: string;
+  name: string;
+  points: number;
+  wins: number;
+  finishTimeSum: number;
+  completed: number;
+  dnf: number;
+}
+
+export interface ChampionshipStandingRow {
+  id: string;
+  name: string;
+  place: number;
+  finishTime: number | null;
+  finished: boolean;
+  dnf: boolean;
+}
+
+export interface ChampionshipResult {
+  eventId: string;
+  runId: string;
+  standings: ChampionshipStandingRow[];
+}
+
+export interface ChampionshipState {
+  status: 'idle' | 'active' | 'complete';
+  seriesId: string;
+  eventIndex: number;
+  vehicleId: VehicleId;
+  difficulty: RaceDifficulty;
+  events: ChampionshipEvent[];
+  results: ChampionshipResult[];
+  standings: ChampionshipRacer[];
+  settledRunIds: string[];
+  trophyAwarded: boolean;
 }
 
 export interface ModeRecord {
@@ -206,6 +294,11 @@ export interface SaveData {
   lastPlay: LastPlay | null;
   lastRaceSeed: number | null;
   racePresets: RacePreset[];
+  championship: ChampionshipState;
+  driver: DriverState;
+  timeOfDay: TimeOfDaySetting;
+  headlights: boolean;
+  trophies: string[];
 }
 
 export interface CustomChallenge {
@@ -313,6 +406,12 @@ export interface DebugSnapshot {
   x: number;
   y: number;
   terrain: number;
+  slope: number;
+  chunk: number;
+  biome: string;
+  mode: string;
+  surface: string;
+  clearance: number;
   speed: number;
   slip: number;
   grounded: number;
@@ -323,6 +422,10 @@ export interface DebugSnapshot {
   geometries: number;
   textures: number;
   courseOk: boolean;
+  obstacle: string;
+  course: string;
+  bots: string;
+  revival: string;
 }
 
 export interface GameEvents {
@@ -361,6 +464,8 @@ export interface VehicleTuning {
   maxSpeed: number;
   color: number;
   accent: number;
+  wheelCount: 2 | 4;
+  vehicleClass: 'trail' | 'bike' | 'modern';
 }
 
 export interface BiomeDefinition {

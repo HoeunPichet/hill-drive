@@ -37,14 +37,21 @@ import type {
   RaceConfig,
   RaceStats,
   SaveData,
+  TimeOfDaySetting,
   TuningPreset,
   UpgradeLevels,
   VehicleId,
   VehicleMastery,
   WheelStyleId,
+  AccessoryId,
+  HelmetId,
+  OutfitId,
+  DriverState,
 } from '../shared/types';
 import { defaultRaceConfig, parseRaceConfig } from '../game/race/config';
 import { parseLastPlay, parseRacePresets } from '../game/play/hub';
+import { idleChampionship, parseChampionship } from '../game/race/championship';
+import { defaultDriver } from '../game/progression/collection';
 
 const VEHICLE_IDS = Object.keys(VEHICLES) as VehicleId[];
 const QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
@@ -52,6 +59,10 @@ const BIOME_IDS = Object.keys(BIOMES) as BiomeId[];
 const MODE_IDS: ModeId[] = ['adventure', 'challenge', 'time-trial', 'practice', 'race'];
 const PAINT_IDS: PaintId[] = ['stock', 'ember', 'tide', 'moss', 'sand', 'night'];
 const WHEEL_IDS: WheelStyleId[] = ['stock', 'rally', 'heavy', 'knobby'];
+const ACCESSORY_IDS: AccessoryId[] = ['none', 'rack', 'spare', 'banner'];
+const HELMET_IDS: HelmetId[] = ['trail', 'ember', 'night'];
+const OUTFIT_IDS: OutfitId[] = ['ranger', 'rally', 'dusk'];
+const TIME_SETTINGS: TimeOfDaySetting[] = ['seeded', 'dawn', 'day', 'dusk', 'night'];
 const LAYOUTS: ControlLayout[] = ['standard', 'arrows'];
 const MEDALS: Medal[] = ['none', 'bronze', 'silver', 'gold'];
 const PRESETS: TuningPreset[] = ['balanced', 'climbing', 'speed'];
@@ -61,8 +72,10 @@ export function defaultCosmetics(): CosmeticState {
   return {
     paint: 'stock',
     wheels: 'stock',
+    accessory: 'none',
     unlockedPaints: ['stock'],
     unlockedWheels: ['stock'],
+    unlockedAccessories: ['none'],
   };
 }
 
@@ -144,6 +157,11 @@ export function defaultSave(): SaveData {
     lastPlay: null,
     lastRaceSeed: null,
     racePresets: [],
+    championship: idleChampionship(),
+    driver: defaultDriver(),
+    timeOfDay: 'seeded',
+    headlights: false,
+    trophies: [],
   };
 }
 
@@ -191,6 +209,18 @@ function parsePaintId(value: unknown): PaintId {
 
 function parseWheelId(value: unknown): WheelStyleId {
   return typeof value === 'string' && WHEEL_IDS.includes(value as WheelStyleId) ? (value as WheelStyleId) : 'stock';
+}
+
+function parseAccessoryId(value: unknown): AccessoryId {
+  return typeof value === 'string' && ACCESSORY_IDS.includes(value as AccessoryId) ? (value as AccessoryId) : 'none';
+}
+
+function parseHelmetId(value: unknown): HelmetId {
+  return typeof value === 'string' && HELMET_IDS.includes(value as HelmetId) ? (value as HelmetId) : 'trail';
+}
+
+function parseOutfitId(value: unknown): OutfitId {
+  return typeof value === 'string' && OUTFIT_IDS.includes(value as OutfitId) ? (value as OutfitId) : 'ranger';
 }
 
 function parsePreset(value: unknown): TuningPreset {
@@ -242,13 +272,41 @@ function parseCosmetics(value: unknown): CosmeticState {
     ? src.unlockedWheels.map(parseWheelId).filter((id, index, arr) => arr.indexOf(id) === index)
     : ['stock' as WheelStyleId];
   if (!unlockedWheels.includes('stock')) unlockedWheels.unshift('stock');
+  const unlockedAccessories = Array.isArray(src.unlockedAccessories)
+    ? src.unlockedAccessories.map(parseAccessoryId).filter((id, index, arr) => arr.indexOf(id) === index)
+    : ['none' as AccessoryId];
+  if (!unlockedAccessories.includes('none')) unlockedAccessories.unshift('none');
   const paint = parsePaintId(src.paint);
   const wheels = parseWheelId(src.wheels);
+  const accessory = parseAccessoryId(src.accessory);
   return {
     paint: unlockedPaints.includes(paint) ? paint : 'stock',
     wheels: unlockedWheels.includes(wheels) ? wheels : 'stock',
+    accessory: unlockedAccessories.includes(accessory) ? accessory : 'none',
     unlockedPaints,
     unlockedWheels,
+    unlockedAccessories,
+  };
+}
+
+function parseDriver(value: unknown): DriverState {
+  const fallback = defaultDriver();
+  const src = isRecord(value) ? value : {};
+  const unlockedHelmets = Array.isArray(src.unlockedHelmets)
+    ? src.unlockedHelmets.map(parseHelmetId).filter((id, index, arr) => arr.indexOf(id) === index)
+    : [...fallback.unlockedHelmets];
+  if (!unlockedHelmets.includes('trail')) unlockedHelmets.unshift('trail');
+  const unlockedOutfits = Array.isArray(src.unlockedOutfits)
+    ? src.unlockedOutfits.map(parseOutfitId).filter((id, index, arr) => arr.indexOf(id) === index)
+    : [...fallback.unlockedOutfits];
+  if (!unlockedOutfits.includes('ranger')) unlockedOutfits.unshift('ranger');
+  const helmet = parseHelmetId(src.helmet);
+  const outfit = parseOutfitId(src.outfit);
+  return {
+    helmet: unlockedHelmets.includes(helmet) ? helmet : 'trail',
+    outfit: unlockedOutfits.includes(outfit) ? outfit : 'ranger',
+    unlockedHelmets,
+    unlockedOutfits,
   };
 }
 
@@ -439,6 +497,23 @@ export function migrateSave(raw: unknown): SaveData {
     if (!Array.isArray(migrated.racePresets)) migrated.racePresets = [];
   }
 
+  if (version < 8) {
+    migrated.version = 8;
+    if (!isRecord(migrated.championship)) migrated.championship = idleChampionship();
+    if (!isRecord(migrated.driver)) migrated.driver = defaultDriver();
+    if (typeof migrated.timeOfDay !== 'string') migrated.timeOfDay = 'seeded';
+    if (migrated.headlights === undefined) migrated.headlights = false;
+    if (!Array.isArray(migrated.trophies)) migrated.trophies = [];
+    if (isRecord(migrated.cosmetics)) {
+      migrated.cosmetics = {
+        ...defaultCosmetics(),
+        ...migrated.cosmetics,
+        accessory: (migrated.cosmetics as { accessory?: unknown }).accessory ?? 'none',
+        unlockedAccessories: (migrated.cosmetics as { unlockedAccessories?: unknown }).unlockedAccessories ?? ['none'],
+      };
+    }
+  }
+
   return validateSave(migrated);
 }
 
@@ -552,5 +627,12 @@ export function validateSave(raw: unknown): SaveData {
       unlockedBiomes.includes(selectedBiome) ? selectedBiome : STARTER_BIOME,
       unlocked.includes(selected) ? selected : STARTER_VEHICLE,
     ),
+    championship: parseChampionship(raw.championship, unlockedBiomes, unlocked),
+    driver: parseDriver(raw.driver),
+    timeOfDay: TIME_SETTINGS.includes(raw.timeOfDay as TimeOfDaySetting) ? (raw.timeOfDay as TimeOfDaySetting) : 'seeded',
+    headlights: Boolean(raw.headlights),
+    trophies: Array.isArray(raw.trophies)
+      ? raw.trophies.filter((id): id is string => typeof id === 'string' && id === 'summit-cup').filter((id, index, arr) => arr.indexOf(id) === index)
+      : [],
   };
 }

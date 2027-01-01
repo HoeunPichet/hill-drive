@@ -6,6 +6,9 @@ export interface CameraFeel {
   reducedMotion: boolean;
 }
 
+/** Screens narrower than this, such as a phone or tablet held upright, get the wider framing. */
+const NARROW_ASPECT = 1.2;
+
 export class FollowCamera {
   readonly camera: THREE.PerspectiveCamera;
   private lookX = 0;
@@ -34,14 +37,14 @@ export class FollowCamera {
 
   resize(aspect: number): void {
     this.camera.aspect = aspect;
-    const portrait = aspect < 0.75;
+    const portrait = aspect < NARROW_ASPECT;
     this.camera.fov = portrait ? 70 : 50;
     this.camZ = portrait ? (this.raceView ? 21.4 : 16.2) : this.raceView ? 16.8 : 12.8;
     this.camera.updateProjectionMatrix();
   }
 
   snap(x: number, y: number, floorY = Number.NEGATIVE_INFINITY): void {
-    const portrait = this.camera.aspect < 0.75;
+    const portrait = this.camera.aspect < NARROW_ASPECT;
     this.lookX = x + (portrait ? (this.raceView ? 5.4 : 2.4) : this.raceView ? 3.2 : 5.1);
     this.lookY = Math.max(y + (this.raceView ? 0.72 : 1.15), floorY + 0.9);
     this.camX = x - (portrait ? (this.raceView ? 7.4 : 3.4) : this.raceView ? 10.4 : 5.8);
@@ -67,12 +70,18 @@ export class FollowCamera {
     this.camera.lookAt(this.lookX, this.lookY, 0);
   }
 
-  update(x: number, y: number, vx: number, dt: number, aheadY = y, floorY = Number.NEGATIVE_INFINITY): void {
+  /** Metres of road the camera looks past the vehicle. The caller samples the road height at the same point. */
+  lookAheadFor(vx: number): number {
     const lookScale = this.feel.reducedMotion ? 0.45 : 1;
-    const portrait = this.camera.aspect < 0.75;
-    const lookAhead = this.raceView
+    const portrait = this.camera.aspect < NARROW_ASPECT;
+    return this.raceView
       ? ((portrait ? 5.2 : 2.2) + Math.max(0, vx) * 0.1) * lookScale
-      : ((portrait ? 2.4 : 5.6) + Math.max(0, vx) * 0.38) * lookScale;
+      : ((portrait ? 2.4 : 5.6) + Math.max(0, vx) * (portrait ? 0.27 : 0.38)) * lookScale;
+  }
+
+  update(x: number, y: number, vx: number, dt: number, aheadY = y, floorY = Number.NEGATIVE_INFINITY): void {
+    const portrait = this.camera.aspect < NARROW_ASPECT;
+    const lookAhead = this.lookAheadFor(vx);
     const follow = this.feel.reducedMotion ? 7.2 : 4.6;
     const crest = Math.max(0, aheadY - y) * (this.feel.reducedMotion ? 0.18 : 0.38);
     const back = portrait ? (this.raceView ? 7.4 : 3.4) : this.raceView ? 10.4 : 5.8;

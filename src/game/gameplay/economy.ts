@@ -86,6 +86,7 @@ export interface SettleInput {
   mode: ModeId;
   medal: Medal;
   vehicleId: VehicleId;
+  courseSeed?: number | null;
   cleanLandings: number;
   flips: number;
   finished: boolean;
@@ -114,8 +115,8 @@ export function settleRun(
   const mode = extra?.mode ?? save.selectedMode;
   const practice = extra?.practice ?? mode === 'practice';
   const vehicleId = extra?.vehicleId ?? save.selectedVehicle;
-  const key = recordKey(biome, mode, vehicleId);
-  const previous = save.records[key] ?? save.records[recordKey(biome, mode)] ?? defaultRecord();
+  const key = recordKey(biome, mode, vehicleId, extra?.courseSeed);
+  const previous = save.records[key] ?? defaultRecord();
   const elapsed = extra?.elapsed ?? 0;
   const medal = extra?.medal ?? 'none';
   const finished = extra?.finished ?? false;

@@ -13,6 +13,8 @@ export interface Pickup {
   y: number;
   z: number;
   collected: boolean;
+  /** Fuel cans only. Missing means a standard can. */
+  amount?: number;
 }
 
 function clearOfObstacles(x: number, chunkIndex: number, seed: number, biome: BiomeId, mode: ModeId): boolean {
@@ -46,8 +48,22 @@ function fairX(start: number, seed: number, salt: number, biome: BiomeId, mode: 
   return bestX;
 }
 
-function chunkHasFuel(chunkIndex: number, seed: number): boolean {
+const ADVENTURE_FUEL_CHUNKS = 4;
+/** Small enough that coasting between cans cannot keep an empty vehicle going. */
+const ADVENTURE_FUEL_FLOOR = 3;
+
+/**
+ * Endless Adventure keeps the cans evenly spaced but fills them less the farther they stand.
+ * A full-throttle run burns 12 to 17 units between cans, so every run ends, and lifting off downhill makes it longer.
+ */
+export function fuelInCan(x: number, mode: ModeId): number {
+  if (mode !== 'adventure') return FUEL_PICKUP_AMOUNT;
+  return Math.max(ADVENTURE_FUEL_FLOOR, FUEL_PICKUP_AMOUNT - Math.floor(x / 180));
+}
+
+function chunkHasFuel(chunkIndex: number, seed: number, mode: ModeId): boolean {
   if (chunkIndex < 1) return false;
+  if (mode === 'adventure') return chunkIndex % ADVENTURE_FUEL_CHUNKS === 0;
   if (hash2(chunkIndex, seed + 404) > 0.38) return true;
   if (chunkIndex % 3 !== 0) return false;
   const prev1 = chunkIndex - 1 >= 1 && hash2(chunkIndex - 1, seed + 404) > 0.38;
@@ -77,7 +93,7 @@ export function pickupsForChunk(
       collected: false,
     });
   }
-  if (chunkHasFuel(chunkIndex, seed)) {
+  if (chunkHasFuel(chunkIndex, seed, mode)) {
     const x = fairX(start, seed, chunkIndex + 505, biome, mode);
     items.push({
       id: `f-${chunkIndex}`,
@@ -86,29 +102,32 @@ export function pickupsForChunk(
       y: heightAt(x, seed, biome, mode) + 1.2,
       z: 0,
       collected: false,
+      amount: fuelInCan(x, mode),
     });
   }
   return items;
 }
 
+/** Rivals pass `ownsPickups = false` so they collect on their own sheet without removing the player's pickups. */
 export function collectNearby(
   pickups: Pickup[],
   x: number,
   y: number,
   collectedIds: Set<string>,
+  ownsPickups = true,
 ): { coins: number; fuel: number } {
   let coins = 0;
   let fuel = 0;
   const r2 = PICKUP_RADIUS * PICKUP_RADIUS;
   for (const pickup of pickups) {
-    if (pickup.collected || collectedIds.has(pickup.id)) continue;
+    if ((ownsPickups && pickup.collected) || collectedIds.has(pickup.id)) continue;
     const dx = pickup.x - x;
     const dy = pickup.y - y;
     if (dx * dx + dy * dy <= r2) {
-      pickup.collected = true;
+      if (ownsPickups) pickup.collected = true;
       collectedIds.add(pickup.id);
       if (pickup.kind === 'coin') coins += 1;
-      else fuel += FUEL_PICKUP_AMOUNT;
+      else fuel += pickup.amount ?? FUEL_PICKUP_AMOUNT;
     }
   }
   return { coins, fuel };

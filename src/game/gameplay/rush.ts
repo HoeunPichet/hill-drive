@@ -96,6 +96,9 @@ export function updateRush(
       rush.remaining = 0;
       rush.label = 'Rush ended';
     }
+    // Stunts landed during Rush are not banked for the next meter.
+    rush.lastLandings = input.cleanLandings;
+    rush.lastFlips = input.flips;
     return;
   }
 
@@ -108,11 +111,9 @@ export function updateRush(
     rush.lastDriveX = input.distance;
   }
 
-  if (
-    traveling &&
-    input.cleanLandings > rush.lastLandings &&
-    input.distance > rush.lastAwardX + RUSH_MIN_TRAVEL
-  ) {
+  // One touchdown can be both a clean landing and a flip, so both share this travel check.
+  const canAward = traveling && input.distance > rush.lastAwardX + RUSH_MIN_TRAVEL;
+  if (canAward && input.cleanLandings > rush.lastLandings) {
     rush.value = Math.min(RUSH_MAX, rush.value + RUSH_LANDING);
     rush.label = 'Clean landing';
     rush.lastAwardX = input.distance;
@@ -123,7 +124,7 @@ export function updateRush(
   }
   rush.lastLandings = input.cleanLandings;
 
-  if (traveling && input.flips > rush.lastFlips && input.distance > rush.lastAwardX + RUSH_MIN_TRAVEL) {
+  if (canAward && input.flips > rush.lastFlips) {
     rush.value = Math.min(RUSH_MAX, rush.value + RUSH_FLIP);
     rush.label = 'Flip rush';
     rush.lastAwardX = input.distance;

@@ -179,7 +179,7 @@ export const CAREER_CHALLENGES: CareerChallenge[] = [
     biome: 'jungle',
     mode: 'adventure',
     seed: 331,
-    finishDistance: null,
+    finishDistance: 200,
     objective: 'fuel',
     target: 18,
     bronze: 18,
@@ -238,14 +238,14 @@ export function evaluateChallenge(
   }
   if (challenge.objective === 'distance') {
     const complete = input.distance >= challenge.target;
-    return { complete, medal: medalFromHigh(input.distance, challenge), score: input.distance };
+    return { complete, medal: complete ? medalFromHigh(input.distance, challenge) : 'none', score: input.distance };
   }
   if (challenge.objective === 'landings') {
     const complete = input.cleanLandings >= challenge.target;
-    return { complete, medal: medalFromHigh(input.cleanLandings, challenge), score: input.cleanLandings };
+    return { complete, medal: complete ? medalFromHigh(input.cleanLandings, challenge) : 'none', score: input.cleanLandings };
   }
   const complete = input.distance >= 200 && input.fuelLeft >= challenge.target;
-  return { complete, medal: medalFromHigh(input.fuelLeft, challenge), score: input.fuelLeft };
+  return { complete, medal: complete ? medalFromHigh(input.fuelLeft, challenge) : 'none', score: input.fuelLeft };
 }
 
 function medalFromTime(elapsed: number, challenge: CareerChallenge): Medal {

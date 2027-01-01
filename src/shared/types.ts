@@ -348,6 +348,8 @@ export interface HudSnapshot {
   objective: string;
   hint: string;
   quality: QualityPreset;
+  /** Metres to the finish gate, or 0 on an endless run. */
+  finishDistance: number;
   racePlace: number;
   raceField: number;
   raceRemaining: number;

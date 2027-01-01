@@ -184,7 +184,7 @@ export function applyDrive(
   dt: number,
   surfaceGrip = 1,
   rolling = 1,
-  rush: { engine?: number; air?: number; grip?: number } = {},
+  rush: { engine?: number; air?: number; grip?: number; wheelie?: number; fuelled?: boolean } = {},
 ): void {
   const speed = vehicle.controller.currentVehicleSpeed();
   const grounded = isGrounded(vehicle);
@@ -204,6 +204,11 @@ export function applyDrive(
       engine = -tuning.reverseForce * brake * 0.88;
       brakeForce = 0;
     }
+  }
+  // An empty tank gives no drive in either direction. Pitch control in the air still works.
+  if (rush.fuelled === false && engine !== 0) {
+    engine = 0;
+    brakeForce = 0.7;
   }
 
   const speedRatio = clamp(Math.abs(speed) / maxSpeed, 0, 1);
@@ -252,7 +257,8 @@ export function applyDrive(
     }
     if (tuning.wheelCount === 2) {
       const assist = tuning.archetype === 'adventure-bike' ? 1.28 : 1.12;
-      const balance = clamp(-pitch * 8.4 * assist - ang * 2.6 * assist, -12, 12);
+      // The balance assist aims for level, or for the bounded nose-up angle of an active wheelie.
+      const balance = clamp(-(pitch - (rush.wheelie ?? 0)) * 8.4 * assist - ang * 2.6 * assist, -12, 12);
       body.applyTorqueImpulse({ x: 0, y: 0, z: balance * tuning.airTorque * dt * 0.72 }, true);
       if (pitch > 0.62) {
         const recover = clamp(-(pitch - 0.4) * 13.5 - Math.max(0, ang) * 3.4, -16, 0);

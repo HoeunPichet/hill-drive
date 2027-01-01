@@ -71,9 +71,14 @@ export function createControls(
   let gamepadAbility = false;
   let abilityLatch = false;
   let pauseLatch = false;
+  // A tap can start and end between two physics steps, so a press is remembered until it is read.
+  let rushTapped = false;
+  let abilityTapped = false;
 
   const clear = () => {
     keys.clear();
+    rushTapped = false;
+    abilityTapped = false;
     touchThrottle = false;
     touchBrake = false;
     gamepadThrottle = 0;
@@ -113,6 +118,8 @@ export function createControls(
       event.preventDefault();
       held.add(event.code);
       keys.add(event.code);
+      if (event.code === 'KeyQ') abilityTapped = true;
+      else if (event.code === 'KeyE' || event.code === 'ShiftLeft' || event.code === 'ShiftRight') rushTapped = true;
     }
   };
 
@@ -156,6 +163,7 @@ export function createControls(
       touchBrake = brake;
     },
     setTouchRush(held) {
+      if (held) rushTapped = true;
       touchRush = held;
     },
     consumeRush() {
@@ -165,16 +173,19 @@ export function createControls(
         keys.has('KeyE') ||
         keys.has('ShiftLeft') ||
         keys.has('ShiftRight');
-      const pressed = held && !rushLatch;
+      const pressed = rushTapped || (held && !rushLatch);
+      rushTapped = false;
       rushLatch = held;
       return pressed;
     },
     setTouchAbility(held) {
+      if (held) abilityTapped = true;
       touchAbility = held;
     },
     consumeAbility() {
       const held = touchAbility || gamepadAbility || keys.has('KeyQ');
-      const pressed = held && !abilityLatch;
+      const pressed = abilityTapped || (held && !abilityLatch);
+      abilityTapped = false;
       abilityLatch = held;
       return pressed;
     },
@@ -187,10 +198,12 @@ export function createControls(
     restoreHeld,
     pollGamepad() {
       const pads = typeof navigator !== 'undefined' ? navigator.getGamepads?.() : null;
-      const pad = pads?.[0];
+      const pad = pads ? [...pads].find((item) => item?.connected) : null;
       if (!pad) {
         gamepadThrottle = 0;
         gamepadBrake = 0;
+        gamepadRush = false;
+        gamepadAbility = false;
         pauseLatch = false;
         return;
       }

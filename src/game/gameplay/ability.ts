@@ -98,11 +98,21 @@ export function updateAbility(
   if (input.activate) tryActivateAbility(ability);
 }
 
+export interface AbilityMods {
+  engine: number;
+  air: number;
+  grip: number;
+  /** Top speed multiplier while active. */
+  speed?: number;
+  /** Nose-up angle in radians that a grounded motorcycle balances toward. */
+  wheelie?: number;
+}
+
 export function abilityDriveMods(
   ability: AbilityState | null | undefined,
   slope: number,
   grounded: boolean,
-): { engine: number; air: number; grip: number } {
+): AbilityMods {
   if (!ability?.active) return { engine: 1, air: 1, grip: 1 };
   switch (ability.def.id) {
     case 'climb-assist':
@@ -110,7 +120,7 @@ export function abilityDriveMods(
     case 'air-control':
       return { engine: 1, air: grounded ? 1.04 : 1.28, grip: 1 };
     case 'low-range':
-      return { engine: 1.18, air: 1, grip: 1.06 };
+      return { engine: slope > 0.06 ? 1.26 : 1.1, air: 1, grip: 1.06, speed: 0.72 };
     case 'turbo':
     case 'burst':
     case 'surge':
@@ -119,7 +129,7 @@ export function abilityDriveMods(
     case 'haul':
       return { engine: 1.08, air: 1, grip: 1.14 };
     case 'wheelie':
-      return { engine: 1.06, air: 1.18, grip: 1 };
+      return { engine: 1.06, air: 1.18, grip: 1, wheelie: 0.38 };
     case 'stability':
     case 'surefoot':
       return { engine: 1.05, air: 1.08, grip: 1.08 };

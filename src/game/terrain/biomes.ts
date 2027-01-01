@@ -13,9 +13,9 @@ export const BIOMES: Record<BiomeId, BiomeDefinition> = {
     roughness: 1,
     grip: 1,
     unlockDistance: 0,
-    skyTop: 0x7eb7dc,
+    skyTop: 0x3584c6,
     skyBottom: 0xd7ecf7,
-    fog: 0x8ec8e6,
+    fog: 0xb9dcec,
     grass: [0.33, 0.52, 0.22],
     dirt: 0x7a4e2c,
     decorTrunk: 0x6b4423,
@@ -31,9 +31,9 @@ export const BIOMES: Record<BiomeId, BiomeDefinition> = {
     roughness: 0.72,
     grip: 0.78,
     unlockDistance: 120,
-    skyTop: 0xe2a15a,
+    skyTop: 0x4f93b4,
     skyBottom: 0xf3d7a1,
-    fog: 0xe6c089,
+    fog: 0xf0cf9a,
     grass: [0.76, 0.58, 0.32],
     dirt: 0xb07a3c,
     decorTrunk: 0x8a6232,
@@ -49,9 +49,9 @@ export const BIOMES: Record<BiomeId, BiomeDefinition> = {
     roughness: 1.15,
     grip: 0.7,
     unlockDistance: 220,
-    skyTop: 0x9bb4c9,
+    skyTop: 0x5688b4,
     skyBottom: 0xe8f1f6,
-    fog: 0xc5d5e2,
+    fog: 0xcfdfeb,
     grass: [0.82, 0.88, 0.92],
     dirt: 0x8ea0ad,
     decorTrunk: 0x4d5a48,
@@ -67,9 +67,9 @@ export const BIOMES: Record<BiomeId, BiomeDefinition> = {
     roughness: 1.22,
     grip: 0.74,
     unlockDistance: 280,
-    skyTop: 0x4f8f78,
+    skyTop: 0x2b7a80,
     skyBottom: 0xc5e0c8,
-    fog: 0x7eae90,
+    fog: 0xa6ccae,
     grass: [0.22, 0.42, 0.2],
     dirt: 0x4a3a22,
     decorTrunk: 0x3d2a18,
@@ -85,9 +85,9 @@ export const BIOMES: Record<BiomeId, BiomeDefinition> = {
     roughness: 1.28,
     grip: 1.04,
     unlockDistance: 360,
-    skyTop: 0x6a4a52,
+    skyTop: 0x35242e,
     skyBottom: 0xe0b090,
-    fog: 0xb88870,
+    fog: 0xbe7c5a,
     grass: [0.68, 0.48, 0.38],
     dirt: 0x6a4a3c,
     decorTrunk: 0x2a2220,
@@ -99,7 +99,9 @@ export function biomeSeed(seed: number, biome: BiomeId): number {
   return (seed + BIOMES[biome].seedSalt) >>> 0;
 }
 
-export function recordKey(biome: BiomeId, mode: string, vehicle?: string): string {
+/** `courseSeed` scopes the record to one career, daily, weekly, or local course. Free play leaves it out. */
+export function recordKey(biome: BiomeId, mode: string, vehicle?: string, courseSeed?: number | null): string {
   const base = `${biome}:${mode}:g${GENERATOR_VERSION}`;
-  return vehicle ? `${base}:${vehicle}` : base;
+  if (!vehicle) return base;
+  return courseSeed == null ? `${base}:${vehicle}` : `${base}:${vehicle}:s${courseSeed}`;
 }

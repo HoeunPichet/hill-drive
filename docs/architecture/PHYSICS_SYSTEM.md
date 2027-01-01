@@ -26,7 +26,7 @@ Wheel mounts are shared by physics and rendering through `wheelLayout()`. Visual
 
 V3 handling tweaks stayed small: Trail Jeep brake force 36 → 38 and suspension relaxation 3.5 → 3.7; Dune Buggy relaxation 3.0 → 3.15. V4 keeps those vehicle values. Generator version 5 versions records because ferry obstacles change course identity.
 
-V7 handling keeps the same engine-force values. Keyboard and touch throttle/brake ramp over a few physics steps. Reverse starts only after the vehicle is nearly stopped. Speed-dependent slip remains, with a slightly smaller grip reduction. Suspension compression and relaxation rose modestly for landing stability. Airborne throttle and brake still pitch the vehicle; with no pitch input the chassis applies a small leveling torque. Held throttle uses a ramped air-authority curve, a settle assist, and a grounded wheelie limiter so stock and upgraded vehicles can survive mandatory crests without removing intentional flips. Dune Buggy and Crag Hauler centers of mass sit slightly lower so upgraded launches stay recoverable.
+Cars use a box chassis. Motorcycles use a hull with a shorter nose and a cut lower corner, so an edge that the front wheel is climbing does not stop the frame; the rear stays square because it limits wheelies. V7 handling keeps the same engine-force values. Keyboard and touch throttle/brake ramp over a few physics steps. Reverse starts only after the vehicle is nearly stopped. Speed-dependent slip remains, with a slightly smaller grip reduction. Suspension compression and relaxation rose modestly for landing stability. Airborne throttle and brake still pitch the vehicle; with no pitch input the chassis applies a small leveling torque. Held throttle uses a ramped air-authority curve, a settle assist, and a grounded wheelie limiter so stock and upgraded vehicles can survive mandatory crests without removing intentional flips. Dune Buggy and Crag Hauler centers of mass sit slightly lower so upgraded launches stay recoverable.
 
 | Save ID | Display name | Handling identity |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Upgrades scale engine, tires/grip, suspension, brakes, and fuel. Tuning presets 
 
 `src/game/terrain/validate.ts` checks seams, grade, curvature, obstacle fairness, and fuel spacing. A representative near-vertical fixture (`rise 1.35`, `run 0.45`) is steeper than the course envelope.
 
-Solid obstacles use the same profile for rendering and Rapier colliders. Ramps are terrain-following wedges with a 4.6 m length and 0.22 m rise. Logs use radius 0.09 and rocks expose 0.11 m. Placement is rejected on slopes above 0.28 or when the combined ramp slope exceeds 0.46. Career seeds may spawn validated mild obstacles after chunk 3, in addition to authored ferries. Practice skips solid obstacles.
+Solid obstacles use the same profile for rendering and Rapier colliders. Ramps are terrain-following wedges with a 4.6 m length and 0.22 m rise. Trail-goal jumps are a separate kind: 13.5 m long and 1.5 m high with a shaped landing, in free Adventure and Bot Race only. Logs use radius 0.09 and rocks expose 0.11 m. Placement is rejected on slopes above 0.28 or when the combined ramp slope exceeds 0.46. Career seeds may spawn validated mild obstacles after chunk 3, in addition to authored ferries. Practice skips solid obstacles.
 
 Stuck recovery remains available on the practice course only. Seeded challenges do not receive a silent recovery impulse.
 

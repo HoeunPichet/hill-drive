@@ -6,9 +6,64 @@ Implementation is not verification. Passing tests is not proof that the game is 
 
 Specification: [`GAME_EVOLUTION_PLAN_V14.md`](./GAME_EVOLUTION_PLAN_V14.md).
 
-GitHub tracking: milestone `V14 Project Joy`. Epic `#99`. Follow-on issues `#96`–`#98`. Carry-over issues remain open, including `#12`, `#18`, `#32`, `#44`–`#82`, and `#94`. Local V14 work is not committed or deployed.
+GitHub tracking: milestone `V14 Project Joy`. Epic `#99`. Follow-on issues `#96`–`#98`. Carry-over issues remain open, including `#12`, `#18`, `#32`, `#44`–`#82`, and `#94`. The first V14 implementation is commit `a8cc112`. The audit below is committed on `main`.
+
+**Read the audit section first.** The phase notes after it describe the first implementation and are kept as history.
 
 V13 remains incomplete. Boss Race, Elimination Race, Stunt Arena, Cargo Delivery, and arcade power-ups were not implemented, so Summit Festival uses only existing modes. Maps are not declared defect-free. Issue `#12` stays open until physical device, gamepad, and 60 Hz checks are actually run.
+
+## Independent audit and rework — 2027-01-01 — IMPLEMENTED locally, tested, committed
+
+The plan asked for variety, stories, and reasons to come back. The first implementation had the screens and the save data, but most of it did not change how a run plays. Issues `#100`–`#106` hold the cause, fix, and evidence for each defect.
+
+| Area | Found | Now | Issue |
+| --- | --- | --- | --- |
+| Adventure Director | Encounters were warning texts with no effect, and stopped at 780 m | Six kinds of trail goal with gates, targets, results, Rush, and capped coins for the whole run. Solid jumps in Adventure and Bot Race | `#101` |
+| Festival, Expedition | Same fixed courses every day, credited by a flag, no coins, overwrote Ride again and the race setup | Courses by date or stage, credited only to a matching run, paid once, bold routes worth more, free play untouched | `#102` |
+| Moments, rivals | First six events won, so late highlights were lost. Lines ignored history | Ranked and limited per kind. Each rival has a record against the player, streaks, and rematch lines | `#103` |
+| Rush | Felt only on climbs, missing from races | More pull and top speed, and rivals use it by the same rules | `#104` |
+| Motorcycles | Stopped dead or thrown back by bridges, logs, and rocks (since V12) | 8 dead stops and 8 revivals in 40 simulated runs became 1 and 0 | `#100` |
+| Camera | Vehicle partly off-screen on upright tablets and fast phones | Wider framing below an aspect of 1.2 | `#105` |
+| Results, HUD | Coin rows did not add up, hints covered other cards | One results screen for every mode, hints and goals in one column | `#106` |
+| Screens | Long menu with a clipped list, text-only Expedition | New menu, Festival board, Expedition map, results, and moment cards | `#97` |
+| Sound | One loop for every environment | A generated score for each environment, and sounds for countdown, goals, combos, overtakes, and the finish | `#97` |
+
+Balance, from simulated 1,000 m races on 11 vehicles and 5 environments: holding gas alone is about level with Atlas on Medium and loses to Hard by about 1–3 s. Using Rush is about 2–4 s faster.
+
+Rule changes to know about: Bot Race now has Rush, so old race times were set without it. Terrain, `GENERATOR_VERSION`, `SAVE_VERSION`, and stored records are unchanged.
+
+### Browser play
+
+Production build in Chromium with a script holding gas and pressing Rush. This checks that flows work. It is not evidence that the game is fun.
+
+| Scenario | Result |
+| --- | --- |
+| Bot Race, win, rematch on the same ridge, pause, menu | Finished, 4 rushes, same course seed |
+| Festival Gate dash and Rival heat | Finished, paid once, board showed 2/4, Ride again unchanged |
+| Expedition, all three stages | Finished, summit bonus and helmet granted |
+| Leave a stage, then finish a free run of the same kind | Stage not credited |
+| Motorcycles, monster truck, rally car on desert, countryside, snow, jungle, volcanic | Driven 200–660 m each, goals cleared and missed, no console errors |
+| 1280×720, 1920×1080, 390×844, 844×390 menu, 375×812 and 844×390 driving | Nothing clipped or covered |
+
+Before and after images: `docs/testing/v14-audit/`. Measurements: [`BENCHMARKS.md`](../performance/BENCHMARKS.md).
+
+### Gates
+
+| Check | Result |
+| --- | --- |
+| `pnpm check` | 0 errors, 0 warnings |
+| `pnpm test` | 243 passed, 40 files |
+| `pnpm test:e2e` with the GPU and 3 workers | 33 passed |
+| `pnpm build` | Passed |
+
+### Still open
+
+- No player feedback exists for this version, so enjoyment is **unverified**.
+- Phones, tablets, gamepads, and 60 Hz panels (`#12`).
+- One log or rock in 40 motorcycle runs still stops the bike, and the worst bridge slows the dirt bike from 22 to 8 m/s.
+- Race best times are still shared by all courses of one setup, and one good run can unlock many achievements at once (`#94`).
+- Every Festival day adds a few course records to the save. They are small, and nothing removes them yet.
+- V13 modes that were never built stay deferred (`#81`).
 
 ## Phase A — Baseline and critical defects — 2027-01-01
 
@@ -130,8 +185,6 @@ Screenshots: `docs/testing/v14-after/`.
 - V14 is **not complete**. Independent enjoyment, physical devices, gamepad hardware, and 60 Hz panels remain unverified.
 - Full throttle is still often the fastest line. Braking is useful on warned drops, not proven as the optimal line.
 - Achievement unlocks can still arrive in a burst after a finish.
-- Expedition stages 2 and 3 were not browser-finished.
-- Rival rematch stories were not browser-finished.
 - Maps are not declared defect-free.
 - V13 unimplemented modes stay deferred.
-- Local work is not committed or deployed.
+- The audit is committed on `main`. It is not deployed.

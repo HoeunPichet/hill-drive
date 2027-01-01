@@ -99,6 +99,7 @@ Version 9 keeps version 8 progress and adds `joy`:
 - Expedition stage progress
 - last legendary moments
 - granted look-only reward IDs
+- optional counters added later in version 9: win streak for each rival, bold routes of the current Expedition, and finished Expeditions. A save without them reads as zero, except that a completed Expedition counts as one finished trip
 
 Version 8 saves migrate with empty Joy state. Existing vehicle IDs, unlocks, race records, championship, and cosmetics stay intact.
 

@@ -2,6 +2,25 @@
 
 Actual measurements only. Targets are listed separately in [PERFORMANCE_BUDGET.md](./PERFORMANCE_BUDGET.md).
 
+## V14 audit, before and after, 2027-01-01
+
+Method: production builds of commit `a8cc112` and of the audited tree, in headless Playwright Chromium with the GPU (D3D11), 1280×720, full throttle, one sample at a time in alternating order. Other programs were running on the computer, so small differences are noise. "Script" is the main thread's share of time in JavaScript from `Performance.getMetrics`.
+
+| Sample | Before | After |
+| --- | --- | --- |
+| Bot Race, snow, 4 racers, 2 × 12 s: frame p50 / p95 / p99 | 16.7 / 16.7 / 16.8 ms | 16.7 / 16.7 / 16.8 ms |
+| Same: script, heap | 8.5–8.8%, 23–26 MB | 8.6–9.2%, 24–28 MB |
+| Same: draws, triangles | 204, 39,976 | 226, 44,664 |
+| Adventure, countryside, 4 before and 5 after, 9–12 s: frame p50 / p95 / p99 | 16.7 / 16.8 / 16.8 ms | 16.7 / 16.8 / 16.8 ms |
+| Same: script, heap | 6.6–8.6%, 15–21 MB | 7.2–8.0%, 17–20 MB |
+| Time from Start to HUD, all samples | 540–757 ms | 545–840 ms |
+| Frames over 33.4 ms, all samples | 2 (50 and 67 ms) | 1 (367 ms) |
+| 12 cycles of run and menu, heap after garbage collection | 13.5 to 15.2 MB, flat for the last 4 | 14.3 to 17.7 MB, flat for the last 3 |
+| DOM nodes and listeners over the same cycles | 834 and 45, constant | 836 and 50, constant |
+| Transfer, gzip: index JS, CSS, Game chunk | 90.47, 11.36, 1,700.41 kB | 99.0, 12.7, 1,704 kB |
+
+The 367 ms frame had no script task behind it and did not return in four repeats of the same sample. Its cause is not known. These numbers are not 60 Hz panel, phone, or low-end GPU certification.
+
 ## V14 local session, 2027-01-01
 
 Method: Chromium on the Vite dev server, `localhost:5173`, returning save, medium quality unless adaptive dropped it. Host overlay numbers are not 60 Hz panel certification.

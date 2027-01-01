@@ -39,13 +39,18 @@ pnpm test:all
 | `tests/unit/v9-bots-1000.test.ts` | Medium/Hard 1,000 m bot finishes on the race seed |
 | `tests/unit/v9-bots-live-lanes.test.ts` | Multi-lane bot traversal |
 | `tests/unit/v12-velocity.test.ts` | One-second revival, lane-equivalent race obstacles, chunk-order independence, 100 race seeds per biome, two-wheel motorcycles, bike flip, 100+ achievements, settlement idempotence, achievement evaluation guards, new-class opening traversal |
-| `tests/unit/v13-rush.test.ts` | Rush charge, stationary farming guard, activation, five-second expiry, pause freeze, revival suppression, classic race disable |
+| `tests/unit/v13-rush.test.ts` | Rush charge, stationary farming guard, activation, five-second expiry, pause freeze, revival suppression, Rush available in every mode |
 | `tests/unit/v13-audit.test.ts` | Failed save reads and aborted writes, course-scoped records, ghost ranking and long recordings, medals, championship seeds and ties, stall rescue, Rush credit, quick taps, gamepad slots, adaptive quality, adventure fuel, empty tank, ferry geometry |
 | `tests/e2e/v13-audit.spec.ts` | A run starts even when the audio device never wakes up |
 | `tests/unit/v13-race-balance.test.ts` | Headless 1,000 m pace of each difficulty against a driver who only holds the throttle. Shared simulator: `tests/unit/race-sim.ts` |
 | `tests/unit/v11-vehicles.test.ts` | Stock and upgraded traversal for every catalog vehicle, including motorcycles and modern cars |
 | `tests/unit/v14-joy.test.ts` | Save v9 migration, first ride, adventure seeds, encounters, Festival rotation, moments, rival rewards, Expedition stages, one-second revival |
-| `tests/e2e/v14-joy.spec.ts` | Menu Ride Again, Festival and Expedition hubs, Play hub still available |
+| `tests/unit/v14-goals.test.ts` | Goal placement, repetition, and judging, jumps only where no record depends on the ground, jump clearance, coin cap |
+| `tests/unit/v14-journeys.test.ts` | Festival courses and payment, which runs may clear an activity, Expedition routes and migration, moment ranking, rival lines and streaks |
+| `tests/unit/v14-race-rush.test.ts` | Headless 1,000 m races with jumps and Rush: every racer finishes, rivals use Rush, full gas alone loses to Hard |
+| `tests/unit/v14-motorcycles.test.ts` | Motorcycles cross moving bridges, logs, rocks, and ramps without being stopped or thrown back |
+| `tests/unit/v14-camera.test.ts` | The whole vehicle stays on screen at six aspects, from standing still to Rush speed |
+| `tests/e2e/v14-joy.spec.ts` | Menu Ride Again, Festival and Expedition hubs, a Festival clear, a run that must not finish a stage, menu fit on four screen sizes |
 
 ## Browser coverage
 
@@ -64,6 +69,8 @@ pnpm test:all
 - Bot Race distance validation, countdown, HUD progress, Easy/Medium/Hard 1,000 m finishes, rematch, maps scroll, and mobile race setup
 
 `tests/e2e/resilience-v7.mjs` checks tab visibility, resize, WebGL context loss/restore, corrupt saves, and unavailable IndexedDB.
+
+On a busy computer the default software renderer can push long specs past their time limit. Running with the GPU (`--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist` as launch arguments) finished the whole suite in under five minutes with three workers.
 
 ## Manual and device checks
 

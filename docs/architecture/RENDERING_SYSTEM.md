@@ -19,7 +19,7 @@ Rendering uses Three.js 0.188 directly. There is no scene graph framework.
 
 ## Camera
 
-`FollowCamera` uses a 50° FOV and a 10.4 side offset in landscape so the vehicle and upcoming terrain stay readable. Portrait aspects below 0.75 use FOV 70 and a 16.2 side offset, with a shorter look-ahead, so the vehicle stays in frame on narrow phones. Bot Race pulls the camera farther back and higher, looks at the player lane, and keeps a shorter look-ahead so the pack stays readable. Speed-dependent look-ahead remains bounded. The camera also lifts toward upcoming crest height so the next hill stays visible. Landing shake is capped at 0.2. Settings can disable shake and enable reduced motion. Camera-side decorations sit farther from the driving line so trees and rocks are less likely to hide the vehicle.
+`FollowCamera` uses a 50° FOV and a 10.4 side offset in landscape so the vehicle and upcoming terrain stay readable. Aspects below 1.2, which covers phones and tablets held upright, use FOV 70 and a 16.2 side offset, with a shorter look-ahead, so the vehicle stays in frame on narrow phones. Bot Race pulls the camera farther back and higher, looks at the player lane, and keeps a shorter look-ahead so the pack stays readable. Speed-dependent look-ahead remains bounded, and `lookAheadFor()` is the only place that computes it, so the camera aims at the road height it was given. The camera also lifts toward upcoming crest height so the next hill stays visible. Landing shake is capped at 0.2. Settings can disable shake and enable reduced motion. Camera-side decorations sit farther from the driving line so trees and rocks are less likely to hide the vehicle.
 
 ## Vehicles
 

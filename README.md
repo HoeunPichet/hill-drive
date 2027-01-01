@@ -48,8 +48,10 @@ Implemented:
 
 - Countryside, Desert, Snow Highlands, Jungle Trail, and Volcanic Ridge
 - Endless Adventure, Hill Challenge, Time Trial, Practice, and a 12-challenge career
-- Trail Jeep, Dune Buggy, Rock Crawler, Ridge Rally, and Crag Hauler, plus upgrades, brakes, tuning, and cosmetics
-- Local save schema v5 with migration from earlier versions
+- Bot Race against three named rivals, a championship, Summit Festival, and a three-stage Expedition
+- Trail goals with gates on every ridge, jumps, and a Rush meter that rivals use too
+- 11 vehicles, including two motorcycles, plus upgrades, brakes, tuning, and cosmetics
+- Local save schema v9 with migration from earlier versions
 - Personal-best ghosts, records, daily rotation, weekly challenge, and local challenges
 - V6 racing interface and V7 driving, camera, combo, and lifecycle polish
 
@@ -58,10 +60,10 @@ Unverified or incomplete:
 - 60 FPS desktop confirmation on a dedicated 60 Hz panel
 - Mid-range mobile performance and real-device touch testing were not run
 - Gamepad hardware testing was not run
-- Tire marks and Momentum Mastery are not implemented
-- Branching routes, PWA, weather, photo mode, and save export remain deferred
+- Boss Race, Elimination, Stunt Arena, Cargo Delivery, and arcade power-ups are not implemented
+- Tire marks, branching routes, PWA, and save export are not implemented
 
-Details: [`docs/roadmap/GAME_EVOLUTION_PROGRESS_V13.md`](docs/roadmap/GAME_EVOLUTION_PROGRESS_V13.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
+Details: [`docs/roadmap/GAME_EVOLUTION_PROGRESS_V14.md`](docs/roadmap/GAME_EVOLUTION_PROGRESS_V14.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
 
 ## Documentation
 

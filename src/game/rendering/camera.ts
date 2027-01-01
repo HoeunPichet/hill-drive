@@ -36,16 +36,16 @@ export class FollowCamera {
     this.camera.aspect = aspect;
     const portrait = aspect < 0.75;
     this.camera.fov = portrait ? 70 : 50;
-    this.camZ = portrait ? (this.raceView ? 21.4 : 16.2) : this.raceView ? 16.8 : 10.4;
+    this.camZ = portrait ? (this.raceView ? 21.4 : 16.2) : this.raceView ? 16.8 : 12.8;
     this.camera.updateProjectionMatrix();
   }
 
-  snap(x: number, y: number): void {
+  snap(x: number, y: number, floorY = Number.NEGATIVE_INFINITY): void {
     const portrait = this.camera.aspect < 0.75;
     this.lookX = x + (portrait ? (this.raceView ? 5.4 : 2.4) : this.raceView ? 3.2 : 5.1);
-    this.lookY = y + (this.raceView ? 0.72 : 1.15);
+    this.lookY = Math.max(y + (this.raceView ? 0.72 : 1.15), floorY + 0.9);
     this.camX = x - (portrait ? (this.raceView ? 7.4 : 3.4) : this.raceView ? 10.4 : 5.8);
-    this.camY = y + (this.raceView ? 5.35 : 3.15);
+    this.camY = Math.max(y + (this.raceView ? 5.35 : 3.15), floorY + 2.6);
     this.shake = 0;
     this.camera.position.set(this.camX, this.camY, this.camZ);
     this.camera.lookAt(this.lookX, this.lookY, 0);
@@ -67,7 +67,7 @@ export class FollowCamera {
     this.camera.lookAt(this.lookX, this.lookY, 0);
   }
 
-  update(x: number, y: number, vx: number, dt: number, aheadY = y): void {
+  update(x: number, y: number, vx: number, dt: number, aheadY = y, floorY = Number.NEGATIVE_INFINITY): void {
     const lookScale = this.feel.reducedMotion ? 0.45 : 1;
     const portrait = this.camera.aspect < 0.75;
     const lookAhead = this.raceView
@@ -76,14 +76,19 @@ export class FollowCamera {
     const follow = this.feel.reducedMotion ? 7.2 : 4.6;
     const crest = Math.max(0, aheadY - y) * (this.feel.reducedMotion ? 0.18 : 0.38);
     const back = portrait ? (this.raceView ? 7.4 : 3.4) : this.raceView ? 10.4 : 5.8;
+    const lookTarget = Math.max(y + (this.raceView ? 0.78 : 1.22) + crest, floorY + 0.9);
+    const camTarget = Math.max(
+      y + (this.raceView ? 5.35 : 3.28) + Math.min(0.7, Math.max(0, vx) * 0.03) + crest * 0.35,
+      floorY + 2.6,
+    );
     this.lookX = damp(this.lookX, x + lookAhead, follow + 0.2, dt);
-    this.lookY = damp(this.lookY, y + (this.raceView ? 0.78 : 1.22) + crest, follow - 0.4, dt);
+    this.lookY = damp(this.lookY, lookTarget, follow - 0.4, dt);
     this.camX = damp(this.camX, x - back, follow - 0.2, dt);
-    this.camY = damp(this.camY, y + (this.raceView ? 5.35 : 3.28) + Math.min(0.7, Math.max(0, vx) * 0.03) + crest * 0.35, follow - 0.8, dt);
+    this.camY = Math.max(damp(this.camY, camTarget, follow - 0.8, dt), floorY + 2.6);
     this.shake = Math.max(0, this.shake - dt * 1.8);
     const ox = this.shake * Math.sin(performance.now() * 0.04) * 0.35;
     const oy = this.shake * Math.cos(performance.now() * 0.05) * 0.28;
-    this.camera.position.set(this.camX + ox, this.camY + oy, this.camZ);
+    this.camera.position.set(this.camX + ox, Math.max(this.camY + oy, floorY + 2.4), this.camZ);
     this.camera.lookAt(this.lookX, this.lookY, 0);
   }
 }

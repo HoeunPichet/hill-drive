@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WHEEL_STYLES, paintColor } from '../../shared/config';
-import type { PaintId, QualityPreset, VehicleTuning, WheelStyleId } from '../../shared/types';
+import type { AccessoryId, PaintId, QualityPreset, VehicleTuning, WheelStyleId } from '../../shared/types';
 import {
   readWheelVisuals,
   restWheelVisuals,
@@ -32,6 +32,7 @@ export class VehicleView {
     paint: PaintId = 'stock',
     wheels: WheelStyleId = 'stock',
     quality: QualityPreset = 'medium',
+    extras: { accessory?: AccessoryId; headlights?: boolean } = {},
   ) {
     this.tuning = tuning;
     const shadows = quality !== 'low';
@@ -56,22 +57,25 @@ export class VehicleView {
     const built = buildVehicleBody(tuning, { paint: paintMat, dark, glass, light, metal }, shadows, quality === 'low');
     this.disposables.push(...built.geometries, ...built.materials);
     this.group.add(built.group);
+    this.addAccessory(extras.accessory ?? 'none', paintMat, metal, dark);
+    if (extras.headlights) this.addHeadlights();
 
     const style = WHEEL_STYLES[wheels];
     const layout = wheelLayout(tuning);
     this.connectionY = layout.connectionY;
+    const wheelCount = tuning.wheelCount;
     const geometries = createSharedWheelGeometries(tuning.wheelRadius, style.width, wheels, quality === 'low' ? 'low' : 'high');
     this.disposables.push(geometries.tire, geometries.rim, geometries.disc);
     const strutGeo = new THREE.CylinderGeometry(0.028, 0.028, 1, 5);
     this.disposables.push(strutGeo);
 
     if (quality === 'low') {
-      this.wheelInstances = new THREE.InstancedMesh(geometries.tire, rubber, 4);
+      this.wheelInstances = new THREE.InstancedMesh(geometries.tire, rubber, wheelCount);
       this.wheelInstances.castShadow = false;
       this.wheelInstances.receiveShadow = false;
       this.group.add(this.wheelInstances);
     } else {
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < wheelCount; i += 1) {
         const assembly = createWheelAssembly(geometries, { rubber, rim, disc }, true, true);
         const rest = restWheelPosition(tuning, layout, i);
         assembly.mount.position.set(rest.x, rest.y, rest.z);
@@ -95,7 +99,7 @@ export class VehicleView {
     this.contactMat = new THREE.MeshBasicMaterial({ color: 0x66ff88 });
     this.airMat = new THREE.MeshBasicMaterial({ color: 0xff8866 });
     this.disposables.push(markerGeo, this.contactMat, this.airMat);
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < wheelCount; i += 1) {
       const marker = new THREE.Mesh(markerGeo, this.contactMat);
       this.debugGroup.add(marker);
       this.markers.push(marker);
@@ -105,14 +109,54 @@ export class VehicleView {
     this.syncRest();
   }
 
+  private addAccessory(
+    accessory: AccessoryId,
+    paint: THREE.Material,
+    metal: THREE.Material,
+    dark: THREE.Material,
+  ): void {
+    if (accessory === 'none') return;
+    if (accessory === 'rack') {
+      const geo = new THREE.BoxGeometry(0.72, 0.06, 0.62);
+      const mesh = new THREE.Mesh(geo, metal);
+      mesh.position.set(-0.08, 0.62, 0);
+      this.disposables.push(geo);
+      this.group.add(mesh);
+      return;
+    }
+    if (accessory === 'spare') {
+      const geo = new THREE.TorusGeometry(0.16, 0.045, 6, 10);
+      const mesh = new THREE.Mesh(geo, dark);
+      mesh.rotation.y = Math.PI / 2;
+      mesh.position.set(-0.92, 0.28, 0);
+      this.disposables.push(geo);
+      this.group.add(mesh);
+      return;
+    }
+    const geo = new THREE.BoxGeometry(0.04, 0.28, 0.42);
+    const mesh = new THREE.Mesh(geo, paint);
+    mesh.position.set(-0.78, 0.46, 0);
+    this.disposables.push(geo);
+    this.group.add(mesh);
+  }
+
+  private addHeadlights(): void {
+    const left = new THREE.PointLight(0xfff1c0, 1.15, 16, 1.6);
+    const right = left.clone();
+    left.position.set(0.92, 0.22, 0.22);
+    right.position.set(0.92, 0.22, -0.22);
+    this.group.add(left, right);
+  }
+
   setDebug(enabled: boolean): void {
     this.debug = enabled;
     this.debugGroup.visible = enabled;
   }
 
-  sync(pose: VehiclePose, vehicle: VehicleHandles | null, wheels?: WheelVisual[]): void {
+  sync(pose: VehiclePose, vehicle: VehicleHandles | null, wheels?: WheelVisual[], lean = 0): void {
     this.group.position.set(pose.x, pose.y, pose.z);
     this.group.quaternion.set(pose.qx, pose.qy, pose.qz, pose.qw);
+    if (this.tuning.wheelCount === 2) this.group.rotateX(lean);
     const visuals = wheels ?? (vehicle ? readWheelVisuals(vehicle) : restWheelVisuals(this.tuning));
     this.applyWheels(visuals);
   }
@@ -129,7 +173,7 @@ export class VehicleView {
 
   private applyWheels(visuals: WheelVisual[]): void {
     if (this.wheelInstances) {
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < this.tuning.wheelCount; i += 1) {
         const visual = visuals[i];
         if (!visual) continue;
         this.wheelDummy.position.set(visual.x, visual.y, visual.z);

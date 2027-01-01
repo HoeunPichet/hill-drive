@@ -124,6 +124,13 @@ export function restWheelPosition(
   layout: { wheelX: number; wheelZ: number; connectionY: number },
   index: number,
 ): { x: number; y: number; z: number } {
+  if (layout.wheelZ === 0) {
+    return {
+      x: index === 0 ? layout.wheelX : -layout.wheelX,
+      y: layout.connectionY - tuning.suspensionRest,
+      z: 0,
+    };
+  }
   const side = index % 2 === 0 ? 1 : -1;
   const x = index < 2 ? layout.wheelX : -layout.wheelX;
   return { x, y: layout.connectionY - tuning.suspensionRest, z: side * layout.wheelZ };

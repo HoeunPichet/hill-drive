@@ -5,7 +5,7 @@ export interface AudioEngine {
   unlock: () => Promise<void>;
   setVolume: (master: number, mute: boolean, music?: number, effects?: number) => void;
   setBiome: (biome: BiomeId) => void;
-  engine: (speed: number, throttle: number, playing: boolean, slip?: number, brake?: number, surface?: SurfaceId) => void;
+  engine: (speed: number, throttle: number, playing: boolean, slip?: number, brake?: number, surface?: SurfaceId, grounded?: boolean) => void;
   pickup: (kind: 'coin' | 'fuel' | 'item') => void;
   /** Detector ping. Higher when the find is closer. */
   ping: (strength: number) => void;
@@ -85,6 +85,9 @@ const SURFACE_SLIP: Record<SurfaceId, number> = {
   rock: 196,
 };
 
+/** How bright the tyres sound on each surface, in Hz. */
+const TYRE_TONE: Record<SurfaceId, number> = { grass: 190, sand: 150, ice: 330, mud: 120, rock: 260 };
+
 export function createAudioEngine(): AudioEngine {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
@@ -100,6 +103,8 @@ export function createAudioEngine(): AudioEngine {
   let wind: AudioBufferSourceNode | null = null;
   let windGain: GainNode | null = null;
   let windTone: BiquadFilterNode | null = null;
+  let tyreGain: GainNode | null = null;
+  let tyreTone: BiquadFilterNode | null = null;
   let voice: EngineVoice = ENGINE_VOICES.jeep;
   let music: MusicPlayer | null = null;
   let ambienceOsc: OscillatorNode | null = null;
@@ -180,6 +185,15 @@ export function createAudioEngine(): AudioEngine {
     wind.connect(windTone);
     windTone.connect(windGain);
     windGain.connect(effectsBus);
+    // The same noise, low and dull, is the road under the tyres. It stops in the air, so a jump is heard as well as seen.
+    tyreTone = ctx.createBiquadFilter();
+    tyreTone.type = 'lowpass';
+    tyreTone.frequency.value = 160;
+    tyreGain = ctx.createGain();
+    tyreGain.gain.value = 0;
+    wind.connect(tyreTone);
+    tyreTone.connect(tyreGain);
+    tyreGain.connect(effectsBus);
     wind.start();
 
     music = createMusic(ctx, musicBus);
@@ -246,7 +260,7 @@ export function createAudioEngine(): AudioEngine {
       if (!audio || !ambienceOsc) return;
       ambienceOsc.frequency.setTargetAtTime(BIOME_AMBIENCE[biome], audio.currentTime, 0.2);
     },
-    engine(speed, throttle, isPlaying, slip = 0, brake = 0, surface = 'grass') {
+    engine(speed, throttle, isPlaying, slip = 0, brake = 0, surface = 'grass', grounded = true) {
       const audio = ensure();
       if (!audio || !engineOsc || !engineHarmonic || !engineGain || !slipOsc || !slipGain || !brakeGain || !brakeOsc || !ambienceGain) {
         return;
@@ -254,8 +268,11 @@ export function createAudioEngine(): AudioEngine {
       playing = isPlaying;
       const rpm = engineNote(voice, speed, throttle);
       const rushOfAir = Math.min(1, Math.max(0, Math.abs(speed) - 7) / 18);
-      windGain?.gain.setTargetAtTime(isPlaying ? 0.05 * rushOfAir * rushOfAir : 0, audio.currentTime, 0.12);
-      windTone?.frequency.setTargetAtTime(380 + rushOfAir * 900, audio.currentTime, 0.15);
+      windGain?.gain.setTargetAtTime(isPlaying ? 0.085 * rushOfAir * rushOfAir : 0, audio.currentTime, 0.12);
+      windTone?.frequency.setTargetAtTime(380 + rushOfAir * 1100, audio.currentTime, 0.15);
+      const roll = Math.min(1, Math.abs(speed) / 22);
+      tyreGain?.gain.setTargetAtTime(isPlaying && grounded ? 0.16 * roll * roll : 0, audio.currentTime, 0.05);
+      tyreTone?.frequency.setTargetAtTime(TYRE_TONE[surface] * (0.7 + roll * 0.9), audio.currentTime, 0.1);
       engineOsc.frequency.setTargetAtTime(rpm, audio.currentTime, 0.045);
       engineHarmonic.frequency.setTargetAtTime(rpm * 2.02, audio.currentTime, 0.05);
       const target = isPlaying ? 0.014 + throttle * 0.03 + Math.min(0.022, Math.abs(speed) * 0.0011) : 0;
@@ -369,6 +386,8 @@ export function createAudioEngine(): AudioEngine {
       wind?.disconnect();
       windTone?.disconnect();
       windGain?.disconnect();
+      tyreTone?.disconnect();
+      tyreGain?.disconnect();
       music?.dispose();
       ambienceOsc?.disconnect();
       ambienceGain?.disconnect();
@@ -390,6 +409,8 @@ export function createAudioEngine(): AudioEngine {
       wind = null;
       windTone = null;
       windGain = null;
+      tyreTone = null;
+      tyreGain = null;
       music = null;
       ambienceOsc = null;
       ambienceGain = null;

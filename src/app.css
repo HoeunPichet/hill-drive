@@ -4156,7 +4156,6 @@ fieldset {
 }
 
 .sr-fork button {
-  position: relative;
   display: flex;
   min-height: 56px;
   flex-direction: column;
@@ -4197,10 +4196,14 @@ fieldset {
   line-height: 1.2;
 }
 
+.sr-fork button > span {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .sr-fork kbd {
-  position: absolute;
-  top: 0.3rem;
-  right: 0.45rem;
+  flex: none;
   background: #f3ead4;
   padding: 0 0.45rem;
   color: #0c1411;

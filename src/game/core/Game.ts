@@ -37,7 +37,7 @@ import type {
 import { damp } from '../../shared/math';
 import { createAudioEngine, ENGINE_VOICES, type AudioEngine } from '../audio/sfx';
 import { collectNearby, pickupsForChunk, type Pickup } from '../gameplay/pickups';
-import { repeatPay, settleRun } from '../gameplay/economy';
+import { noteRunBests, repeatPay, settleRun } from '../gameplay/economy';
 import { applyAchievementUnlocks } from '../progression/achievements';
 import { addFuel, type FuelState } from '../gameplay/fuel';
 import {
@@ -135,7 +135,7 @@ import { contractById, contractProgress, contractRunCounts, settleContract, type
 import { masteryById, masteryProgress, settleMastery, type MasteryProof } from '../uncharted/mastery';
 import { GRAVITY_PRESETS, labIsStandardPhysics, labRecordKey, settleLabRun } from '../uncharted/lab';
 import {
-  buildRoute, CACHE_SPEED, coinArc, FORK_NOTICE, forkAt, JUNCTION_DISTANCE, onRoute, openCaches, ROUTE_COLORS, ROUTE_PREVIEWS, ROUTE_RISKY_GRIP, routeGoalMultiplier, routePreview,
+  buildRoute, CACHE_SPEED, coinArc, FORK_NOTICE, forkAt, JUNCTION_DISTANCE, onRoute, openCaches, ROUTE_COLORS, ROUTE_PREVIEWS, RIDGE_HELD, ROUTE_RISKY_GRIP, routePay, routePreview,
   type ActiveRoute,
 } from '../uncharted/routes';
 import { bossById, createDuel, duelHud, gatesWon, GATE_RUSH, settleBoss, stepDuel, type BossDef, type DuelState } from '../specials/bosses';
@@ -144,7 +144,7 @@ import {
   botWantsPower, createPowers, MAGNET_REACH, multiplierBonus, pickPower, POWER_UPS, powerActive, powerDrive, powersOnWreck, powerUpsForChunk, RACE_POWER_UPS, SHIELD_ROLL, SOLO_POWER_UPS, SPARE_COINS,
   stepPowers, timeScale, usePower, type PowerState, type PowerUpKind,
 } from '../specials/powerups';
-import { createSolo, type SoloRules } from '../specials/solo';
+import { createSolo, followPedal, type SoloRules } from '../specials/solo';
 import type { SpecialHud, SpecialResult, SpecialRun } from '../specials/types';
 import { formatSectorDelta, ghostTimeAtDistance, runSplits } from '../uncharted/sectors';
 import type { RouteChoice } from '../uncharted/state';
@@ -202,7 +202,7 @@ import {
   updateAbility,
   type AbilityState,
 } from '../gameplay/ability';
-import { careerStartRush, challengeById, evaluateChallenge } from '../progression/career';
+import { careerGold, careerStartRush, careerTimed, challengeById, evaluateChallenge } from '../progression/career';
 import {
   closeGhost,
   createGhostRecorder,
@@ -379,6 +379,8 @@ export class Game {
   private goals: GoalTracker = createGoalTracker();
   private joy: JoyContext = {};
   private route: ActiveRoute | null = null;
+  /** Hard landings at the start of the ridge line that is being driven, or null outside one. */
+  private ridgeFrom: number | null = null;
   /** The one junction of an expedition stage has been answered. */
   private routePicked = false;
   private forkIndex = 0;
@@ -441,6 +443,7 @@ export class Game {
       shake: this.save.settings.cameraShake,
       reducedMotion: this.save.settings.reducedMotion,
     });
+    this.view.setCalm(this.save.settings.reducedMotion);
     this.vehicleView = new VehicleView(this.tuning, this.save.cosmetics.paint, this.save.cosmetics.wheels, this.liveQuality, this.vehicleExtras());
     this.vehicleView.setDebug(this.showDebug);
     this.view.setDebug(this.showDebug);
@@ -483,6 +486,7 @@ export class Game {
       shake: save.settings.cameraShake,
       reducedMotion: save.settings.reducedMotion,
     });
+    this.view?.setCalm(save.settings.reducedMotion);
     this.controls?.setLayout(save.settings.controlLayout);
   }
 
@@ -690,6 +694,7 @@ export class Game {
         ? lab.distance
         : (this.challenge?.finishDistance ?? MODES[this.mode].finishDistance);
     this.route = null;
+    this.ridgeFrom = null;
     this.routePicked = false;
     this.forkIndex = 0;
     this.forkOpen = false;
@@ -858,6 +863,7 @@ export class Game {
     this.view.syncObstacles(this.obstacles);
     this.syncGhostVisual();
     this.view.particles.update(Math.max(frameDt, PHYSICS_DT));
+    this.view.speedLines.update(camPose.x, Math.max(floorY, camPose.y - 3), vx, vx / this.tuning.maxSpeed, Math.max(frameDt, PHYSICS_DT), !this.photoMode && !this.save.settings.reducedMotion);
     this.view.render(this.follow.camera);
 
     this.hudTimer += frameDt;
@@ -895,8 +901,8 @@ export class Game {
     if (tickRevival(this.soloRevival, PHYSICS_DT)) this.reviveSolo(false);
     const reviving = this.soloRevival.active;
     const input = this.controls.snapshot();
-    this.throttleApplied = damp(this.throttleApplied, reviving ? 0 : input.throttle, 15, PHYSICS_DT);
-    this.brakeApplied = damp(this.brakeApplied, reviving ? 0 : input.brake, 18, PHYSICS_DT);
+    this.throttleApplied = followPedal(this.throttleApplied, reviving ? 0 : input.throttle, 15, PHYSICS_DT, this.solo?.pedal);
+    this.brakeApplied = followPedal(this.brakeApplied, reviving ? 0 : input.brake, 18, PHYSICS_DT);
     if (reviving) {
       this.vehicle.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       this.vehicle.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
@@ -971,7 +977,7 @@ export class Game {
     const reach = powerActive(this.powers, 'magnet') ? MAGNET_REACH : undefined;
     const nearby = reviving ? NOTHING_NEAR : collectNearby(this.pickups, pose.x, pose.y, this.run.collectedIds, true, reach);
     if (nearby.coins || nearby.fuel) {
-      applyPickupRewards(this.run, nearby.coins + multiplierBonus(this.powers, nearby.coins), nearby.fuel);
+      applyPickupRewards(this.run, nearby.coins * routePay(this.routeAt(pose.x)).coins + multiplierBonus(this.powers, nearby.coins), nearby.fuel);
       this.audio.pickup(nearby.fuel ? 'fuel' : 'coin');
     }
     if (nearby.item) this.takeItem(nearby.item);
@@ -1026,7 +1032,7 @@ export class Game {
     }
 
     this.recordGhost(pose);
-    this.hint = this.solo ? (reviving ? `Revival in ${this.soloRevival.remaining.toFixed(1)} s` : '') : this.tutorialHint(
+    this.hint = this.solo ? '' : this.tutorialHint(
       this.run.distance,
       this.run.fuel.fuel / this.run.fuel.capacity,
       input,
@@ -1034,7 +1040,8 @@ export class Game {
       pitchFromPose(pose),
       Boolean(nearby.coins || nearby.fuel),
     );
-    if (!this.hint && !this.forkOpen) {
+    // Modes with their own rules have their own panel for what matters in them.
+    if (!this.hint && !this.forkOpen && !this.solo) {
       const ferry = this.obstacles.find((item) => item.kind === 'ferry' && item.x - pose.x < 18 && item.x - pose.x > -5);
       if (ferry) {
         this.hint =
@@ -1051,6 +1058,7 @@ export class Game {
       wheelspin(this.vehicle) * 8,
       this.brakeApplied,
       this.surface,
+      isGrounded(this.vehicle),
     );
 
     if (import.meta.env.DEV || this.showDebug) {
@@ -1132,8 +1140,9 @@ export class Game {
     const driving = throttle > 0.4 && speed > 6;
     if (!driving && wheelspin(vehicle) < 0.1) return;
     // One puff every third step per racer keeps the shared pool from recycling live dust.
-    if (Math.round(this.simTime / PHYSICS_DT) % 3 !== 0) return;
-    this.view.particles.burst(pose.x - 0.7, pose.y - 0.35, 1, 0.7, pose.z);
+    const fast = speed > this.tuning.maxSpeed * 0.75;
+    if (Math.round(this.simTime / PHYSICS_DT) % (fast && vehicle === this.vehicle ? 2 : 3) !== 0) return;
+    this.view.particles.burst(pose.x - 0.7, pose.y - 0.35, 1, fast ? 1.5 : 0.7, pose.z);
   }
 
   private syncChunks(x: number): void {
@@ -1197,7 +1206,7 @@ export class Game {
       );
       const from = index * CHUNK_LENGTH;
       if (this.powers.enabled) {
-        pickups.push(...powerUpsForChunk(from, from + CHUNK_LENGTH, this.seed, this.biome, this.mode, this.race ? RACE_POWER_UPS : SOLO_POWER_UPS));
+        pickups.push(...powerUpsForChunk(from, from + CHUNK_LENGTH, this.seed, this.biome, this.mode, this.race ? RACE_POWER_UPS : SOLO_POWER_UPS, this.solo?.itemSeed));
       }
       for (const pickup of pickups) {
         pickup.collected = collected?.has(pickup.id) ?? false;
@@ -1321,8 +1330,11 @@ export class Game {
     const beforeAchievements = new Set(this.save.achievements);
     const practice = this.mode === 'practice';
     const isolated = Boolean(this.joy.lab);
+    const goldTime = this.challenge ? careerGold(this.challenge, this.tuning) : undefined;
     const challengeOutcome = this.challenge
       ? evaluateChallenge(this.challenge, {
+          gold: goldTime,
+          hardLandings: this.run.hardLandings,
           finished,
           distance: this.run.distance,
           elapsed: this.run.elapsed,
@@ -1357,6 +1369,8 @@ export class Game {
       vehicleId: this.runVehicleId,
       courseSeed: this.courseScope(),
       cleanLandings: this.run.cleanLandings,
+      hardLandings: this.run.hardLandings,
+      careerGold: goldTime,
       flips: this.run.flips,
       finished,
       fuelLeft: this.run.fuel.fuel,
@@ -1419,7 +1433,8 @@ export class Game {
       goalBonus: score.goalBonus,
       medalBonus,
       repeatCut: pay.cut || undefined,
-      medalLimits: this.challenge || isolated ? undefined : (medalTimes(this.mode, this.biome, this.runVehicleId) ?? undefined),
+      goldNeedsSoft: this.challenge != null && careerTimed(this.challenge) && goldTime != null && this.run.elapsed <= goldTime && this.run.hardLandings > 0 ? this.run.hardLandings : undefined,
+      medalLimits: this.challenge && goldTime != null && careerTimed(this.challenge) ? { gold: goldTime, silver: this.challenge.silver, bronze: this.challenge.bronze } : this.challenge || isolated ? undefined : (medalTimes(this.mode, this.biome, this.runVehicleId) ?? undefined),
       splits,
       careerBonus,
       rotationBonus,
@@ -1506,7 +1521,7 @@ export class Game {
     if (!outcome.cleared) return;
     awardRushGoal(this.rush, ENCOUNTER_RUSH);
     if (this.race) return;
-    this.run.goalCoins += Math.round(outcome.coins * routeGoalMultiplier(this.routeAt(this.currPose.x)));
+    this.run.goalCoins += Math.round(outcome.coins * routePay(this.routeAt(this.currPose.x)).goals);
     if (outcome.fuel > 0) addFuel(this.run.fuel, outcome.fuel);
     const streak = noteGoalStreak(this.moments, outcome.streak, this.run.distance);
     if (streak) this.showMoment(streak.label);
@@ -1826,6 +1841,7 @@ export class Game {
       surface: this.surface,
       clearance: pose.y - heightAt(pose.x, this.seed, this.biome, this.mode),
       grounded,
+      pitch: 2 * Math.atan2(pose.qz, pose.qw),
       speed: (this.vehicle ? travelSpeed(this.vehicle) : 0),
       slip: this.vehicle ? wheelspin(this.vehicle) : 0,
       throttle,
@@ -2079,6 +2095,7 @@ export class Game {
 
   private takeRoute(choice: RouteChoice, startX: number): void {
     this.route = buildRoute(choice, startX, this.seed, this.biome, this.mode, [...this.encounters, ...this.courseJumps.map((jump) => ({ startX: jump.x - jump.hx, endX: jump.x + jump.hx }))]);
+    this.ridgeFrom = choice === 'risky' ? this.run!.hardLandings : null;
     this.jumps = [...this.courseJumps, ...this.route.ramps];
     this.showMoment(routePreview(choice).title);
     this.audio.goal(true, choice === 'safe' ? 1 : 2);
@@ -2097,6 +2114,13 @@ export class Game {
       this.showMoment(`Cache found +${caches.coins}`);
       this.view?.particles.burst(x, (this.currPose?.y ?? 0) + 0.4, 10);
     } else if (caches.missed && this.momentLabel === '') this.showMoment(`Too fast. Caches open below ${Math.round(CACHE_SPEED * 3.6)} km/h`);
+    if (this.ridgeFrom != null && this.route && x >= this.route.endX) {
+      const held = this.run.hardLandings === this.ridgeFrom;
+      this.ridgeFrom = null;
+      if (held) this.run.coins += RIDGE_HELD;
+      this.showMoment(held ? `Ridge line held +${RIDGE_HELD}` : 'Ridge line done. A hard landing cost the bonus');
+      this.audio.goal(held, 2);
+    }
     const pick = this.controls?.consumeFork() ?? null;
     if (!this.forksHere()) return;
     const next = forkAt(this.forkIndex);
@@ -2308,6 +2332,7 @@ export class Game {
         order: this.elimination.out.map((id) => names.get(id) ?? id),
       });
     }
+    if (this.elimination && settled) settled.result.seed = this.seed;
     if (settled) this.closeSpecial(settled, notify);
   }
 
@@ -2320,11 +2345,16 @@ export class Game {
     );
   }
 
+  private runBests(): Parameters<typeof noteRunBests>[1] {
+    const run = this.run!;
+    return { flips: run.flips, cleanLandings: run.cleanLandings, stuntChains: run.stuntChains, flowPeak: run.flow.peak, coinsCollected: run.coins };
+  }
+
   /** One way out for every mode with its own rules: unlocks, sound, and a result that carries the mode's own card. */
   private closeSpecial(settled: { save: SaveData; result: SpecialResult }, notify: boolean): void {
     if (!this.run) return;
     const before = new Set(this.save.achievements);
-    const unlocked = applyAchievementUnlocks(settled.save).save;
+    const unlocked = applyAchievementUnlocks(noteRunBests(settled.save, this.runBests())).save;
     // The race setup of a boss or an elimination is not the one the player picked for Bot Race.
     this.save = this.joy.keepRaceConfig ? { ...unlocked, raceConfig: this.joy.keepRaceConfig } : unlocked;
     const { result } = settled;
@@ -2795,11 +2825,9 @@ export class Game {
     this.hint =
       this.race.phase === 'countdown'
         ? 'Hold the line. The race starts after the countdown.'
-        : this.race.playerRevival.active
-          ? `Revival in ${this.race.playerRevival.remaining.toFixed(1)} s`
-          : this.race.playerFinished
-            ? 'Finished.'
-            : '';
+        : this.race.playerFinished
+          ? 'Finished.'
+          : '';
 
     this.audio.engine(
       travelSpeed(this.vehicle),
@@ -2808,7 +2836,12 @@ export class Game {
       wheelspin(this.vehicle) * 8,
       this.brakeApplied,
       this.surface,
+      isGrounded(this.vehicle),
     );
+
+    if (import.meta.env.DEV || this.showDebug) {
+      (window as Window & { __SR?: unknown }).__SR = this.debugPayload(this.currPose ?? readPose(this.vehicle), isGrounded(this.vehicle), this.throttleApplied);
+    }
   }
 
   /** Place changes charge Rush for whoever made the pass, rival or player. */
@@ -3120,7 +3153,7 @@ export class Game {
     const previousBest = this.save.raceStats.bestTimes[key] ?? null;
     const beforeAchievements = new Set(this.save.achievements);
     const settled = settleRace(
-      this.save,
+      noteRunBests(this.save, this.runBests()),
       this.run.runId,
       award,
       { ...this.race.config, biome: this.biome, vehicleId: this.runVehicleId },

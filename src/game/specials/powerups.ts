@@ -132,8 +132,11 @@ export function multiplierBonus(state: PowerState, coins: number): number {
 const FIRST_BOX = 62;
 const BOX_SPACING = 96;
 
-/** Item boxes stand on even ground, where taking one never forces a jump. The same course always has the same boxes. */
-export function powerUpsForChunk(chunkStart: number, chunkEnd: number, seed: number, biome: BiomeId, mode: ModeId, pool: PowerUpKind[]): Pickup[] {
+/**
+ * Item boxes stand on even ground, where taking one never forces a jump. The same course always has the boxes in the same
+ * places. `itemSeed` decides what is in them.
+ */
+export function powerUpsForChunk(chunkStart: number, chunkEnd: number, seed: number, biome: BiomeId, mode: ModeId, pool: PowerUpKind[], itemSeed = seed): Pickup[] {
   const out: Pickup[] = [];
   const first = Math.max(0, Math.floor((chunkStart - FIRST_BOX) / BOX_SPACING) - 1);
   const last = Math.ceil((chunkEnd - FIRST_BOX) / BOX_SPACING) + 1;
@@ -149,16 +152,30 @@ export function powerUpsForChunk(chunkStart: number, chunkEnd: number, seed: num
       }
     }
     if (x < chunkStart || x >= chunkEnd) continue;
-    out.push({ id: `p-${index}`, kind: 'item', item: boxKind(index, seed, pool), x, y: heightAt(x, seed, biome, mode) + 1.25, z: 0, collected: false });
+    out.push({ id: `p-${index}`, kind: 'item', item: boxKind(index, itemSeed, pool), x, y: heightAt(x, seed, biome, mode) + 1.25, z: 0, collected: false });
   }
   return out;
 }
 
-/** Never the same item twice in a row. */
-function boxKind(index: number, seed: number, pool: PowerUpKind[]): PowerUpKind {
-  const turn = Math.floor(hash2(0, seed + 907) * pool.length);
-  const step = pool.length % 2 === 0 ? pool.length - 1 : 2;
-  return pool[(turn + index * step) % pool.length]!;
+/**
+ * Every kind once in each round of boxes, in an order that changes from round to round and from seed to seed. Everybody on
+ * the course meets the same boxes, and no kind comes twice in a row.
+ */
+export function boxKind(index: number, seed: number, pool: PowerUpKind[]): PowerUpKind {
+  const round = Math.floor(index / pool.length);
+  const bag = shuffled(pool, seed, round);
+  if (round > 0 && bag[0] === shuffled(pool, seed, round - 1)[pool.length - 1]) [bag[0], bag[1]] = [bag[1]!, bag[0]!];
+  return bag[index - round * pool.length]!;
+}
+
+/** The last place of a bag never moves afterwards, so the next bag can be checked against it. */
+function shuffled(pool: PowerUpKind[], seed: number, round: number): PowerUpKind[] {
+  const bag = [...pool];
+  for (let i = bag.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(hash2(round * 16 + i, seed + 907) * (i + 1));
+    [bag[i], bag[j]] = [bag[j]!, bag[i]!];
+  }
+  return bag;
 }
 
 /** Rivals hold and use items by the same rules. They press the button when the item helps, never earlier. */

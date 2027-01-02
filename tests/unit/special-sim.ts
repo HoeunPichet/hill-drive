@@ -18,7 +18,7 @@ import { applyPickupRewards, clearAirState, createRun, updateRaceRunProgress } f
 import { collectNearby, pickupsForChunk, type Pickup } from '../../src/game/gameplay/pickups';
 import { beginRevival, completeRevival, createRevivalState, detectRevivalReason, safeRespawnX, safeRespawnY, tickRevival } from '../../src/game/race/revival';
 import { createPowers } from '../../src/game/specials/powerups';
-import type { SoloEvent, SoloRules } from '../../src/game/specials/solo';
+import { followPedal, type SoloEvent, type SoloRules } from '../../src/game/specials/solo';
 import type { SpecialHud } from '../../src/game/specials/types';
 
 const DT = 1 / 60;
@@ -102,7 +102,7 @@ export function driveSpecial(rules: SoloRules, options: { vehicle: VehicleId; dr
       slope: (x) => slopeAt(x, seed, 0.5, biome, mode), height: ground, hud: rules.hud(run.distance, run.elapsed), time: run.elapsed,
     };
     const input = revival.active ? { throttle: 0, brake: 0 } : options.driver(view);
-    throttle = damp(throttle, input.throttle, 15, DT);
+    throttle = followPedal(throttle, input.throttle, 15, DT, rules.pedal);
     brake = damp(brake, input.brake, 18, DT);
     const surface = surfaceProfile(pose.x, seed, biome);
     const weather = weatherAt(pose.x, seed, biome, null);

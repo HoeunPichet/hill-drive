@@ -8,6 +8,7 @@ import { Backdrop } from './backdrop';
 import type { CourseEvent } from '../events/director';
 import type { Pickup } from '../gameplay/pickups';
 import { ParticlePool } from '../effects/particles';
+import { SpeedLines } from '../effects/speedLines';
 import type { Encounter } from '../joy/director';
 import type { EncounterKind } from '../joy/state';
 import { GOAL_COLORS } from '../joy/goalArt';
@@ -213,6 +214,7 @@ export class WorldView {
   readonly scene = new THREE.Scene();
   readonly sun: THREE.DirectionalLight;
   particles: ParticlePool;
+  speedLines: SpeedLines;
   private readonly chunks = new Map<number, ChunkView>();
   private readonly obstacleMeshes = new Map<string, THREE.Object3D>();
   private readonly pickupDummy = new THREE.Object3D();
@@ -245,6 +247,8 @@ export class WorldView {
   private readonly puddleMat: THREE.MeshLambertMaterial;
   private readonly waterMat: THREE.MeshLambertMaterial;
   private quality: QualityPreset;
+  /** Reduced motion: nothing stands between the road and the camera, where it would rush by. */
+  private calm = false;
   private biome: BiomeId;
   private mode: ModeId = 'adventure';
   private chunkSeed = 0;
@@ -371,6 +375,8 @@ export class WorldView {
     this.scene.add(this.backdrop.group);
     this.particles = new ParticlePool(QUALITY[quality].particles, def.dirt);
     this.scene.add(this.particles.points);
+    this.speedLines = new SpeedLines(QUALITY[quality].speedLines);
+    this.scene.add(this.speedLines.mesh);
   }
 
   resize(width: number, height: number): void {
@@ -394,6 +400,9 @@ export class WorldView {
       this.particles = new ParticlePool(nextParticles, def.dirt);
       this.scene.add(this.particles.points);
     }
+    this.speedLines.dispose();
+    this.speedLines = new SpeedLines(QUALITY[quality].speedLines);
+    this.scene.add(this.speedLines.mesh);
     this.rebuildChunkExtras();
   }
 
@@ -428,6 +437,12 @@ export class WorldView {
   setAtmosphere(timeOfDay: TimeOfDay): void {
     this.timeOfDay = timeOfDay;
     this.applyBiomeLook(this.biome);
+  }
+
+  setCalm(calm: boolean): void {
+    if (this.calm === calm) return;
+    this.calm = calm;
+    this.rebuildChunkExtras();
   }
 
   setDebug(enabled: boolean): void {
@@ -714,7 +729,7 @@ export class WorldView {
     tinted.setMatrixAt(0, new THREE.Matrix4());
     tinted.setColorAt(0, new THREE.Color(0xffffff));
     group.add(tinted);
-    for (const material of [this.itemMat, this.eventMat, this.shoulderMat, this.terrainMat, this.logMat, this.puddleMat, this.waterMat]) {
+    for (const material of [this.itemMat, this.eventMat, this.shoulderMat, this.terrainMat, this.logMat, this.puddleMat, this.waterMat, this.speedLines.mesh.material as THREE.Material]) {
       group.add(new THREE.Mesh(speck, material));
     }
     group.traverse((obj) => {
@@ -784,6 +799,7 @@ export class WorldView {
     this.goalSigns.clear();
     this.sun.shadow.map?.dispose();
     this.particles.dispose();
+    this.speedLines.dispose();
     this.terrainMat.dispose();
     this.colliderMat.dispose();
     this.dirtMat.dispose();
@@ -1057,6 +1073,7 @@ export class WorldView {
         }
       }
     }
+    this.addRoadside(chunkIndex, seed, biome, mode, positions, colors, indices);
     if (chunkIndex === 0) {
       const base = positions.length / 3;
       const y = heightAt(0, seed, biome, mode);
@@ -1074,6 +1091,61 @@ export class WorldView {
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     return new THREE.Mesh(geometry, this.shoulderMat);
+  }
+
+  /**
+   * Tufts, reeds, and stones beside the road, and loose patches on it. The ones between the road and the camera pass about
+   * twice as fast as the road, which is what the eye reads as speed. They stay under the line of sight to the vehicle and
+   * belong to the shoulder mesh, so they cost no draw call.
+   */
+  private addRoadside(chunkIndex: number, seed: number, biome: BiomeId, mode: ModeId, positions: number[], colors: number[], indices: number[]): void {
+    const density = QUALITY[this.quality].decorations;
+    const grass = BIOMES[biome].grass;
+    const dirt = new THREE.Color(BIOMES[biome].dirt);
+    const rocky = biome === 'desert' || biome === 'volcanic';
+    const start = chunkIndex * CHUNK_LENGTH;
+    const add = (points: number[], shade: number, soil: number, tips = true) => {
+      const at = positions.length / 3;
+      positions.push(...points);
+      for (let i = 0; i < points.length / 3; i += 1) {
+        // Lighter tips keep a tuft apart from the ground behind it.
+        const light = shade * (i % 3 === 2 && tips ? 1.9 : 1);
+        colors.push((grass[0] * (1 - soil) + dirt.r * soil) * light, (grass[1] * (1 - soil) + dirt.g * soil) * light, (grass[2] * (1 - soil) + dirt.b * soil) * light);
+        indices.push(at + i);
+      }
+    };
+    const tufts = Math.round(46 * density);
+    for (let i = 0; i < tufts; i += 1) {
+      const pick = hash2(chunkIndex * 41 + i, seed + 811);
+      const x = start + ((i + pick) / tufts) * CHUNK_LENGTH;
+      const near = i % 3 !== 2;
+      if (near && this.calm) continue;
+      const depth = hash2(chunkIndex * 43 + i, seed + 821);
+      const z = near ? 5 + depth * 4.2 : -(4.9 + depth * 3);
+      const y = heightAt(x, seed, biome, mode) - (near ? 0.1 + Math.max(0, z - 6.4) * 0.17 : 0.1);
+      const size = 0.75 + hash2(chunkIndex * 47 + i, seed + 823) * 0.75;
+      const high = (rocky ? 0.34 : biome === 'snow' ? 0.42 : 0.6) * size;
+      const wide = (rocky ? 0.32 : 0.09) * size;
+      for (let blade = 0; blade < (rocky ? 2 : 3); blade += 1) {
+        const lean = (blade - 1) * 0.2 * size + (pick - 0.5) * 0.12;
+        const dx = (blade - 1) * 0.11 * size;
+        add([x + dx - wide, y, z, x + dx + wide, y, z + 0.04, x + dx + lean, y + high * (blade === 1 ? 1.2 : 0.9), z], i % 2 ? 0.5 : 1.25, rocky ? 0.75 : 0.05);
+      }
+    }
+    // Ruts and scuffs on the track itself, flat on the slope.
+    const scuffs = this.calm ? 0 : Math.round(16 * density);
+    for (let i = 0; i < scuffs; i += 1) {
+      const pick = hash2(chunkIndex * 53 + i, seed + 827);
+      const x = start + ((i + pick) / scuffs) * (CHUNK_LENGTH - 1.6);
+      const z = 1.1 + hash2(chunkIndex * 59 + i, seed + 829) * 2.7;
+      const long = 0.5 + pick;
+      const wide = 0.05 + pick * 0.1;
+      const a = heightAt(x, seed, biome, mode) + 0.025;
+      const b = heightAt(x + long, seed, biome, mode) + 0.025;
+      // Faint, so that nobody takes a rut for something to avoid.
+      const shade = i % 2 ? 0.84 : 1.12;
+      add([x, a, z - wide, x, a, z + wide, x + long, b, z + wide, x, a, z - wide, x + long, b, z + wide, x + long, b, z - wide], shade, 0.4, false);
+    }
   }
 
   /** Painted marker posts along both edges. They show speed and where the drivable track ends. */

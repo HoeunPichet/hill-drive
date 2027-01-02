@@ -91,11 +91,11 @@ export const UPGRADE_COST_GROWTH = 1.55;
 
 export const QUALITY: Record<
   QualityPreset,
-  { pixelRatioCap: number; shadows: boolean; decorations: number; fogFar: number; particles: number; tireMarks: boolean }
+  { pixelRatioCap: number; shadows: boolean; decorations: number; fogFar: number; particles: number; tireMarks: boolean; speedLines: number }
 > = {
-  low: { pixelRatioCap: 1.15, shadows: false, decorations: 0.45, fogFar: 78, particles: 10, tireMarks: false },
-  medium: { pixelRatioCap: 1.5, shadows: true, decorations: 0.75, fogFar: 96, particles: 28, tireMarks: false },
-  high: { pixelRatioCap: 2, shadows: true, decorations: 1, fogFar: 120, particles: 48, tireMarks: true },
+  low: { pixelRatioCap: 1.15, shadows: false, decorations: 0.45, fogFar: 78, particles: 10, tireMarks: false, speedLines: 8 },
+  medium: { pixelRatioCap: 1.5, shadows: true, decorations: 0.75, fogFar: 96, particles: 32, tireMarks: false, speedLines: 16 },
+  high: { pixelRatioCap: 2, shadows: true, decorations: 1, fogFar: 120, particles: 56, tireMarks: true, speedLines: 24 },
 };
 
 export const STARTER_VEHICLE: VehicleId = 'ridge-runner';

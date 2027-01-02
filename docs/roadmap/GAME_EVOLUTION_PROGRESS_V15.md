@@ -179,3 +179,9 @@ Boss Race, Elimination Race, Stunt Arena, Cargo Delivery, Treasure Expedition, r
 The owner made enjoyment the main design goal. Rivals race the player and talk, Endless has earlier and bigger jumps and goals that skill can clear, and speed, landings, wrecks, and engines have their own feedback. Measurements before and after: [PLAY_QUALITY.md](../testing/v15/PLAY_QUALITY.md). Whether it is fun still needs people. Larger ideas: [FUTURE_IDEAS.md](./FUTURE_IDEAS.md).
 
 The gates and open list further up describe 2027-01-01. Highlight playback stays deferred. V15 is not marked complete: release, human playtests, and device checks (`#12`) are open.
+
+## QA Round 3 — IMPLEMENTED 2027-01-02
+
+All ten findings of the third browser QA are fixed: pay for failed repeats, gold times per vehicle, new Elimination ridges with a rematch, a ridge line that pays and costs, shuffled Arcade items, Records from every mode, an Arcade card that adds up, no foreign hints, water that rewards smooth driving, and the route badge. Speed is shown by the roadside, camera, air, dust, and sound, and no vehicle is faster.
+
+Rows and causes: [tracker](../testing/v15/V15_REMEDIATION_TRACKER.md). Results, measurements, and the V16 recommendation: [FINAL_ACCEPTANCE_REPORT.md](../testing/v15/FINAL_ACCEPTANCE_REPORT.md). V15 is not marked complete: release, human playtests, and device checks (`#12`) are open.

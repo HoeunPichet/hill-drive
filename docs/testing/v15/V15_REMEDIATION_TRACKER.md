@@ -1,12 +1,12 @@
 # Summit Rush V15 — Remediation tracker
 
-Sources: [`CHROME_QA_ROUND_1.md`](./CHROME_QA_ROUND_1.md) and [`CHROME_QA_ROUND_2.md`](./CHROME_QA_ROUND_2.md), both kept as received. Result: [`FINAL_ACCEPTANCE_REPORT.md`](./FINAL_ACCEPTANCE_REPORT.md). Causes and measurements: [`CODE_AUDIT_ROUND_1.md`](./CODE_AUDIT_ROUND_1.md).
+Sources: [`CHROME_QA_ROUND_1.md`](./CHROME_QA_ROUND_1.md), [`CHROME_QA_ROUND_2.md`](./CHROME_QA_ROUND_2.md), and [`CHROME_QA_ROUND_3.md`](./CHROME_QA_ROUND_3.md), all kept as received. Result: [`FINAL_ACCEPTANCE_REPORT.md`](./FINAL_ACCEPTANCE_REPORT.md). Causes and measurements: [`CODE_AUDIT_ROUND_1.md`](./CODE_AUDIT_ROUND_1.md).
 
-Round 1 work is on GitHub `main` as `c949697`. The owner approved putting the Round 2 work, the mandatory features, and the play quality pass on `main` on 2027-01-02.
+Round 1 work is on GitHub `main` as `c949697`. The owner approved putting the Round 2 work, the mandatory features, and the play quality pass on `main` on 2027-01-02 (`5881b7d`). The owner approved the Round 3 work for `main` the same day.
 
 **Status:** FIXED means changed and checked by the evidence named. PARTLY means some of it is open. **Evidence:** U is a unit or simulation test, B is a permanent browser test, P is a look at the running game by the developer. None of it is a human playtest.
 
-**Issues:** #116 BUG-01 and driving. #117 BUG-03. #118 BUG-02. #119 BUG-04 to 09, 12, 13, 14, 16, 18, 19. #120 BUG-10, 11, 15, 17 and most UX rows. #121 UX-02, 03, 08. #81 the special modes and power-ups. #110 route forks. #118 is closed: Round 2 confirmed it. #122 N-03, N-05, and the findings of the last pass. The others stay open until the Round 2 work is released.
+**Issues:** #116 BUG-01 and driving. #117 BUG-03. #118 BUG-02. #119 BUG-04 to 09, 12, 13, 14, 16, 18, 19. #120 BUG-10, 11, 15, 17 and most UX rows. #121 UX-02, 03, 08. #81 the special modes and power-ups. #110 route forks. #118 is closed: Round 2 confirmed it. #122 N-03, N-05, and the findings of the last pass. Those issues are closed since the Round 2 work was released. #123 Round 3.
 
 ## Bugs
 
@@ -53,6 +53,32 @@ Round 1 work is on GitHub `main` as `c949697`. The owner approved putting the Ro
 | NEW braking | High | Found here: suspension 4 and 5 took a stop from 2.0 to 4.45 s | A stiff damper moves the axle load every step, and the brake read that as a lifted rear | `vehicle.ts`, `config.ts` | U: 11 vehicles, 8 upgrade mixes, 3 grades, 2 surfaces | FIXED |
 | NEW adaptive | Medium | Found here | On a screen capped near 32 FPS, quality fell to Low and stayed there | `adaptive.ts` | U | FIXED |
 | 32 FPS | | Yes: a blank page shows 31.3 ms too | Remote Desktop display on the test computer | None | Measured in three browsers | NOT THE GAME |
+
+## Round 3
+
+Source: [`CHROME_QA_ROUND_3.md`](./CHROME_QA_ROUND_3.md), kept as received. Issue: #123. U is `v15-round3.test.ts`, B is `v15-round3.spec.ts`, P is scripted play on the production build.
+
+| ID | Verified | Root cause | What changed | Evidence | Status |
+| --- | --- | --- | --- | --- | --- |
+| N-01 | Yes | A failed repeat kept half its pay and ended sooner, so it paid more per minute | A failed job pays a quarter after the first try, also when it went further than before. The first try pays in full | U: on every contract, no failed repeat pays as much as the cheapest finished one | FIXED |
+| N-02 | Yes: an upgraded vehicle is simply faster than a fixed gold time | One gold time for every vehicle | Gold is scaled to the vehicle and its engine level, and needs a run without a hard landing. Silver and bronze stay the same for everybody, and a gold already won stays | U: 33 vehicle and upgrade mixes on nine courses. Gas held: gold in 0 of 297. Skilled: 278 | FIXED, 19 mixes noted below |
+| R3-01 | Yes | One seed per environment | A new checked ridge after every settled race, the same one for all four racers. "New ridge" and "Rematch, same ridge" on the results | U, B | FIXED |
+| R3-02 | Yes: about the same coins and time on every route | 40% on a few goals was all the ridge line gave | See [SPECIAL_MODES](./SPECIAL_MODES.md). The text says it is one road driven in three ways. It always was: there are no separate roads | U, B | FIXED |
+| R3-03 | Yes | The order came from the course seed, which never changes in Arcade | A shuffled bag per round, seeded by the run: every item once per round, never twice in a row, box places unchanged | U | FIXED |
+| R3-04 | Yes | The special modes and Bot Race never reported their bests | All modes report flips, clean landings, chains, Flow, and coins. Labels say "any mode" | U, B | FIXED |
+| R3-05 | Yes: 335 coins shown, 320 paid | Road coins count half, distance is capped at 260, and a new best adds 60, but the card named none of it | One line per source and deduction. The lines add up to the pay. The pay itself did not change | U, B | FIXED |
+| R3-06 | Yes | The ferry hint ran in every solo mode | Special modes show only their own panel | Read, P | FIXED |
+| R3-07 | Yes | The spill looked at how fast the pedal moved, and short taps averaged out | Water follows the pull of the vehicle, and with a liquid load the gas follows the foot slowly | U, P: table in SPECIAL_MODES | FIXED |
+| R3-08 | Yes | The badge was laid over the title | The badge has its own column | B: seven screen sizes from 1280 by 720 to 360 by 640 | FIXED |
+| Speed | Yes | Little passed close to the camera, and the view hardly changed | See [PLAY_QUALITY](./PLAY_QUALITY.md) | U, P, measured picture change | CHANGED. Whether it feels fast needs people |
+
+Found while playing the content Round 3 could not reach, and fixed:
+
+- Elimination named the gap to the nearest rival as the gap to the last one, and could show it as negative.
+- A delivery that ended with an empty tank advised slowing down before crests.
+- A wreck showed its revival time twice.
+
+Gold that none of the five simulated hands reached (19 of 297): mostly on Frozen Clock and the other clock course. In about half of them every simulated run had a hard landing, in the rest the best one was 0.1 to 0.5 s short. Whether a person can reach gold there is not known. Silver is always open.
 
 ## Interface
 
@@ -110,6 +136,6 @@ Closer races, rival lines, bigger Endless jumps, reachable goals, and stronger f
 
 1. Playback of highlights after a race: P2, documented deferral.
 2. Real phone, gamepad, and 60 Hz panel: #12.
-3. 32 FPS: reproduced and explained. See Round 2.
+3. 32 FPS: explained by the screen of the test computer. Measured again in the [final report](./FINAL_ACCEPTANCE_REPORT.md).
 4. T-05: how the bikes feel needs people.
 5. Five human playtests, which Round 2 asks for before a commercial release.

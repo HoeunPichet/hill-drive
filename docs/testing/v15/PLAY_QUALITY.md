@@ -51,6 +51,30 @@ Endless, 32 drives: four vehicles, four maps, two drivers.
 | Longest quiet stretch, skilled / gas | 28 s / 29 s | 21 s / 27 s |
 | Distance, skilled / gas | 1,254 m / 931 m | 1,254 m / 913 m |
 
+## Sense of speed, Round 3
+
+Round 3 gave it 4 of 10 for the third time and saw no change. No vehicle became faster. What changed:
+
+| Part | Change |
+| --- | --- |
+| Roadside | Grass, reeds, or stones between the road and the camera and behind the road, and ruts on the track. What stands near the camera passes faster than the road. It is part of the ground mesh, so no extra draw call |
+| Camera | The view widens by 13 degrees at top speed, was 7. It sinks by up to 0.75 m, lags a launch by up to 0.9 m, and closes in on a stop |
+| Air | Thin streaks that stay still in the world, from 62% of the top speed. One draw call |
+| Dust | Denser and wider above 75% of the top speed |
+| Sound | Louder wind, and tyre noise that depends on the surface and stops in the air |
+
+With reduced motion the camera effects, the streaks, the ruts, and the new plants between the road and the camera are off. Low graphics shows fewer of each.
+
+How much of the picture changes from one frame to the next, lower half, same course and held gas, High, before and after:
+
+| Countryside | Desert | Snow | Jungle | Volcanic |
+| --- | --- | --- | --- | --- |
+| 2.18 to 2.91 | 1.09 to 1.67 | 2.63 to 3.33 | 1.88 to 2.54 | 1.70 to 2.78 |
+
+With reduced motion, Countryside went from 2.07 to 2.20. Pictures of the same place: [before](./images/final/speed-before.jpg), [after](./images/final/speed-after.jpg).
+
+That shows more movement on the screen. It does not show that the game feels faster.
+
 ## Tried and changed again
 
 - **Throwing jumps from the start.** Drivers who hold the gas were wrecked within 300 m in 10 of 110 drives, against 2 before. Starting them at 320 m brought this to 3.

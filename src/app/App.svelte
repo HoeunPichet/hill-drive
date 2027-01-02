@@ -63,7 +63,7 @@
   } from '../game/gameplay/economy';
   import { ACHIEVEMENTS, ACHIEVEMENT_CATEGORIES, achievementHasProgress, achievementProgress, applyAchievementUnlocks, nearestAchievements, type AchievementCategory } from '../game/progression/achievements';
   import AchievementBadge from './AchievementBadge.svelte';
-  import { CAREER_CHALLENGES, CAREER_START_RUSH, careerStartRush, challengeUnlocked, nextChallenge } from '../game/progression/career';
+  import { CAREER_CHALLENGES, CAREER_START_RUSH, careerGold, careerStartRush, challengeUnlocked, nextChallenge } from '../game/progression/career';
   import { makeCustomChallenge, upsertCustomChallenge } from '../game/progression/custom';
   import { localDateKey, localWeekKey, rotationHistory, weeklyChallenge } from '../game/progression/rotation';
   import { MODES, medalTimes } from '../game/modes/modes';
@@ -138,13 +138,13 @@
   import { CLEAN_LANDING_HELP } from '../game/gameplay/run';
   import { contractById, contractSeed, type ContractDef } from '../game/uncharted/contracts';
   import { upsertLabConfig } from '../game/uncharted/lab';
-  import { ROUTE_PREVIEWS } from '../game/uncharted/routes';
+  import { FORK_LENGTH, ROUTE_PREVIEWS } from '../game/uncharted/routes';
   import type { LabConfig, RouteChoice } from '../game/uncharted/state';
   import { formatSectorDelta } from '../game/uncharted/sectors';
   import { masteryById, type MasteryDef } from '../game/uncharted/mastery';
   import { BOSSES, bossById, bossGate } from '../game/specials/bosses';
   import { SPECIAL_COPY, SPECIAL_KINDS, specialCards, specialSummary } from '../game/specials/boards';
-  import { ELIMINATION_DISTANCE, ELIMINATION_FIELD } from '../game/specials/elimination';
+  import { ELIMINATION_DISTANCE, ELIMINATION_FIELD, eliminationSeed } from '../game/specials/elimination';
   import { POWER_UPS } from '../game/specials/powerups';
   import type { SpecialKind } from '../game/specials/types';
   import { trophyName } from '../game/progression/trophies';
@@ -828,7 +828,7 @@
   }
 
   /** A mode with rules of its own. Bosses and elimination use the race loop, the others a solo run. */
-  async function startSpecial(kind: SpecialKind, id: string) {
+  async function startSpecial(kind: SpecialKind, id: string, sameRidge: number | null = null) {
     specialError = null;
     specialKind = kind;
     const card = specialCards(save, kind).find((item) => item.id === id);
@@ -847,8 +847,9 @@
     }
     if (kind === 'elimination') {
       cupRace = false;
-      const biome = save.selectedBiome;
-      const seed = pickFreshRaceSeed(biome, save.lastRaceSeed, ELIMINATION_DISTANCE);
+      const again = sameRidge != null && liveRace ? liveRace : null;
+      const biome = again?.config.biome ?? save.selectedBiome;
+      const seed = again ? sameRidge! : eliminationSeed(save, biome, liveRace?.seed ?? null);
       await launchRace({ difficulty: id as RaceDifficulty, distance: ELIMINATION_DISTANCE, opponents: ELIMINATION_FIELD - 1, biome, vehicleId }, seed, { special }, false);
       return;
     }
@@ -1149,7 +1150,8 @@
 
   function medalTargets(challenge: (typeof CAREER_CHALLENGES)[number]): string {
     if (challenge.objective === 'time' || challenge.objective === 'finish') {
-      return `Gold ${challenge.gold}s · Silver ${challenge.silver}s · Bronze ${challenge.bronze}s`;
+      const gold = careerGold(challenge, applyUpgrades(VEHICLES[save.selectedVehicle], save.upgrades, save.tuningPreset));
+      return `Gold ${gold} s without a hard landing · Silver ${challenge.silver} s · Bronze ${challenge.bronze} s`;
     }
     if (challenge.objective === 'landings') {
       return `Gold ${challenge.gold} · Silver ${challenge.silver} · Bronze ${challenge.bronze} landings`;
@@ -1163,7 +1165,7 @@
   const GOLD_HELP = 'Full gas rarely earns more than silver. Gold takes Rush on a climb and landings along the slope, and engine upgrades help.';
 
   function careerAdvice(challenge: (typeof CAREER_CHALLENGES)[number]): string {
-    if (careerStartRush(challenge)) return `Rush starts ${CAREER_START_RUSH}% charged. One well-timed Rush is the way to gold.`;
+    if (careerStartRush(challenge)) return `Rush starts ${CAREER_START_RUSH}% charged. The gold time is set for your ${VEHICLES[save.selectedVehicle].name} and its engine. One well-timed Rush and soft landings win it.`;
     if (challenge.objective === 'landings') return CLEAN_LANDING_HELP;
     if (challenge.objective === 'fuel') return 'Lift off the gas on every downhill and roll.';
     return 'Save fuel on the downhills and pick up every red can.';
@@ -2145,8 +2147,8 @@
           <h3 class="sr-subhead">Driving record</h3>
           <div class="sr-stat-grid">
             <article class="sr-stat-card"><p class="sr-kicker">Runs settled</p><p class="sr-num mt-1 text-3xl">{save.stats.totalRuns}</p></article>
-            <article class="sr-stat-card"><p class="sr-kicker">Most flips in a run</p><p class="sr-num mt-1 text-3xl">{save.stats.bestFlips}</p></article>
-            <article class="sr-stat-card"><p class="sr-kicker">Most clean landings in a run</p><p class="sr-num mt-1 text-3xl">{save.stats.bestCleanLandings}</p></article>
+            <article class="sr-stat-card"><p class="sr-kicker">Most flips in a run, any mode</p><p class="sr-num mt-1 text-3xl">{save.stats.bestFlips}</p></article>
+            <article class="sr-stat-card"><p class="sr-kicker">Most clean landings in a run, any mode</p><p class="sr-num mt-1 text-3xl">{save.stats.bestCleanLandings}</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Most stunt chains in a run</p><p class="sr-num mt-1 text-3xl">{save.stats.bestStuntChains}</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Local courses</p><p class="sr-num mt-1 text-3xl">{save.customChallenges.length} / 8</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Bot Race</p><p class="mt-1 text-sm">{save.raceStats.races} {save.raceStats.races === 1 ? 'race' : 'races'} · {save.raceStats.wins} {save.raceStats.wins === 1 ? 'win' : 'wins'} · {save.raceStats.podiums} {save.raceStats.podiums === 1 ? 'podium' : 'podiums'} · {save.raceStats.losses} {save.raceStats.losses === 1 ? 'loss' : 'losses'}</p></article>
@@ -2478,12 +2480,12 @@
   {/if}
 
   {#if hud.fork && screen === 'playing' && !photoHudHidden}
-    <div class="sr-fork" role="group" aria-label="Fork ahead" data-testid="fork-banner">
-      <p><strong>Fork in {hud.fork.metres} m</strong> <span>Marked trail if you do not choose</span></p>
+    <div class="sr-fork" role="group" aria-label="Choose how to drive the next stretch" data-testid="fork-banner">
+      <p><strong>Pick your line in {hud.fork.metres} m</strong> <span>One road, three ways to drive the next {FORK_LENGTH} m. Marked trail if you do not choose</span></p>
       <div>
         {#each ROUTE_PREVIEWS as route, index}
           <button class={`is-${route.id}`} data-testid={`fork-${route.id}`} onpointerdown={(e) => { e.preventDefault(); game?.chooseFork(route.id); }} onclick={() => game?.chooseFork(route.id)}>
-            {#if !touchPlay}<kbd>{index + 1}</kbd>{/if}<strong>{route.title}</strong><small>{route.risk} risk · {route.reward}</small>
+            <span>{#if !touchPlay}<kbd>{index + 1}</kbd>{/if}<strong>{route.title}</strong></span><small>{route.risk} risk · {route.reward}</small>
           </button>
         {/each}
       </div>
@@ -2567,6 +2569,7 @@
       currency={save.currency}
       {unlocks}
       onagain={() => void specialAgain()}
+      onrematch={(seed) => void startSpecial('elimination', result!.special!.id, seed)}
       onboard={() => leaveGameplay('special')}
       ongarage={() => { game?.suspend(); openGarage(); }}
       onmenu={() => leaveGameplay('menu')}
@@ -2667,10 +2670,11 @@
               {#if result.reason === 'finish' && result.medalLimits}
                 <ul class="sr-medal-gaps" data-testid="results-medal-gaps">
                   {#each [['Gold', result.medalLimits.gold], ['Silver', result.medalLimits.silver], ['Bronze', result.medalLimits.bronze]] as const as [name, limit]}
-                    <li class={[`is-${name.toLowerCase()}`, result.elapsed <= limit ? 'is-won' : '']}><span>{name} {limit.toFixed(1)} s</span><strong class="sr-num">{result.elapsed <= limit ? 'Beaten' : `${(result.elapsed - limit).toFixed(1)} s off`}</strong></li>
+                    <li class={[`is-${name.toLowerCase()}`, result.elapsed <= limit && !(name === 'Gold' && result.goldNeedsSoft) ? 'is-won' : '']}><span>{name} {limit.toFixed(1)} s</span><strong class="sr-num">{result.elapsed <= limit ? (name === 'Gold' && result.goldNeedsSoft ? 'Hard landing' : 'Beaten') : `${(result.elapsed - limit).toFixed(1)} s off`}</strong></li>
                   {/each}
                 </ul>
               {/if}
+              {#if result.goldNeedsSoft}<p class="sr-muted text-sm" data-testid="results-gold-soft">Fast enough for gold, but {result.goldNeedsSoft === 1 ? 'one landing was' : `${result.goldNeedsSoft} landings were`} too hard. Meet the road along its slope.</p>{/if}
               {#if result.splits?.length}
                 <div class="sr-splits" data-testid="results-splits">
                   <p class="sr-kicker">{result.splits.some((item) => item.delta != null) ? 'Against your best run' : 'Your pace by quarter'}</p>
@@ -2711,7 +2715,7 @@
               {/each}
               {#if result.repeatCut}<p class="sr-results-line" data-testid="results-repeat"><span>Repeat of a known course</span><span class="sr-num">-{result.repeatCut}</span></p>{/if}
             </details>
-            {#if result.repeatCut}<p class="sr-muted text-sm">This vehicle has driven this course before, so the run paid half. A better time, a better medal, or a new course pays in full.</p>{/if}
+            {#if result.repeatCut}<p class="sr-muted text-sm">This vehicle has driven this course before, so the run paid {result.activity && !result.activity.cleared ? 'a quarter: a job that was not finished never pays more than one that was' : 'half'}. A better time, a better medal, or a new course pays in full.</p>{/if}
           {/if}
         </div>
 

@@ -7,7 +7,10 @@ import type { RouteChoice } from './state';
 
 /** The one junction of an expedition stage. It pauses the run. */
 export const JUNCTION_DISTANCE = 168;
-/** Free Endless Adventure forks again and again, and the road does not stop for it. */
+/**
+ * Free Endless Adventure asks again and again, and the road does not stop for it. There is one road: a choice decides what
+ * the crew put on the next stretch and how it pays, not where the road goes.
+ */
 export const FORK_FIRST = 300;
 export const FORK_SPACING = 600;
 export const FORK_LENGTH = 220;
@@ -26,8 +29,8 @@ export interface RoutePreview {
 
 export const ROUTE_PREVIEWS: RoutePreview[] = [
   { id: 'safe', title: 'Marked trail', risk: 'Low', reward: 'A fuel can', blurb: 'The crew cleared the rocks and logs. A full can stands halfway.' },
-  { id: 'risky', title: 'Ridge line', risk: 'High', reward: 'Coin arcs and richer goals', blurb: 'Two launch ramps with coins over them. The road is looser, and trail goals pay 40% more.' },
-  { id: 'explore', title: 'Overlook', risk: 'Medium', reward: 'Three hidden caches', blurb: 'Caches beside the road open only when you roll past slowly. They cost time and fuel.' },
+  { id: 'risky', title: 'Ridge line', risk: 'High', reward: 'Double coins, richer goals', blurb: 'Launch ramps with coins over them, on a looser road with no fuel can. Coins count double, trail goals pay 40% more, and a stretch without a hard landing adds 15.' },
+  { id: 'explore', title: 'Overlook', risk: 'Medium', reward: 'Three caches, 15 coins each', blurb: 'Caches beside the road open only when you roll past slowly. They cost time and fuel.' },
 ];
 
 export function routePreview(id: RouteChoice): RoutePreview {
@@ -36,15 +39,21 @@ export function routePreview(id: RouteChoice): RoutePreview {
 
 export const ROUTE_COLORS: Record<RouteChoice, number> = { safe: 0x5fbf72, risky: 0xff7a2e, explore: 0x4fb4e6 };
 
-export function routeGoalMultiplier(choice: RouteChoice | null): number {
-  return choice === 'risky' ? 1.4 : 1;
+/** Every coin on the ridge line counts this many times, and a trail goal there pays this much more. */
+export const RIDGE_COINS = 2;
+export const RIDGE_GOALS = 1.4;
+/** For a ridge line without a hard landing. It is what a driver gives up by holding the gas over both ramps. */
+export const RIDGE_HELD = 15;
+
+export function routePay(choice: RouteChoice | null): { coins: number; goals: number } {
+  return choice === 'risky' ? { coins: RIDGE_COINS, goals: RIDGE_GOALS } : { coins: 1, goals: 1 };
 }
 
-export const ROUTE_RISKY_GRIP = 0.94;
+export const ROUTE_RISKY_GRIP = 0.88;
 const SAFE_FUEL = 18;
 const ARC_COINS = 5;
-/** Coins in one cache. Three of them are worth about what a good driver earns on the ramps. */
-export const CACHE_COINS = 9;
+/** Coins in one cache. Stopping for all three pays less than a clean ridge line and more than the marked trail. */
+export const CACHE_COINS = 15;
 export const CACHE_SPEED = 5.5;
 export const CACHE_REACH = 3;
 

@@ -11,6 +11,11 @@ export interface SpecialRun {
   seed?: number;
 }
 
+export interface PedalPace {
+  down: number;
+  up: number;
+}
+
 export type CargoGrade = 'S' | 'A' | 'B' | 'C';
 
 export interface BossRecord {
@@ -76,6 +81,8 @@ export interface SpecialResult {
   stars: number | null;
   medal?: Medal;
   grade?: CargoGrade | null;
+  /** Course of an elimination, for a rematch on the same ridge. */
+  seed?: number;
   lines: { label: string; value: string }[];
   best: string;
   newBest: boolean;

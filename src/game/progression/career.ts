@@ -1,10 +1,50 @@
-import type { CareerChallenge, Medal, ModeId, SaveData } from '../../shared/types';
+import { VEHICLES } from '../../shared/config';
+import type { CareerChallenge, Medal, ModeId, SaveData, VehicleId, VehicleTuning } from '../../shared/types';
 
 /** Rush on the start line of a timed career course. They end before the meter could fill from driving alone. */
 export const CAREER_START_RUSH = 70;
 
 export function careerStartRush(challenge: CareerChallenge | null): number {
-  return challenge && (challenge.objective === 'finish' || challenge.objective === 'time') ? CAREER_START_RUSH : 0;
+  return challenge && careerTimed(challenge) ? CAREER_START_RUSH : 0;
+}
+
+/**
+ * Time on the timed courses against a factory Trail Jeep, factory and with engine level 5. Measured with the throttle held
+ * on all nine courses (tests/unit/v15-round3.test.ts keeps it honest). Without it, a fast vehicle won gold by weight of
+ * engine alone.
+ */
+const CAREER_PACE: Record<VehicleId, [number, number]> = {
+  'ridge-runner': [1, 0.899],
+  'summit-buggy': [0.877, 0.787],
+  'peak-hauler': [1.095, 1.011],
+  'rally-car': [0.851, 0.749],
+  'monster-truck': [1.076, 0.985],
+  'dirt-bike': [1.008, 0.871],
+  'adventure-bike': [1.095, 0.95],
+  'modern-rally': [0.84, 0.745],
+  'adventure-suv': [0.974, 0.875],
+  'performance-pickup': [1.034, 0.947],
+  'electric-offroader': [0.926, 0.839],
+};
+/** A little under the measured pace, because on some courses a vehicle beat its average with the throttle simply held. */
+const PACE_MARGIN = 0.985;
+/** The steep ice of Frozen Clock holds light vehicles back more than the other courses do. */
+const ICE_PACE: Partial<Record<VehicleId, number>> = { 'summit-buggy': 1.045, 'rally-car': 1.02, 'dirt-bike': 1.06, 'modern-rally': 1.035 };
+/** Engine force at level 5 against the factory one. */
+const PACE_ENGINE = 1.4;
+
+export function careerTimed(challenge: CareerChallenge): boolean {
+  return challenge.objective === 'finish' || challenge.objective === 'time';
+}
+
+/** Gold time for the vehicle that drives. Silver and bronze are the same for everybody, so a new player is never shut out. */
+export function careerGold(challenge: CareerChallenge, tuning: VehicleTuning): number {
+  if (!careerTimed(challenge)) return challenge.gold;
+  const [stock, tuned] = CAREER_PACE[tuning.id];
+  const engine = tuning.engineForce / VEHICLES[tuning.id].engineForce;
+  const pace = stock * Math.pow(engine, Math.log(tuned / stock) / Math.log(PACE_ENGINE));
+  const own = pace === 1 ? 1 : pace * PACE_MARGIN * (challenge.id === 'adv-snow-time' ? (ICE_PACE[tuning.id] ?? 1) : 1);
+  return Math.min(challenge.silver, Math.round(challenge.gold * own * 10) / 10);
 }
 
 export const CAREER_CHALLENGES: CareerChallenge[] = [
@@ -236,11 +276,11 @@ export function nextChallenge(save: SaveData): CareerChallenge | null {
 
 export function evaluateChallenge(
   challenge: CareerChallenge,
-  input: { finished: boolean; distance: number; elapsed: number; cleanLandings: number; fuelLeft: number },
+  input: { finished: boolean; distance: number; elapsed: number; cleanLandings: number; fuelLeft: number; gold?: number; hardLandings?: number },
 ): { complete: boolean; medal: Medal; score: number } {
-  if (challenge.objective === 'finish' || challenge.objective === 'time') {
+  if (careerTimed(challenge)) {
     if (!input.finished) return { complete: false, medal: 'none', score: input.elapsed };
-    const medal = medalFromTime(input.elapsed, challenge);
+    const medal = medalFromTime(input.elapsed, { ...challenge, gold: input.gold ?? challenge.gold }, !input.hardLandings);
     return { complete: true, medal, score: input.elapsed };
   }
   if (challenge.objective === 'distance') {
@@ -255,8 +295,9 @@ export function evaluateChallenge(
   return { complete, medal: complete ? medalFromHigh(input.fuelLeft, challenge) : 'none', score: input.fuelLeft };
 }
 
-function medalFromTime(elapsed: number, challenge: CareerChallenge): Medal {
-  if (elapsed <= challenge.gold) return 'gold';
+/** Gold is a fast run that also lands softly. Speed alone is worth silver. */
+function medalFromTime(elapsed: number, challenge: CareerChallenge, soft: boolean): Medal {
+  if (soft && elapsed <= challenge.gold) return 'gold';
   if (elapsed <= challenge.silver) return 'silver';
   if (elapsed <= challenge.bronze) return 'bronze';
   return 'none';

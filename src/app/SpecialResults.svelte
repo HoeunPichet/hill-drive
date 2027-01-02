@@ -17,13 +17,14 @@
     currency,
     unlocks,
     onagain,
+    onrematch,
     onboard,
     ongarage,
     onmenu,
-  }: { run: RunResult; special: SpecialResult; currency: number; unlocks: Snippet; onagain: () => void; onboard: () => void; ongarage: () => void; onmenu: () => void } = $props();
+  }: { run: RunResult; special: SpecialResult; currency: number; unlocks: Snippet; onagain: () => void; onrematch: (seed: number) => void; onboard: () => void; ongarage: () => void; onmenu: () => void } = $props();
 
   const boss = $derived(special.kind === 'boss' ? bossById(special.id) : null);
-  const again = $derived({ boss: special.cleared ? 'Rematch' : 'Try again', elimination: 'Race again', stunt: 'Another round', cargo: 'Deliver again', treasure: 'Go out again', arcade: 'Run again' }[special.kind]);
+  const again = $derived({ boss: special.cleared ? 'Rematch' : 'Try again', elimination: 'New ridge', stunt: 'Another round', cargo: 'Deliver again', treasure: 'Go out again', arcade: 'Run again' }[special.kind]);
 </script>
 
 <div class="sr-dialog-scrim" data-testid="results-screen">
@@ -72,6 +73,7 @@
 
     <div class="sr-results-actions">
       <UiButton variant="primary" testid="results-retry" onclick={onagain}>{again}</UiButton>
+      {#if special.seed != null}<UiButton testid="results-same-ridge" onclick={() => onrematch(special.seed!)}>Rematch, same ridge</UiButton>{/if}
       <UiButton testid="results-special" onclick={onboard}>{SPECIAL_COPY[special.kind].name}</UiButton>
       <UiButton testid="results-garage" onclick={ongarage}>Garage</UiButton>
       <UiButton testid="results-menu" onclick={onmenu}>Main menu</UiButton>

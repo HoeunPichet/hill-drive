@@ -89,6 +89,8 @@ export function scoreRun(input: ScoreInput): ScoreBreakdown {
 
 /** Share of the run pay for another go at a course this vehicle has already driven, unless the run sets a new best. */
 export const REPEAT_SHARE = 0.5;
+/** Share for another failed try at a job. It stays well under the repeat share, so finishing always pays more than failing. */
+export const FAILED_SHARE = 0.25;
 
 /**
  * Run pay after the repeat rule. A fixed course pays in full the first time and whenever it is driven better, so learning
@@ -101,7 +103,7 @@ export function repeatPay(
   const full = Math.max(0, Math.floor(earned));
   const before = Boolean(run.previous && run.previous.bestDistance > 0);
   if (!run.fixedCourse || !before || (run.improved && !run.failedJob)) return { award: full, cut: 0 };
-  const award = Math.floor(full * REPEAT_SHARE);
+  const award = Math.floor(full * (run.failedJob ? FAILED_SHARE : REPEAT_SHARE));
   return { award, cut: full - award };
 }
 
@@ -130,6 +132,31 @@ export interface SettleInput {
   weather?: string;
   weatherEffect?: string;
   isolated?: boolean;
+  hardLandings?: number;
+  /** Gold time of this vehicle on a timed Career course. */
+  careerGold?: number;
+}
+
+/**
+ * Records count the same feats in every mode that is not practice or the Lab: a flip in the Stunt Arena is a flip, and a
+ * clean landing in a race is a clean landing.
+ */
+export function noteRunBests(
+  save: SaveData,
+  run: { flips: number; cleanLandings: number; stuntChains: number; flowPeak: number; coinsCollected: number },
+): SaveData {
+  const { stats } = save;
+  return {
+    ...save,
+    stats: {
+      ...stats,
+      bestFlips: Math.max(stats.bestFlips, run.flips),
+      bestCleanLandings: Math.max(stats.bestCleanLandings, run.cleanLandings),
+      bestStuntChains: Math.max(stats.bestStuntChains, run.stuntChains),
+      bestFlow: Math.max(stats.bestFlow, run.flowPeak),
+      bestCoins: Math.max(stats.bestCoins, run.coinsCollected),
+    },
+  };
 }
 
 export function settleRun(
@@ -174,6 +201,8 @@ export function settleRun(
   let rotationBonus = 0;
   if (!practice && challenge && !rotationRun && !weeklyRun) {
     const outcome = evaluateChallenge(challenge, {
+      gold: extra?.careerGold,
+      hardLandings: extra?.hardLandings,
       finished,
       distance,
       elapsed,

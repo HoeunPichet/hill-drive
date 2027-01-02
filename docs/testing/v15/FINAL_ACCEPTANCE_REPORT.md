@@ -2,7 +2,41 @@
 
 Date: 2027-01-02. Sources: [Round 1](./CHROME_QA_ROUND_1.md), [Round 2](./CHROME_QA_ROUND_2.md), both kept as received. Row by row: [tracker](./V15_REMEDIATION_TRACKER.md).
 
-**Result: every Round 2 defect is fixed or explained, and all seven mandatory features are built and verified by tests and scripted browser play. Acceptance is the owner's decision.** The owner approved putting it on `main` on 2027-01-02. Nobody outside the development has played this build, and nothing here measures enjoyment.
+**Result: every finding of Rounds 1 to 3 is fixed or explained, and all seven mandatory features are built and verified by tests and scripted browser play. Acceptance is the owner's decision.** The Round 2 work is on `main` as `5881b7d`. The owner approved putting the Round 3 work on `main` on 2027-01-02. Nobody outside the development has played it, and nothing here measures enjoyment.
+
+## Round 3
+
+Round 3 accepted V15 with documented minor issues and asked for three fixes before V16. All ten findings are fixed. Causes and evidence: [tracker](./V15_REMEDIATION_TRACKER.md#round-3).
+
+| ID | Result |
+| --- | --- |
+| N-01 | A failed repeat pays a quarter. On every contract it is below the cheapest finished run |
+| N-02 | Gold follows the vehicle and its engine level and needs soft landings. Holding the gas wins gold in 0 of 297 simulated mixes, a skilled driver in 278. Silver and bronze did not move |
+| R3-01 | A new ridge after every race, and a rematch on the same one |
+| R3-02 | The ridge line pays a skilled driver about twice the marked trail and has no fuel can, so a held throttle runs dry. The game says it is one road |
+| R3-03 | Items are shuffled each run, each kind once per round |
+| R3-04, R3-05 | Records count every mode. Arcade lines add up to the pay |
+| R3-06, R3-08 | No foreign hints in special modes. The badge stays clear of the text at seven screen sizes |
+| R3-07 | Tapping the gas saves no water, and lifting before downhills does |
+| Sense of speed | Closer roadside, stronger camera, streaks, dust, and sound, calmer with reduced motion. No vehicle is faster. Details: [PLAY_QUALITY](./PLAY_QUALITY.md) |
+
+### Content Round 3 could not reach
+
+Played by a script that holds the gas, levels the vehicle in the air, and uses Rush. Stock Trail Jeep, prepared test saves.
+
+| Content | Result |
+| --- | --- |
+| Mirage, Cinder | Beaten in 70.70 s and 86.57 s, three stars |
+| Glacier, Thorn | Lost twice each, best 75.56 s and 79.40 s. In the model a good driver beats both |
+| Elimination | Medium won. Hard: out in second place |
+| Stunt parks | Gas only: 478, 1,715, 487, and 0 points on Dune Yard, Icebox, Canopy Line, and Caldera. With level landings: 4,230 on Dune Yard and 8,458 on Caldera, both bronze |
+| Cargo | Glass A, water S, coolant B then A, clinic B. Stone: the tank runs dry with the gas held, grade S when rolling down the hills |
+| Treasure | Five maps: 4, 4, 4, and 4 of 5 relics, and the full set in Snow. Desert was played before |
+| Full upgrades, full brake | Crag Hauler, Monster Truck, Dirt Bike, modern rally car: 52 to 83 km/h to a stop in 1.6 to 2.4 s, upright |
+| Other vehicles | Dune Buggy, rally car, Monster Truck, Adventure Bike, SUV, electric off-roader, and pickup in Endless, Jungle, up to 29 s each. The buggy rolled over at 378 m, the others drove on |
+| Touch, emulated | Gas, brake, and a route picked by tap at 390 by 844 and 844 by 390 |
+| Sound, measured | Level 0.006 standing, 0.027 at speed with gas, 0.018 at speed without, 0 when paused. Nobody listened to it |
+| Items | A Shield took a wreck. The clock stopped during a pause with Nitro running |
 
 ## Resolved findings
 
@@ -42,7 +76,9 @@ No known Critical or High defect.
 
 | Item | Status |
 | --- | --- |
-| Later bosses | Only Drover has been beaten in the browser. The other four were checked in the model, where the best of four skilled drives beats each by 2 to 11 s |
+| Glacier and Thorn | Not beaten in the browser. In the model the best of four skilled drives beats each by about 2 s |
+| Gold on 19 of 297 course and vehicle mixes | No simulated driver reached it, mostly on Frozen Clock. Silver is open |
+| First cargo job | Holding the gas earns S in an upgraded Jeep and A in a stock one. Kept: it is the first lesson, and the next five ask for more |
 | Hard with upgrades | Rivals get the player's upgrades. A skilled driver wins 8 to 9 of 16 modelled races. Intended, and now stated on the setup screen |
 | Gas only plus blind Rush over 10,000 m | Finishes last with 5 revivals. Intended |
 | Endless after the tank is empty | The vehicle rolls for up to 19 s before the run ends. Not changed |
@@ -52,9 +88,9 @@ No known Critical or High defect.
 | Check | Result |
 | --- | --- |
 | Type check (`pnpm check`, the only lint-like check here) | 0 errors, 0 warnings |
-| Unit and simulation tests | 378 passed, 33 of them for the new modes and 8 for play quality |
+| Unit and simulation tests | 395 passed, 17 of them new for Round 3 |
 | Production build | Passed |
-| Playwright, Chromium, all 12 spec files | 64 passed, 10 of them for the new modes. After the last change to the bosses, the 24 race, goal, and new mode tests ran again and passed |
+| Playwright, Chromium, all 13 spec files | 67 passed in total. 66 passed in the full run. The new Arcade test was wrong and passed twice after it was corrected. After the last visual change, 33 of the tests ran again on the final build, that Arcade test among them, and passed |
 | Braking from 74 km/h, or top speed with Rush where that is higher | 11 vehicles, 8 upgrade mixes, flat and 28% up and down, dry and loose: all stop upright |
 | Sound, measured at the output | Engine louder under gas, near silent when paused or hidden, silent when muted, closed after leaving a run |
 | Camera and motion | Existing camera tests pass. Shake stays off with reduced motion |
@@ -93,6 +129,10 @@ Adaptive graphics under forced load: High to Low, then back to High 11 s after t
 | Blank picture, browser inside the Claude app | 31.3 ms |
 | Blank page and game, Chrome without a window | 16.7 ms |
 
+**Measured again on 2027-01-02 for Round 3**, Chrome with a window, same computer: blank page 18.4 ms, Endless 18.1 ms, Arcade 18.2 ms. The screen now refreshes near 55 times a second, and the game follows it again. About 31 ms did not come back.
+
+**Long frames.** Every gap over 40 ms was matched with what the page did in it, in 45 s of Endless and of Arcade with one restart each, with and without a window. There were none while driving. One falls on the first drawn frame of a run: up to 350 ms, of which 240 to 290 ms is the game preparing its first picture. One of 54 to 83 ms is the game file being loaded in the menu. Round 3 counted 18 over 100 ms in about 50 starts, which fits, but its longest, 1,032 ms, was not reproduced.
+
 A blank page is as slow as the game, so the game does not cause it, and neither does an extension. Windows lists a Microsoft Remote Display Adapter, so the screen was a Remote Desktop session. That is the most likely limit. It was not confirmed at the physical screen: repeating the blank page test there would settle it.
 
 ## Mandatory features
@@ -125,4 +165,4 @@ Screenshots, from prepared test saves: [`images/final`](./images/final).
 
 ## V16 readiness recommendation
 
-**Not yet.** The planned V15 work is done apart from the deferral above, and no Critical or High defect is known. Before V16: release this build, have people play it (Round 2 asks for five), and do the device checks in #12. Starting V16 is the owner's decision.
+**Ready in the code, after release and a short human check.** All confirmed findings of three rounds are fixed, no Critical or High defect is known, and the three fixes Round 3 asked for before V16 are in. What is left needs people or devices: release this build, have a few people play it, and run the device checks in #12. Sense of speed is the one to ask them about first. Starting V16 is the owner's decision.

@@ -8,8 +8,14 @@ export interface CameraFeel {
 
 /** Screens narrower than this, such as a phone or tablet held upright, get the wider framing. */
 const NARROW_ASPECT = 1.2;
-/** Degrees the view widens at top speed. */
-const FOV_SPEED = 7;
+/** Degrees the view widens at top speed. Upright phones start wide already. */
+const FOV_SPEED = 13;
+const FOV_SPEED_NARROW = 7;
+/** Metres the camera sinks towards the road at top speed, so more ground rushes by in front of it. */
+const SPEED_DROP = 0.75;
+/** Metres the vehicle pulls ahead of the camera, or falls back into it, for each m/s² of a launch or a stop. */
+const SURGE = 0.11;
+const SURGE_MAX = 0.9;
 /** Metres back for each metre of a jump above the ride height. */
 const JUMP_BACK = 0.9;
 
@@ -26,6 +32,8 @@ export class FollowCamera {
   private fov = 50;
   private pace = 0;
   private height = 0;
+  private surge = 0;
+  private lastVx = 0;
   private feel: CameraFeel = { shake: true, reducedMotion: false };
 
   constructor(aspect: number) {
@@ -65,6 +73,8 @@ export class FollowCamera {
     this.shake = 0;
     this.pace = 0;
     this.height = 0;
+    this.surge = 0;
+    this.lastVx = 0;
     this.camera.position.set(this.camX, this.camY, this.camZ);
     this.camera.lookAt(this.lookX, this.lookY, 0);
   }
@@ -95,8 +105,8 @@ export class FollowCamera {
   }
 
   /**
-   * `pace` is the share of the top speed, above 1 during Rush. The view widens with it, so fast looks fast, and steps back
-   * from a high jump so the height shows. Reduced motion keeps both still.
+   * `pace` is the share of the top speed, above 1 during Rush. The view widens and sinks with it, so fast looks fast, lags a
+   * launch and closes in on a stop, and steps back from a high jump so the height shows. Reduced motion keeps all of it still.
    */
   update(x: number, y: number, vx: number, dt: number, aheadY = y, floorY = Number.NEGATIVE_INFINITY, pace = 0): void {
     const portrait = this.camera.aspect < NARROW_ASPECT;
@@ -119,12 +129,16 @@ export class FollowCamera {
     const still = this.feel.reducedMotion;
     this.pace = damp(this.pace, still ? 0 : Math.min(1.35, Math.max(0, pace)), 2.6, dt);
     this.height = damp(this.height, still || !Number.isFinite(floorY) ? 0 : Math.min(3, Math.max(0, y - floorY - 1.4)), 5, dt);
-    const fov = this.fov + FOV_SPEED * this.pace * this.pace;
+    const push = Math.max(-12, Math.min(12, (vx - this.lastVx) / Math.max(dt, 1 / 240)));
+    this.lastVx = vx;
+    this.surge = damp(this.surge, still ? 0 : Math.max(-SURGE_MAX, Math.min(SURGE_MAX, push * SURGE)), 3.2, dt);
+    const quick = this.pace * this.pace;
+    const fov = this.fov + (portrait ? FOV_SPEED_NARROW : FOV_SPEED) * quick;
     if (Math.abs(fov - this.camera.fov) > 0.02) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
-    this.camera.position.set(this.camX + ox, Math.max(this.camY + oy, floorY + 2.4), this.camZ + this.height * JUMP_BACK);
-    this.camera.lookAt(this.lookX, this.lookY, 0);
+    this.camera.position.set(this.camX + ox - this.surge, Math.max(this.camY + oy - SPEED_DROP * Math.min(1, quick), floorY + 2.4), this.camZ + this.height * JUMP_BACK);
+    this.camera.lookAt(this.lookX - this.surge, this.lookY, 0);
   }
 }

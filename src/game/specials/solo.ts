@@ -1,8 +1,10 @@
 import type { BiomeId, ModeId, RunEndReason, SaveData } from '../../shared/types';
+import { damp } from '../../shared/math';
 import type { PowerState } from './powerups';
 import { JUMP_LENGTH, type Obstacle } from '../terrain/obstacles';
 import { slopeAt } from '../terrain/height';
 import { ARCADE_GATE, ARCADE_SEEDS, arcadeHud, createArcade, settleArcade, stepArcade } from './arcade';
+import type { PedalPace } from './types';
 import { CARGO_MODE, CARGO_TYPES, cargoHud, cargoJobById, createCargo, cratesLeft, settleCargo, stepCargo } from './cargo';
 import { ARENA_DRIVE, ARENA_GRAVITY, ARENA_MODE, arenaById, arenaCourse, createStunt, settleStunt, stepStunt, stuntHud, type LandingZone } from './stunt';
 import { createTreasure, settleTreasure, stepTreasure, TREASURE_BIOMES, TREASURE_DISTANCE, TREASURE_FUEL, TREASURE_MODE, treasureCourse, treasureHud, type Cache } from './treasure';
@@ -61,6 +63,8 @@ export interface SoloRules {
   fuel: number;
   burnsFuel: boolean;
   powerUps: boolean;
+  /** Decides what is in the item boxes. Where they stand belongs to the course. */
+  itemSeed?: number;
   /** Coins and cans of the course. */
   pickups: boolean;
   /** Logs, rocks, and moving planks. */
@@ -68,10 +72,21 @@ export interface SoloRules {
   /** Trail goals of the encounter director. */
   goals: boolean;
   drive: { engine: number; top: number; air: number };
+  /** How fast the pedals go down and come up, per second. Left out, they follow a key at once like everywhere else. */
+  pedal?: PedalPace;
   marks: () => { zones: LandingZone[]; caches: Cache[]; gateX: number | null; crates: number | null };
   step: (step: SoloStep) => SoloEvent;
   hud: (distance: number, elapsed: number) => SpecialHud;
   settle: (save: SaveData, runId: string, run: SoloFinish) => { save: SaveData; result: SpecialResult };
+}
+
+/**
+ * A pedal on its way to where the driver wants it. With a `pace` it moves like a careful foot: it goes down in an even
+ * sweep and comes up slower, so pumping a key adds up to holding it and is never the better way to drive.
+ */
+export function followPedal(now: number, want: number, quick: number, dt: number, pace?: PedalPace): number {
+  if (!pace) return damp(now, want, quick, dt);
+  return now + Math.max(-pace.up * dt, Math.min(pace.down * dt, want - now));
 }
 
 const PLAIN = { engine: 1, top: 1, air: 1 };
@@ -115,14 +130,14 @@ function cargoRules(id: string): SoloRules | null {
   const state = createCargo();
   return {
     kind: 'cargo', id, biome: job.biome, mode: CARGO_MODE, seed: job.seed, finish: job.distance, ramps: [],
-    fuel: job.fuel ?? 1, burnsFuel: true, powerUps: false, pickups: job.fuel == null, obstacles: true, goals: false, drive: { engine: type.engine, top: type.top, air: 1 },
+    fuel: job.fuel ?? 1, burnsFuel: true, powerUps: false, pickups: job.fuel == null, obstacles: true, goals: false, drive: { engine: type.engine, top: type.top, air: 1 }, pedal: type.pedal,
     marks: () => ({ ...NO_MARKS, crates: cratesLeft(state.integrity) }),
     step(step) {
-      const out = stepCargo(state, job.type, step);
+      const out = stepCargo(state, job.type, step, job.slosh);
       return { label: out.label ?? undefined, cue: out.label ? 'bad' : undefined, changed: out.fell, end: out.lost ? 'crash' : undefined };
     },
     hud: (_, elapsed) => cargoHud(job, state, elapsed),
-    settle: (save, runId, run) => settleCargo(save, runId, job, state, { delivered: run.reason === 'finish', time: run.time, distance: run.distance }),
+    settle: (save, runId, run) => settleCargo(save, runId, job, state, { delivered: run.reason === 'finish', time: run.time, distance: run.distance, dry: run.reason === 'fuel' }),
   };
 }
 
@@ -152,6 +167,8 @@ function arcadeRules(save: SaveData, biome: BiomeId): SoloRules | null {
   const best = specialsOf(save).arcade[biome] ?? 0;
   return {
     kind: 'arcade', id: biome, biome, mode: 'adventure', seed, finish: null, ramps: [],
+    // A new order for each run that settles. Restarting before that brings the same one back.
+    itemSeed: seed + save.stats.totalRuns * 31,
     fuel: 1, burnsFuel: true, powerUps: true, pickups: true, obstacles: true, goals: false, drive: PLAIN,
     marks: () => ({ ...NO_MARKS, gateX: 6 + state.gate * ARCADE_GATE }),
     step(step) {

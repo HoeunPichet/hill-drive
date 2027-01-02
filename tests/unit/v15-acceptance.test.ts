@@ -7,7 +7,7 @@ import { courseSeed } from '../../src/game/core/Game';
 import { ACHIEVEMENTS, applyAchievementUnlocks } from '../../src/game/progression/achievements';
 import { CAREER_CHALLENGES, careerStartRush } from '../../src/game/progression/career';
 import { bestBefore } from '../../src/game/progression/profile';
-import { REPEAT_SHARE, repeatPay } from '../../src/game/gameplay/economy';
+import { FAILED_SHARE, repeatPay } from '../../src/game/gameplay/economy';
 import { createAbility, abilityDriveMods, updateAbility } from '../../src/game/gameplay/ability';
 import { raceAward } from '../../src/game/race/rewards';
 import { quickPlayTarget } from '../../src/game/play/hub';
@@ -55,7 +55,7 @@ describe('economy (N-01)', () => {
   it('pays a failed contract less than any Medium podium once it has been tried', () => {
     const rates = CONTRACTS.filter((def) => def.mode !== 'adventure').map((def) => {
       const run = driveSolo({ seed: def.seed, biome: def.biome, mode: def.mode, vehicle: 'ridge-runner', driver: gasOnly, allowJumps: true, startFuelRatio: def.startFuelRatio, skipFuel: def.skipFuelPickups, weather: def.forceWeather });
-      return (run.score.totalAward * REPEAT_SHARE * 60) / run.time;
+      return (run.score.totalAward * FAILED_SHARE * 60) / run.time;
     });
     expect(rates.reduce((sum, rate) => sum + rate, 0) / rates.length, rates.join()).toBeLessThan(race(2));
   }, 60_000);
@@ -67,7 +67,7 @@ describe('economy (N-01)', () => {
     expect(repeatPay(100, { ...base, improved: true }).award).toBe(100);
     expect(repeatPay(100, { ...base, fixedCourse: false }).award).toBe(100);
     expect(repeatPay(101, base)).toEqual({ award: 50, cut: 51 });
-    expect(repeatPay(100, { ...base, improved: true, failedJob: true }).award).toBe(50);
+    expect(repeatPay(100, { ...base, improved: true, failedJob: true }).award).toBe(25);
   });
 
   it('ranks prizes by difficulty and place', () => {

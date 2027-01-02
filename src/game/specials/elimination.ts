@@ -1,4 +1,5 @@
-import type { RaceDifficulty, SaveData } from '../../shared/types';
+import type { BiomeId, RaceDifficulty, SaveData } from '../../shared/types';
+import { defaultRaceSeed, pickFreshRaceSeed } from '../race/seed';
 import { specialsOf, withSpecials } from './state';
 import type { SpecialHud, SpecialResult } from './types';
 
@@ -77,13 +78,22 @@ export function eliminationHud(state: EliminationState, racers: EliminationRacer
   const player = racers.find((racer) => racer.isPlayer)!;
   const running = racers.filter((racer) => !state.out.includes(racer.id));
   const inDanger = last?.isPlayer ?? false;
-  const behind = Math.max(0, ...running.filter((racer) => racer.progress < player.progress).map((racer) => racer.progress));
   const nextUp = Math.min(...running.filter((racer) => !racer.isPlayer).map((racer) => racer.progress));
   return {
     kind: 'elimination', title: running.length === 2 ? 'Final cut' : `${running.length} racers left`,
-    detail: inDanger ? `You are last. ${Math.max(1, Math.ceil(nextUp - player.progress))} m to safety` : last ? `${last.name} is last, ${Math.floor(player.progress - (behind || last.progress))} m behind you` : '',
+    detail: inDanger ? `You are last. ${Math.max(1, Math.ceil(nextUp - player.progress))} m to safety` : last ? `${last.name} is last, ${Math.max(0, Math.floor(player.progress - last.progress))} m behind you` : '',
     clock: Math.max(0, state.left), clockLabel: 'Next cut', score: null, combo: 0, meter: null, pips: null, danger: inDanger,
   };
+}
+
+/**
+ * The ridge of the next race. It moves on with every race that was settled, so the board keeps its word, and the same
+ * save and the same count always give the same ridge. `last` is the one just driven.
+ */
+export function eliminationSeed(save: SaveData, biome: BiomeId, last: number | null): number {
+  const runs = Object.values(specialsOf(save).elimination).reduce((sum, item) => sum + item.runs, 0);
+  const seed = pickFreshRaceSeed(biome, (defaultRaceSeed(biome) + 50021 + runs * 15013) >>> 0, ELIMINATION_DISTANCE);
+  return seed === last ? pickFreshRaceSeed(biome, seed, ELIMINATION_DISTANCE) : seed;
 }
 
 export const WIN_COINS: Record<RaceDifficulty, number> = { easy: 180, medium: 250, hard: 330 };

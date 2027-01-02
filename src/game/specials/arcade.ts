@@ -52,6 +52,16 @@ export function arcadeGate(save: SaveData, biome: BiomeId): { ok: true } | { ok:
 const BEST_COINS = 60;
 const PAY_CAP = 260;
 
+/** Every part of the purse, so the results screen can add up to what was paid. */
+export function arcadePay(distance: number, collected: number, newBest: boolean): { distance: number; road: number; over: number; best: number; total: number } {
+  if (distance < 60) return { distance: 0, road: 0, over: 0, best: 0, total: 0 };
+  const byDistance = Math.floor(distance / 16);
+  const road = Math.floor(collected / 2);
+  const over = Math.max(0, byDistance + road - PAY_CAP);
+  const best = newBest && distance >= 200 ? BEST_COINS : 0;
+  return { distance: byDistance, road, over, best, total: byDistance + road - over + best };
+}
+
 export function settleArcade(
   save: SaveData,
   runId: string,
@@ -62,7 +72,8 @@ export function settleArcade(
   const distance = Math.floor(run.distance);
   const before = specialsOf(save).arcade[biome] ?? 0;
   const newBest = distance > before;
-  const coins = distance < 60 ? 0 : Math.min(PAY_CAP, Math.floor(distance / 16 + run.coins / 2)) + (newBest && distance >= 200 ? BEST_COINS : 0);
+  const pay = arcadePay(distance, run.coins, newBest);
+  const coins = pay.total;
   let next = save;
   if (save.lastSettledRunId !== runId) {
     if (newBest) next = withSpecials(save, { arcade: { ...specialsOf(save).arcade, [biome]: distance } });
@@ -73,8 +84,11 @@ export function settleArcade(
     result: {
       kind: 'arcade', id: biome, title: 'Arcade Run', headline: `${distance} m`, cleared: distance >= ARCADE_GATE, coins, stars: null, newBest, best: `Best ${Math.max(before, distance)} m`,
       lines: [
+        { label: `Distance, ${distance} m`, value: `+${pay.distance}` },
+        { label: `${run.coins} road coins, worth half here`, value: `+${pay.road}` },
+        ...(pay.over ? [{ label: `Over the ${PAY_CAP} a run can pay`, value: `-${pay.over}` }] : []),
+        ...(pay.best ? [{ label: 'New best', value: `+${pay.best}` }] : []),
         { label: 'Checkpoints', value: String(state.gate - 1) },
-        { label: 'Coins on the road', value: String(run.coins) },
         { label: 'Items used', value: String(run.powers.used) },
         ...(run.powers.saves ? [{ label: 'Shield saves', value: String(run.powers.saves) }] : []),
         { label: 'Ended by', value: run.timeUp ? 'The clock' : 'An empty tank' },

@@ -411,6 +411,8 @@ export interface RunResult {
   medalBonus?: number;
   /** Coins held back because this course was already driven in this vehicle and the run was no better. */
   repeatCut?: number;
+  /** Hard landings that kept a fast enough Career run from gold. */
+  goldNeedsSoft?: number;
   /** Longest drive anywhere, when it was not on this map with this vehicle. */
   longestElsewhere?: number;
   /** Times to beat on this course in this vehicle. */

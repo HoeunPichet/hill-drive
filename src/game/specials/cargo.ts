@@ -1,15 +1,15 @@
 import type { BiomeId, SaveData } from '../../shared/types';
 import { BIOMES } from '../terrain/biomes';
 import { specialsOf, withSpecials } from './state';
-import type { CargoGrade, SpecialHud, SpecialResult } from './types';
+import type { CargoGrade, PedalPace, SpecialHud, SpecialResult } from './types';
 
 export type CargoType = 'crates' | 'glass' | 'liquid' | 'stone';
 
 /** How each load is hurt and how it drives. The load is part of the vehicle, never a pile of loose bodies. */
-export const CARGO_TYPES: Record<CargoType, { name: string; care: string; softImpact: number; impactHarm: number; slosh: number; engine: number; top: number }> = {
+export const CARGO_TYPES: Record<CargoType, { name: string; care: string; softImpact: number; impactHarm: number; slosh: number; engine: number; top: number; pedal?: PedalPace }> = {
   crates: { name: 'Sturdy crates', care: 'Takes a knock. The clock is the hard part.', softImpact: 7, impactHarm: 4, slosh: 0, engine: 1, top: 1 },
   glass: { name: 'Glass panes', care: 'Every hard landing breaks some. Meet the slope.', softImpact: 3, impactHarm: 6, slosh: 0, engine: 1, top: 1 },
-  liquid: { name: 'Open water tank', care: 'Stamping on a pedal spills it. Press and release smoothly.', softImpact: 6, impactHarm: 4, slosh: 1, engine: 0.95, top: 0.97 },
+  liquid: { name: 'Open water tank', care: 'The gas follows your foot slowly, so pumping it does nothing. Let off before a downhill and the water stays level.', softImpact: 6, impactHarm: 4, slosh: 1, engine: 0.95, top: 0.97, pedal: { down: 2, up: 0.9 } },
   stone: { name: 'Cut stone', care: 'Heavy. Carry speed into each climb, and save fuel.', softImpact: 6.5, impactHarm: 3.5, slosh: 0, engine: 0.8, top: 0.9 },
 };
 
@@ -25,6 +25,8 @@ export interface CargoJob {
   /** Seconds for the top grade. */
   par: number;
   coins: number;
+  /** How easily this load is thrown about, against plain water. */
+  slosh?: number;
   /** Share of the tank for a trip without a single can on the way. */
   fuel?: number;
 }
@@ -39,7 +41,7 @@ export const CARGO_JOBS: CargoJob[] = [
   { id: 'dry-well', title: 'Water for the dry well', from: 'Noor, dune camp', brief: 'The tank has no lid. Drive like it.', type: 'liquid', biome: 'desert', seed: 18059, distance: 600, par: 46, coins: 290 },
   { id: 'shelter', title: 'Stone for the snow shelter', from: 'Petra, mountain crew', brief: 'Four blocks, a short tank, no cans on the way. Use the downhills.', type: 'stone', biome: 'snow', seed: 18077, distance: 550, par: 52, coins: 310, fuel: 0.72 },
   { id: 'field-clinic', title: 'Vials for the clinic', from: 'Dr. Osei, field clinic', brief: 'Glass again, and this time people are waiting.', type: 'glass', biome: 'jungle', seed: 18089, distance: 700, par: 52, coins: 350 },
-  { id: 'vent-station', title: 'Coolant for the vent station', from: 'Station 9', brief: 'Open coolant over broken rock. Nobody else took this one.', type: 'liquid', biome: 'volcanic', seed: 18121, distance: 600, par: 54, coins: 400 },
+  { id: 'vent-station', title: 'Coolant for the vent station', from: 'Station 9', brief: 'Open coolant, thicker than water, over broken rock. Nobody else took this one.', type: 'liquid', biome: 'volcanic', seed: 18121, distance: 600, par: 54, coins: 400, slosh: 0.73 },
 ];
 
 export function cargoJobById(id: string | null | undefined): CargoJob | null {
@@ -60,6 +62,8 @@ export interface CargoState {
   leanSpeed: number;
   lastSpeed: number;
   push: number;
+  /** The part of the push the water has settled into. */
+  steady: number;
   knocks: number;
   spilled: number;
   wrecks: number;
@@ -67,7 +71,7 @@ export interface CargoState {
 }
 
 export function createCargo(): CargoState {
-  return { integrity: 100, lean: 0, leanSpeed: 0, lastSpeed: 0, push: 0, knocks: 0, spilled: 0, wrecks: 0, sinceHarm: 9 };
+  return { integrity: 100, lean: 0, leanSpeed: 0, lastSpeed: 0, push: 0, steady: 0, knocks: 0, spilled: 0, wrecks: 0, sinceHarm: 9 };
 }
 
 export function cratesLeft(integrity: number): number {
@@ -75,12 +79,14 @@ export function cratesLeft(integrity: number): number {
 }
 
 const SPILL_AT = 0.55;
+const SLOSH = 2.3;
 
 /** The load feels the real landing and the real change of speed. Harm is bounded per event, so one step never empties it. */
 export function stepCargo(
   state: CargoState,
   type: CargoType,
   step: { dt: number; speed: number; grounded: boolean; impact: number | null; wreck: boolean; reviving: boolean },
+  thick = 1,
 ): { label: string | null; fell: boolean; lost: boolean } {
   const rules = CARGO_TYPES[type];
   const before = cratesLeft(state.integrity);
@@ -89,6 +95,7 @@ export function stepCargo(
   if (step.reviving && !step.wreck) {
     state.lastSpeed = step.speed;
     state.push = 0;
+    state.steady = 0;
     state.lean = 0;
     state.leanSpeed = 0;
     return { label: null, fell: false, lost: state.integrity <= 0 };
@@ -107,7 +114,9 @@ export function stepCargo(
     // The push is smoothed, because a single step of wheel contact noise is not what moves water.
     const accel = step.dt > 0 ? (step.speed - state.lastSpeed) / step.dt : 0;
     state.push += (Math.max(-14, Math.min(14, accel)) - state.push) * Math.min(1, step.dt * 8);
-    state.leanSpeed += (-state.push * 1.75 - state.lean * 17 - state.leanSpeed * 2.6) * step.dt;
+    // Water settles into a steady pull, so an even launch is safe. What throws it is a pull that changes.
+    state.steady += (state.push - state.steady) * Math.min(1, step.dt * 1.3);
+    state.leanSpeed += (-(state.push - state.steady * 0.65) * SLOSH * rules.slosh * thick - state.lean * 17 - state.leanSpeed * 2.6) * step.dt;
     state.lean = Math.max(-1, Math.min(1, state.lean + state.leanSpeed * step.dt));
     const over = Math.abs(state.lean) - SPILL_AT;
     if (over > 0) {
@@ -115,7 +124,7 @@ export function stepCargo(
       state.integrity -= spill;
       state.spilled += spill;
       if (!label && state.sinceHarm > 1.2) {
-        label = 'Spilling. Ease the pedal';
+        label = 'Spilling. Keep the pull even';
         state.sinceHarm = 0;
       }
     }
@@ -156,7 +165,7 @@ export function settleCargo(
   runId: string,
   job: CargoJob,
   state: CargoState,
-  run: { delivered: boolean; time: number; distance: number },
+  run: { delivered: boolean; time: number; distance: number; dry?: boolean },
 ): { save: SaveData; result: SpecialResult } {
   const before = specialsOf(save).cargo[job.id];
   const delivered = run.delivered && state.integrity > 0;
@@ -186,7 +195,9 @@ export function settleCargo(
         ...(state.wrecks ? [{ label: 'Wrecks', value: String(state.wrecks) }] : []),
       ],
       unlocked: [], quote: grade === 'S' ? 'Every piece, and early. I am keeping your number.' : grade ? 'It got here. Thank you.' : undefined,
-      tip: !grade
+      tip: !grade && run.dry && state.integrity > 0
+        ? 'The tank ran dry with the load still aboard. Roll down the hills off the gas, and keep Rush for a climb.'
+        : !grade
         ? 'Slow down before a crest. A revival keeps you going, but it costs almost a third of the load.'
         : grade === 'S'
           ? 'Top grade. The next job is heavier.'

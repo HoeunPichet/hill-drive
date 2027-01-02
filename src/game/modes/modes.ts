@@ -1,4 +1,4 @@
-import type { Medal, ModeDefinition, ModeId } from '../../shared/types';
+import type { BiomeId, Medal, ModeDefinition, ModeId, VehicleId } from '../../shared/types';
 
 export const MODES: Record<ModeId, ModeDefinition> = {
   adventure: {
@@ -15,18 +15,18 @@ export const MODES: Record<ModeId, ModeDefinition> = {
     name: 'Hill Challenge',
     blurb: 'Reach the finish gate on a short seeded course.',
     finishDistance: 320,
-    goldTime: 34,
-    silverTime: 46,
-    bronzeTime: 64,
+    goldTime: 22.5,
+    silverTime: 23.9,
+    bronzeTime: 28.8,
   },
   'time-trial': {
     id: 'time-trial',
     name: 'Time Trial',
     blurb: 'A fixed course. Pause does not count toward the clock.',
     finishDistance: 480,
-    goldTime: 48,
-    silverTime: 64,
-    bronzeTime: 86,
+    goldTime: 30.6,
+    silverTime: 32.4,
+    bronzeTime: 39.2,
   },
   practice: {
     id: 'practice',
@@ -48,18 +48,56 @@ export const MODES: Record<ModeId, ModeDefinition> = {
   },
 };
 
-export function medalForTime(mode: ModeId, elapsed: number, finishOverride?: { gold: number; silver: number; bronze: number } | null): Medal {
-  if (finishOverride) {
-    if (elapsed <= finishOverride.gold) return 'gold';
-    if (elapsed <= finishOverride.silver) return 'silver';
-    if (elapsed <= finishOverride.bronze) return 'bronze';
-    return 'none';
-  }
+/**
+ * Gold times of the Trail Jeep by course. They come from simulated runs of all 11 vehicles: holding the throttle down
+ * earns silver, and gold takes clean landings, well-timed Rush, or upgrades. See docs/testing/v15/CODE_AUDIT_ROUND_1.md.
+ */
+const GOLD_TIME: Partial<Record<ModeId, Record<BiomeId, number>>> = {
+  challenge: { countryside: 22.5, desert: 21.1, snow: 21.0, jungle: 22.8, volcanic: 20.8 },
+  'time-trial': { countryside: 30.6, desert: 30.3, snow: 30.6, jungle: 33.0, volcanic: 29.9 },
+};
+/** How much longer the same course takes each stock vehicle, so a medal asks the same of every driver. */
+const VEHICLE_PACE: Record<VehicleId, number> = {
+  'ridge-runner': 1,
+  'summit-buggy': 0.904,
+  'peak-hauler': 1.099,
+  'rally-car': 0.878,
+  'monster-truck': 1.075,
+  'dirt-bike': 1.064,
+  'adventure-bike': 1.113,
+  'modern-rally': 0.874,
+  'adventure-suv': 0.974,
+  'performance-pickup': 1.032,
+  'electric-offroader': 0.937,
+};
+const SILVER_SHARE = 1.06;
+const BRONZE_SHARE = 1.28;
+
+export interface MedalTimes {
+  gold: number;
+  silver: number;
+  bronze: number;
+}
+
+export function medalTimes(mode: ModeId, biome: BiomeId, vehicleId: VehicleId): MedalTimes | null {
+  const base = GOLD_TIME[mode]?.[biome];
+  if (base == null) return null;
+  const gold = base * VEHICLE_PACE[vehicleId];
+  const tenth = (value: number) => Math.round(value * 10) / 10;
+  return { gold: tenth(gold), silver: tenth(gold * SILVER_SHARE), bronze: tenth(gold * BRONZE_SHARE) };
+}
+
+export function medalForTime(mode: ModeId, elapsed: number, times?: MedalTimes | null): Medal {
   const def = MODES[mode];
-  if (def.goldTime == null || def.silverTime == null || def.bronzeTime == null) return 'none';
-  if (elapsed <= def.goldTime) return 'gold';
-  if (elapsed <= def.silverTime) return 'silver';
-  if (elapsed <= def.bronzeTime) return 'bronze';
+  const limits =
+    times ??
+    (def.goldTime == null || def.silverTime == null || def.bronzeTime == null
+      ? null
+      : { gold: def.goldTime, silver: def.silverTime, bronze: def.bronzeTime });
+  if (!limits) return 'none';
+  if (elapsed <= limits.gold) return 'gold';
+  if (elapsed <= limits.silver) return 'silver';
+  if (elapsed <= limits.bronze) return 'bronze';
   return 'none';
 }
 

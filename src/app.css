@@ -3414,3 +3414,432 @@ fieldset {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- V15 remediation ---------- */
+
+.sr-play-group {
+  margin: 1.3rem 0 0.5rem;
+}
+
+.sr-play-group span {
+  margin-left: 0.5rem;
+  font-family: var(--font-body, inherit);
+  font-size: 0.92rem;
+  font-style: normal;
+  font-weight: 400;
+}
+
+@media (min-width: 760px) {
+  .sr-play-hub .sr-play-modes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sr-play-hub .sr-play-mode,
+  .sr-play-hub .sr-play-mode:nth-child(-n + 2) {
+    min-height: 10.5rem;
+    grid-column: span 1;
+  }
+
+  .sr-play-hub .sr-play-mode.is-adventure {
+    grid-column: span 2;
+  }
+}
+
+.sr-contract-board {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 25rem), 1fr));
+  margin-top: 0.8rem;
+}
+
+.sr-contract-board .sr-contract {
+  position: relative;
+  grid-template-columns: 6.5rem 1fr;
+  grid-template-rows: 1fr auto;
+  gap: 0.5rem 0.9rem;
+  overflow: hidden;
+  padding: 0;
+}
+
+.sr-contract-board .sr-contract > .sr-biome-art {
+  grid-row: 1 / -1;
+  width: 100%;
+  height: 100%;
+}
+
+.sr-contract-board .sr-contract > div {
+  padding: 0.7rem 0.9rem 0 0;
+}
+
+.sr-contract-board .sr-contract > .sr-btn {
+  width: auto;
+  margin: 0 0.9rem 0.8rem 0;
+}
+
+.sr-contract-board h3,
+.sr-contract-board p {
+  margin: 0;
+}
+
+.sr-contract-board h3 {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-style: italic;
+}
+
+.sr-contract-mark {
+  position: absolute;
+  top: 0.7rem;
+  left: 0.7rem;
+  display: grid;
+  width: 2.8rem;
+  height: 2.8rem;
+  place-items: center;
+  background: #e8b423;
+  color: #0c1411;
+}
+
+.sr-contract-stamp {
+  position: absolute;
+  top: 0.8rem;
+  right: 0.9rem;
+  border: 3px solid #58e08a;
+  padding: 0 0.55rem;
+  color: #58e08a;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  transform: rotate(-7deg);
+}
+
+.sr-contract.is-cleared > .sr-biome-art {
+  filter: saturate(0.35);
+}
+
+.sr-strip {
+  margin: 0.8rem 0;
+  background: linear-gradient(180deg, #22443f, #14201b);
+}
+
+.sr-strip svg {
+  display: block;
+  width: 100%;
+  height: 8.5rem;
+}
+
+.sr-strip polygon {
+  fill: #2f5a40;
+}
+
+.sr-strip polyline {
+  fill: none;
+  stroke: #e8b423;
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.sr-strip figcaption {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.92rem;
+}
+
+.sr-lab-grid .sr-lab-check {
+  flex-direction: row;
+  align-items: center;
+}
+
+.sr-lab-grid input[type='range'] {
+  min-height: 44px;
+  accent-color: #e8b423;
+}
+
+.sr-target {
+  position: absolute;
+  top: 7.5rem;
+  left: 50%;
+  z-index: 13;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+  background: rgb(8 14 12 / 0.92);
+  border-top: 3px solid #58e08a;
+  padding: 0.6rem 1rem;
+  transform: translateX(-50%);
+}
+
+.sr-target p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+}
+
+.sr-target > div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.sr-academy.is-done {
+  border-top-color: #58e08a;
+}
+
+.sr-medal-gaps {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sr-medal-gaps li {
+  display: flex;
+  justify-content: space-between;
+  border-left: 4px solid #8a9299;
+  background: rgb(8 14 12 / 0.4);
+  padding: 0.2rem 0.7rem;
+}
+
+.sr-medal-gaps .is-gold {
+  border-color: #e8b423;
+}
+
+.sr-medal-gaps .is-silver {
+  border-color: #c9d1d6;
+}
+
+.sr-medal-gaps .is-bronze {
+  border-color: #b9743c;
+}
+
+.sr-medal-gaps .is-won strong {
+  color: #58e08a;
+}
+
+.sr-splits {
+  margin-top: 0.8rem;
+}
+
+.sr-splits p:not(.sr-kicker) {
+  display: grid;
+  grid-template-columns: 3rem 1fr 4.5rem;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.15rem 0;
+}
+
+.sr-splits strong {
+  text-align: right;
+}
+
+.sr-splits i {
+  position: relative;
+  height: 0.6rem;
+  background: linear-gradient(90deg, transparent calc(50% - 1px), #cdd5ca calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), rgb(8 14 12 / 0.5);
+}
+
+.sr-splits b {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: max(var(--way), 0px);
+  background: #e07a2f;
+}
+
+.sr-splits .is-ahead b {
+  right: 50%;
+  left: auto;
+  width: calc(var(--way) * -1);
+  background: #58e08a;
+}
+
+.sr-splits .is-ahead strong {
+  color: #58e08a;
+}
+
+.sr-splits .is-behind strong {
+  color: #ff9a4d;
+}
+
+.sr-ceremony {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1.6rem;
+  overflow: hidden;
+  background: #1b2822;
+  padding: 1.1rem 1.6rem;
+}
+
+.sr-ceremony.is-won {
+  background: radial-gradient(circle at 5rem 50%, rgb(232 180 35 / 0.45), transparent 16rem), #1b2822;
+}
+
+.sr-ceremony h3 {
+  margin: 0 0 0.4rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3.4vw, 2.3rem);
+  font-style: italic;
+  line-height: 1;
+}
+
+.sr-ceremony p {
+  margin: 0.25rem 0 0;
+}
+
+.sr-ceremony ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sr-ceremony .is-player {
+  color: #ffd04d;
+}
+
+.sr-cup-lift {
+  color: #8a9299;
+}
+
+.sr-ceremony.is-won .sr-cup-lift {
+  color: #ffd04d;
+  animation: sr-cup-lift 1100ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes sr-cup-lift {
+  from {
+    opacity: 0;
+    transform: translateY(70%) scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sr-ceremony.is-won .sr-cup-lift {
+    animation: none;
+  }
+}
+
+/* One slot for messages on a phone, at the top, so nothing sits on the vehicle or the pedals. */
+@media (max-width: 700px), (max-height: 480px) {
+  .sr-hud-weather,
+  .sr-hud-objective {
+    display: none;
+  }
+
+  .sr-tutorial,
+  .sr-academy {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.9rem;
+  }
+
+  .sr-hud .sr-tutorial {
+    width: 100%;
+  }
+
+  .sr-hud-centre .sr-goal ~ .sr-tutorial {
+    display: none;
+  }
+
+  .sr-target {
+    top: 5.5rem;
+    width: max-content;
+    max-width: 94vw;
+  }
+
+  .sr-rotate-hint {
+    top: 6.5rem;
+    bottom: auto;
+  }
+
+  .sr-ceremony {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+    padding: 0.9rem;
+  }
+}
+
+@media (max-width: 700px) {
+  .sr-contract-board .sr-contract {
+    grid-template-columns: 4.4rem 1fr;
+  }
+
+  .sr-hud-distance {
+    font-size: 1.7rem;
+  }
+
+  .sr-academy {
+    top: 5rem;
+  }
+}
+
+@media (max-height: 480px) {
+  .sr-academy {
+    top: 3.6rem;
+  }
+
+  .sr-pedal {
+    min-height: calc(4.4rem * var(--touch, 1));
+  }
+
+  .sr-boost {
+    width: 6rem;
+    min-height: 2.9rem;
+    font-size: 1rem;
+  }
+}
+
+/* A phone held sideways is narrow and short: pedals at the thumbs, dials between them, lesson text in one line. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .sr-controls {
+    display: flex;
+  }
+
+  .sr-pedal {
+    width: auto;
+    min-width: calc(6.2rem * var(--touch, 1));
+  }
+
+  .sr-dash {
+    flex: none;
+  }
+
+  .sr-hud {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .sr-hud-centre {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .sr-hud-right {
+    grid-column: 3;
+  }
+
+  .sr-race-strip {
+    display: none;
+  }
+
+  .sr-rail {
+    margin-bottom: 0.2rem;
+  }
+
+  .sr-academy {
+    top: 4.4rem;
+    display: flex;
+    width: max-content;
+    max-width: 94vw;
+    align-items: center;
+    gap: 0.3rem 0.8rem;
+  }
+
+  .sr-academy p,
+  .sr-academy > div {
+    margin: 0;
+  }
+
+  .sr-academy > div {
+    flex-wrap: nowrap;
+  }
+}

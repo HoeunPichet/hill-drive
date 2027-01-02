@@ -1,15 +1,15 @@
 export const RUSH_MAX = 100;
 export const RUSH_DURATION = 5;
-export const RUSH_LANDING = 10;
-export const RUSH_FLIP = 15;
+export const RUSH_LANDING = 18;
+export const RUSH_FLIP = 24;
 export const RUSH_OVERTAKE = 10;
 export const RUSH_LONG_JUMP = 20;
 export const RUSH_LONG_JUMP_AIR = 0.7;
-export const RUSH_DRIVE_PER_METER = 0.42;
+export const RUSH_DRIVE_PER_METER = 0.34;
 export const RUSH_MIN_TRAVEL = 2.4;
-export const RUSH_ENGINE_SCALE = 1.35;
+export const RUSH_ENGINE_SCALE = 1.7;
 export const RUSH_AIR_SCALE = 1.22;
-export const RUSH_SPEED_SCALE = 1.2;
+export const RUSH_SPEED_SCALE = 1.3;
 
 export interface RushState {
   enabled: boolean;

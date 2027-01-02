@@ -6,9 +6,25 @@ Implementation is not verification. Passing tests is not proof that the game is 
 
 Specification: [`GAME_EVOLUTION_PLAN_V15.md`](./GAME_EVOLUTION_PLAN_V15.md).
 
-GitHub tracking: milestone `V15 Project Uncharted`. Epic `#107`. Phase issues `#108`–`#115`. Issue `#12` stays open until physical device, gamepad, and 60 Hz checks are actually run.
+GitHub tracking: milestone `V15 Project Uncharted`. Epic `#107`. Phase issues `#108`–`#115`. QA Round 1 issues `#116`–`#121`. Issue `#12` stays open until physical device, gamepad, and 60 Hz checks are actually run.
 
-**V15 is not complete.** Mandatory P1 systems are in the local tree and have been playtested in the browser. Production e2e against the rebuilt `dist/` passed. No commit, push, merge, or deploy has been made.
+**V15 is not complete.** The first V15 build is committed. An independent browser review on 2027-01-02 rated it "needs significant improvement", and the remediation below is committed locally, not pushed or released. Sections from Phase A on describe the first build, so some of their numbers are out of date.
+
+## Remediation after QA Round 1 — IMPLEMENTED, awaiting Round 2
+
+Report: [`CHROME_QA_ROUND_1.md`](../testing/v15/CHROME_QA_ROUND_1.md). Findings one by one: [`V15_REMEDIATION_TRACKER.md`](../testing/v15/V15_REMEDIATION_TRACKER.md). Causes, measurements, and limits: [`CODE_AUDIT_ROUND_1.md`](../testing/v15/CODE_AUDIT_ROUND_1.md).
+
+| Area | Result |
+| --- | --- |
+| Bugs | All 19 fixed. Evidence differs per bug and is listed in the tracker |
+| Interface | 11 of 14 fixed, 3 partly (UX-02, UX-03, UX-08) |
+| Driving | A held throttle wins gold on 7 of 110 simulated timed courses and fails 6 of 10 contracts |
+| Economy | First vehicle after about 13 simulated minutes. Older saves keep everything |
+| Checks | 298 unit tests and 46 browser tests pass |
+
+Two things a returning player will notice: ghosts from before are dropped because the crests changed, and vehicles cost about ten times as much.
+
+Still needed before V15 can be called complete: an independent Round 2, and a decision on the V13 modes in `#81`. Device checks stay in `#12`.
 
 ## Creative decisions
 

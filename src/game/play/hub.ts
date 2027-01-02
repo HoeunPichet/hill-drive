@@ -137,8 +137,8 @@ export function applyRacePreset(save: SaveData, id: string): RaceConfig | null {
 }
 
 export const ACADEMY_LESSONS = [
-  { id: 'throttle', title: 'Throttle', hint: 'Hold Gas or D to climb. Ease off before a steep crest.' },
-  { id: 'brake', title: 'Braking', hint: 'Hold Brake or A to slow the descent and settle the chassis.' },
-  { id: 'air', title: 'Airborne control', hint: 'In the air, Gas leans back and Brake leans forward.' },
-  { id: 'recover', title: 'Safe recovery', hint: 'Land on both wheels. If the vehicle rolls, wait for the run to end and try again.' },
+  { id: 'throttle', title: 'Throttle', hint: 'Hold D or the right arrow and drive 25 m.', touch: 'Hold Gas and drive 25 m.' },
+  { id: 'brake', title: 'Braking', hint: 'Get up to speed, then hold A or the left arrow until you almost stop.', touch: 'Get up to speed, then hold Brake until you almost stop.' },
+  { id: 'air', title: 'Airborne control', hint: 'Drive off a crest. In the air, D lifts the nose and A lowers it.', touch: 'Drive off a crest. In the air, Gas lifts the nose and Brake lowers it.' },
+  { id: 'recover', title: 'Clean landing', hint: 'Match the nose to the slope and land on all wheels.', touch: 'Match the nose to the slope and land on all wheels.' },
 ] as const;

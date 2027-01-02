@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { upgradeCost } from '../../src/shared/config';
+import { COIN_VALUE, FLIP_BONUS, UPGRADE_BASE_COST, upgradeCost } from '../../src/shared/config';
 import { defaultSave } from '../../src/storage/schema';
 import { buyUpgrade, sanitizeFreePlay, scoreRun, selectChallenge, settleRun } from '../../src/game/gameplay/economy';
 import { addFuel, consumeFuel, createFuel, updateFuelDepletion } from '../../src/game/gameplay/fuel';
@@ -9,14 +9,14 @@ import { createRun, updateRunProgress } from '../../src/game/gameplay/run';
 describe('scoring and economy', () => {
   it('awards coins, distance, airtime and flips', () => {
     const score = scoreRun({ distance: 100, coinsCollected: 3, airtime: 2, flips: 1 });
-    expect(score.coinsCollected).toBe(24);
-    expect(score.distanceBonus).toBe(35);
-    expect(score.airtimeBonus).toBe(12);
-    expect(score.flipBonus).toBe(40);
+    expect(score.coinsCollected).toBe(3 * COIN_VALUE);
+    expect(score.distanceBonus).toBe(5);
+    expect(score.airtimeBonus).toBe(2);
+    expect(score.flipBonus).toBe(FLIP_BONUS);
     expect(score.landingBonus).toBe(0);
     expect(score.stuntBonus).toBe(0);
     expect(score.flowBonus).toBe(0);
-    expect(score.totalAward).toBe(111);
+    expect(score.totalAward).toBe(3 * COIN_VALUE + 5 + 2 + FLIP_BONUS);
   });
 
   it('settles a run only once', () => {
@@ -29,9 +29,9 @@ describe('scoring and economy', () => {
   });
 
   it('uses bounded upgrade costs', () => {
-    expect(upgradeCost('engine', 0)).toBe(40);
+    expect(upgradeCost('engine', 0)).toBe(UPGRADE_BASE_COST.engine);
     expect(upgradeCost('engine', 1)).toBeGreaterThan(upgradeCost('engine', 0));
-    const save = { ...defaultSave(), currency: 40 };
+    const save = { ...defaultSave(), currency: upgradeCost('engine', 0) };
     const upgraded = buyUpgrade(save, 'engine');
     expect(upgraded.upgrades.engine).toBe(1);
     expect(upgraded.currency).toBe(0);

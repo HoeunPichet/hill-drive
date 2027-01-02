@@ -6,7 +6,12 @@ import {
   clampVehicleSpeed,
   constrainPlanar,
   groundedCount,
+  isFlying,
   isGrounded,
+  isResting,
+  settleTouchdown,
+  travelSpeed,
+  wheelspin,
   pitchFromPose,
   readPose,
   resetVehicle,
@@ -14,11 +19,12 @@ import {
   upYFromPose,
 } from '../../src/game/physics/vehicle';
 import { BIOMES } from '../../src/game/terrain/biomes';
+import { boundedGrip, surfaceProfile } from '../../src/game/terrain/surfaces';
 import { heightAt } from '../../src/game/terrain/height';
 import { buildChunkMesh } from '../../src/game/terrain/mesh';
-import { createBotMemory, decideBot, observeTerrain, type BotObservation, type BotProfile } from '../../src/game/race/bots';
+import { createBotMemory, decideBot, observeLanding, observeTerrain, type BotObservation, type BotProfile } from '../../src/game/race/bots';
 import { rushAirScale, rushEngineScale, rushSpeedCap, rushTopScale, createRush, updateRush, awardRushGoal } from '../../src/game/gameplay/rush';
-import { createRun, updateRaceRunProgress, noteAirVelocity } from '../../src/game/gameplay/run';
+import { clearAirState, createRun, updateRaceRunProgress, noteAirVelocity } from '../../src/game/gameplay/run';
 import { obstacleIsFair, type Obstacle } from '../../src/game/terrain/obstacles';
 import { courseObstacles, encountersForCourse, jumpsFromEncounters } from '../../src/game/joy/director';
 import { createGoalTracker, stepGoals, ENCOUNTER_RUSH, type GoalOutcome } from '../../src/game/joy/goals';
@@ -37,7 +43,7 @@ export function botDriver(profile: BotProfile, seed: number, botIndex: number): 
   return (view, step) => decideBot(profile, view, memory, DT, seed, botIndex, step * DT);
 }
 
-/** One racer alone on a race course with the race revival rules. Grip zones are left out, and so are obstacles unless asked for. */
+/** One racer alone on a race course with the race revival rules. Obstacles are left out unless asked for. */
 export function driveCourse(options: {
   seed: number;
   biome: BiomeId;
@@ -110,39 +116,45 @@ export function driveCourse(options: {
       resetVehicle(vehicle, x, safeRespawnY(x, seed, biome, 'race', false, VEHICLES[options.vehicle].vehicleClass === 'bike'));
       constrainPlanar(vehicle);
       completeRevival(revival);
+      clearAirState(run);
     }
     const view: BotObservation = {
             x: pose.x,
-            speed: vehicle.controller.currentVehicleSpeed(),
+            speed: travelSpeed(vehicle),
             pitch: pitchFromPose(pose),
             grounded: isGrounded(vehicle),
             upY: upYFromPose(pose),
             fuelRatio: 1,
+            slip: wheelspin(vehicle),
+            ...observeLanding(pose, vehicle.body.linvel(), vehicle.body.angvel().z, ground),
             ...observeTerrain(pose.x, lookAhead, ground),
     };
     input = revival.active ? { throttle: 0, brake: 0 } : driver(view, step);
-    applyDrive(vehicle, input.throttle, input.brake, DT, 1, 1, { engine: rushEngineScale(meter), top: rushTopScale(meter), air: rushAirScale(meter) });
+    const surface = surfaceProfile(pose.x, seed, biome);
+    const grip = boundedGrip(surface.grip * BIOMES[biome].grip);
+    applyDrive(vehicle, input.throttle, input.brake, DT, grip, surface.rolling, { engine: rushEngineScale(meter), top: rushTopScale(meter), air: rushAirScale(meter) });
     for (const ferry of ferries) stepFerryBody(ferry.body, ferry.obstacle, step * DT);
     vehicle.controller.updateVehicle(DT, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC);
     world.step();
+    const touchdown = settleTouchdown(vehicle);
     constrainPlanar(vehicle);
     clampVehicleSpeed(vehicle, rushSpeedCap(VEHICLES[options.vehicle].maxSpeed + 3.2, meter));
     const next = readPose(vehicle);
     if (options.rush) {
-      const speed = vehicle.controller.currentVehicleSpeed();
+      const speed = travelSpeed(vehicle);
       const vy = vehicle.body.linvel().y;
       noteAirVelocity(run, vy);
       const grounded = isGrounded(vehicle);
       const landedAirTime = grounded ? flying : 0;
       flying = grounded ? 0 : flying + DT;
-      updateRaceRunProgress(run, next.x, pitchFromPose(next), upYFromPose(next), speed, grounded, input.throttle, DT, 0, groundedCount(vehicle), vy, true, VEHICLES[options.vehicle].wheelCount === 2 ? 1 : 2);
+      updateRaceRunProgress(run, next.x, pitchFromPose(next), upYFromPose(next), speed, grounded, input.throttle, DT, 0, groundedCount(vehicle), vy, true, VEHICLES[options.vehicle].wheelCount === 2 ? 1 : 2, { flying: isFlying(vehicle) && !revival.active, touchdown }, wheelspin(vehicle));
       readySeconds = meter.ready ? readySeconds + DT : 0;
       updateRush(meter, {
         dt: DT, distance: run.distance, speed, grounded, throttle: input.throttle, cleanLandings: run.cleanLandings, flips: run.flips,
         landedAirTime, activate: !revival.active && meter.ready && options.rush(view, readySeconds), paused: false,
       });
       const outcome = stepGoals(tracker, encounters, {
-        dt: DT, x: next.x, speed, maxSpeed: VEHICLES[options.vehicle].maxSpeed, throttle: input.throttle, cleanLandings: run.cleanLandings,
+        dt: DT, x: next.x, speed, maxSpeed: VEHICLES[options.vehicle].maxSpeed, throttle: input.throttle, cleanLandings: run.cleanLandings, slip: wheelspin(vehicle),
       });
       if (outcome) {
         goals.push(outcome);
@@ -150,10 +162,10 @@ export function driveCourse(options: {
       }
     }
     maxX = Math.max(maxX, next.x);
-    options.onStep?.(next.x, vehicle.controller.currentVehicleSpeed(), step * DT);
+    options.onStep?.(next.x, travelSpeed(vehicle), step * DT);
     if (revival.active) continue;
     const reason = detectRevivalReason({
-      x: next.x, y: next.y, z: next.z, upY: upYFromPose(next), speed: vehicle.controller.currentVehicleSpeed(), grounded: isGrounded(vehicle),
+      x: next.x, y: next.y, z: next.z, upY: upYFromPose(next), speed: travelSpeed(vehicle), grounded: isGrounded(vehicle), resting: isResting(vehicle),
       throttle: input.throttle, brake: input.brake, fuelEmpty: false, progress: maxX - 6, dt: DT, seed, biome, mode: 'race', state: revival,
     });
     if (reason) beginRevival(revival, reason);

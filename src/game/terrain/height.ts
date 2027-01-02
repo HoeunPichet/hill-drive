@@ -10,6 +10,12 @@ const BASE_HEIGHT = 5.2;
 const CAREER_SEEDS = new Set(CAREER_CHALLENGES.map((item) => item.seed));
 const CLAMP_STEP = 0.25;
 const MAX_CACHE_KEYS = 8;
+/**
+ * Practice and career courses flatten every crest, so a beginner can hold the throttle down. Past this distance the other
+ * courses keep their crests: taken flat out they throw the vehicle, and lifting or tilting in the air is the answer.
+ */
+const OPEN_CREST_FROM = 90;
+const OPEN_CREST_HOLD = 2;
 const heightCache = new Map<string, number[]>();
 const fallbackChunks = new Map<string, Set<number>>();
 const stabilizedChunks = new Map<string, Set<number>>();
@@ -201,6 +207,7 @@ function clampedSamples(seed: number, biome: BiomeId, mode: ModeId, x: number): 
   const maxUpDelta = maxSlope * CLAMP_STEP;
   const maxDownDelta = Math.min(maxSlope, 0.28) * CLAMP_STEP;
   const maxSlopeStep = 0.042;
+  const eased = easedCourse(seed, practice);
   let hold = crestHold.get(key) ?? 0;
   let leave = leaveHold.get(key) ?? 0;
   for (let i = samples.length; i <= needed; i += 1) {
@@ -214,11 +221,12 @@ function clampedSamples(seed: number, biome: BiomeId, mode: ModeId, x: number): 
     if (i >= 2) {
       const prevSlope = (samples[i - 1]! - samples[i - 2]!) / CLAMP_STEP;
       let slope = (next - prev) / CLAMP_STEP;
-      if (hold <= 0 && prevSlope > 0.04 && slope < -0.01) hold = 18;
+      const open = !eased && sampleX > OPEN_CREST_FROM;
+      if (hold <= 0 && prevSlope > 0.04 && slope < -0.01) hold = open ? OPEN_CREST_HOLD : 18;
       if (hold > 0) {
         next = prev + Math.max(-0.035, Math.min(0.03, slope)) * CLAMP_STEP;
         hold -= 1;
-        if (hold === 0) leave = 22;
+        if (hold === 0 && !open) leave = 22;
       } else if (leave > 0) {
         next = prev + Math.max(-0.12, Math.min(0.08, slope)) * CLAMP_STEP;
         leave -= 1;

@@ -1,5 +1,8 @@
 import type { QualityPreset } from '../../shared/types';
 
+/** Shaders compile and chunks stream in at the start of a run. Those frames say nothing about the machine. */
+const WARM_UP_SECONDS = 3;
+const RECOVER_MS = 20.5;
 const ORDER: QualityPreset[] = ['low', 'medium', 'high'];
 
 export interface AdaptiveState {
@@ -14,7 +17,7 @@ export interface AdaptiveState {
 }
 
 export function createAdaptive(quality: QualityPreset): AdaptiveState {
-  return { quality, manual: quality, cooldown: 0, slowTime: 0, fastTime: 0, recoveries: 0 };
+  return { quality, manual: quality, cooldown: WARM_UP_SECONDS, slowTime: 0, fastTime: 0, recoveries: 0 };
 }
 
 export function stepAdaptive(
@@ -27,18 +30,20 @@ export function stepAdaptive(
   if (!enabled) {
     return createAdaptive(manual);
   }
+  // 24 ms is under 42 FPS. 20.5 ms is 49 FPS: many screens and laptops settle near 55, and a limit of 18 ms never let
+  // quality come back there.
   const next = { ...state, manual, cooldown: Math.max(0, state.cooldown - dt) };
   if (frameMs > 24) {
     next.slowTime += dt;
     next.fastTime = 0;
-  } else if (frameMs < 18) {
+  } else if (frameMs < RECOVER_MS) {
     next.fastTime += dt;
     next.slowTime = 0;
   } else {
     next.slowTime = Math.max(0, next.slowTime - dt * 0.5);
     next.fastTime = Math.max(0, next.fastTime - dt * 0.5);
   }
-  if (next.cooldown > 0) return next;
+  if (next.cooldown > 0) return { ...next, slowTime: 0 };
   const index = ORDER.indexOf(next.quality);
   if (next.slowTime >= 1.6 && index > 0) {
     return { ...next, quality: ORDER[index - 1]!, cooldown: 3.2, slowTime: 0, fastTime: 0 };

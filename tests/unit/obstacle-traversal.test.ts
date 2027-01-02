@@ -199,7 +199,7 @@ describe('obstacle traversal', () => {
 
   it('lets every stock vehicle pass generated countryside obstacles', async () => {
     await RAPIER.init();
-    const obstacles = solidObstacles(DEFAULT_SEED, 'countryside', 22);
+    const obstacles = solidObstacles(DEFAULT_SEED, 'countryside', 44);
     expect(obstacles.length).toBeGreaterThan(3);
     for (const vehicleId of VEHICLE_IDS) {
       for (const obstacle of obstacles) {

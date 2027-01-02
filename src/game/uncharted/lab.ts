@@ -36,8 +36,10 @@ export function labCourseOk(config: Pick<LabConfig, 'seed' | 'biome' | 'mode' | 
 export function makeLabConfig(input: Partial<LabConfig> & { biome: BiomeId; mode: ModeId; seed: number }): { ok: true; config: LabConfig } | { ok: false; error: string } {
   if (!BIOME_IDS.has(input.biome)) return { ok: false, error: 'Choose a known environment.' };
   if (!LAB_MODES.includes(input.mode)) return { ok: false, error: 'Summit Lab supports Hill Challenge, Time Trial, and Endless Adventure.' };
-  const seed = clampCustomSeed(input.seed);
-  if (seed < CUSTOM_SEED_MIN || seed > CUSTOM_SEED_MAX) return { ok: false, error: 'Seed must be between 1 and 99999.' };
+  // Checked before clamping. A seed of -5 used to become 1 without a word.
+  const wanted = Math.floor(Number(input.seed));
+  if (!(wanted >= CUSTOM_SEED_MIN && wanted <= CUSTOM_SEED_MAX)) return { ok: false, error: 'Seed must be between 1 and 99999.' };
+  const seed = clampCustomSeed(wanted);
   const weather = WEATHER_IDS.has(input.weather as LabWeather) ? (input.weather as LabWeather) : 'seeded';
   const gravity = GRAVITY_IDS.has(input.gravity as GravityPreset) ? (input.gravity as GravityPreset) : 'standard';
   if (input.powerUps) return { ok: false, error: 'Arcade power-ups are not available in this build.' };

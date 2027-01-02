@@ -48,17 +48,18 @@ function fairX(start: number, seed: number, salt: number, biome: BiomeId, mode: 
   return bestX;
 }
 
-const ADVENTURE_FUEL_CHUNKS = 4;
+const ADVENTURE_FUEL_CHUNKS = 6;
+const ADVENTURE_FUEL_AMOUNT = 14;
 /** Small enough that coasting between cans cannot keep an empty vehicle going. */
 const ADVENTURE_FUEL_FLOOR = 3;
 
 /**
  * Endless Adventure keeps the cans evenly spaced but fills them less the farther they stand.
- * A full-throttle run burns 12 to 17 units between cans, so every run ends, and lifting off downhill makes it longer.
+ * A full-throttle run burns more than a can holds from the first one on, so throttle control and upgrades decide how far it goes.
  */
 export function fuelInCan(x: number, mode: ModeId): number {
   if (mode !== 'adventure') return FUEL_PICKUP_AMOUNT;
-  return Math.max(ADVENTURE_FUEL_FLOOR, FUEL_PICKUP_AMOUNT - Math.floor(x / 180));
+  return Math.max(ADVENTURE_FUEL_FLOOR, ADVENTURE_FUEL_AMOUNT - Math.floor(x / 150));
 }
 
 function chunkHasFuel(chunkIndex: number, seed: number, mode: ModeId): boolean {

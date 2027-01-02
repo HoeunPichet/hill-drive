@@ -5,10 +5,12 @@ import type { EncounterKind } from './state';
 export const ENCOUNTER_RUSH = 30;
 export const ENCOUNTER_STREAK_COINS = 5;
 export const ENCOUNTER_STREAK_CAP = 4;
-export const ENCOUNTER_COIN_CAP = 360;
+export const ENCOUNTER_COIN_CAP = 200;
 /** Fuel for a full coast. Smaller than the fuel the same stretch burns under power, so it cannot keep a run alive forever. */
 export const COAST_FUEL = 6;
 const COAST_GRACE_METERS = 6;
+/** Wheelspin a slippery zone forgives, in seconds. It is long enough to feel the wheels go and lift. */
+export const HAZARD_SPIN_LIMIT = 0.45;
 const RESULT_SECONDS = 2.4;
 
 export interface GoalInput {
@@ -20,6 +22,8 @@ export interface GoalInput {
   maxSpeed: number;
   throttle: number;
   cleanLandings: number;
+  /** Wheelspin from 0 to 1. */
+  slip?: number;
 }
 
 export interface GoalOutcome {
@@ -36,6 +40,8 @@ export interface GoalTracker {
   time: number;
   best: number;
   worst: number;
+  /** Seconds of wheelspin in this zone. */
+  spin: number;
   landings: number;
   powered: boolean;
   streak: number;
@@ -55,6 +61,7 @@ export function createGoalTracker(): GoalTracker {
     time: 0,
     best: 0,
     worst: 0,
+    spin: 0,
     landings: 0,
     powered: false,
     streak: 0,
@@ -87,12 +94,14 @@ export function stepGoals(tracker: GoalTracker, encounters: Encounter[], input: 
     tracker.time = 0;
     tracker.best = input.speed;
     tracker.worst = input.speed;
+    tracker.spin = 0;
     tracker.landings = input.cleanLandings;
     tracker.powered = false;
   }
   tracker.time += input.dt;
   tracker.best = Math.max(tracker.best, input.speed);
   tracker.worst = Math.min(tracker.worst, input.speed);
+  if ((input.slip ?? 0) > 0.2) tracker.spin += input.dt;
   if (input.throttle > 0.2 && input.x > encounter.startX + COAST_GRACE_METERS) tracker.powered = true;
 
   const landed = encounter.kind === 'stunt' && input.cleanLandings > tracker.landings;
@@ -108,7 +117,7 @@ function goalMet(tracker: GoalTracker, encounter: Encounter, input: GoalInput): 
     case 'shortcut':
       return tracker.best >= target;
     case 'hazard':
-      return tracker.worst >= target;
+      return tracker.worst >= target && tracker.spin <= HAZARD_SPIN_LIMIT;
     case 'scenic':
       return !tracker.powered;
     case 'rival':
@@ -168,7 +177,7 @@ export function goalText(encounter: Encounter, maxSpeed: number): string {
     case 'shortcut':
       return `Hit ${target} km/h`;
     case 'hazard':
-      return `Stay above ${target} km/h`;
+      return `No wheelspin, stay above ${target} km/h`;
     case 'stunt':
       return 'Land it clean';
     case 'scenic':
@@ -203,7 +212,7 @@ export function goalHud(tracker: GoalTracker, encounters: Encounter[], x: number
   let onTarget = true;
   if (encounter.kind === 'technical') onTarget = speed >= target;
   else if (encounter.kind === 'shortcut') onTarget = (tracker.active ? tracker.best : speed) >= target;
-  else if (encounter.kind === 'hazard') onTarget = (tracker.active ? tracker.worst : speed) >= target;
+  else if (encounter.kind === 'hazard') onTarget = (tracker.active ? tracker.worst : speed) >= target && (!tracker.active || tracker.spin <= HAZARD_SPIN_LIMIT);
   else if (encounter.kind === 'scenic') onTarget = !tracker.active || !tracker.powered;
   else if (encounter.kind === 'rival') onTarget = !tracker.active || tracker.time / rivalSprintTime(encounter, maxSpeed) <= progress + 0.01;
   return {

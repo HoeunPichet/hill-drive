@@ -1,5 +1,6 @@
 import { VEHICLES } from '../../shared/config';
 import type { BiomeId, ModeId, SaveData, VehicleId } from '../../shared/types';
+import { bestInBiome, recordList } from './profile';
 
 export type AchievementCategory =
   | 'driving'
@@ -220,6 +221,43 @@ function bestMasteryDistance(save: SaveData, id: VehicleId): number {
   return save.mastery[id]?.bestDistance ?? 0;
 }
 
+/** Places whose achievements ask for a distance. The longest drive anywhere used to count for Countryside. */
+const BIOME_DISTANCE: Record<string, BiomeId> = {
+  'trail-regular': 'countryside',
+  'country-500': 'countryside',
+  'desert-250': 'desert',
+  'desert-king': 'desert',
+  'snow-250': 'snow',
+  'snow-king': 'snow',
+  'jungle-250': 'jungle',
+  'jungle-king': 'jungle',
+  'volcanic-250': 'volcanic',
+  'volcanic-king': 'volcanic',
+};
+/** Asked of a single run and not stored between runs, so a progress bar would always read zero. */
+const SINGLE_RUN = new Set(['practice-mile', 'fuel-reserve']);
+
+export function achievementHasProgress(item: AchievementDef): boolean {
+  return item.target > 1 && !SINGLE_RUN.has(item.id);
+}
+
+/** Locked achievements closest to done, for the top of the Records page. */
+export function nearestAchievements(save: SaveData, count = 3): { item: AchievementDef; progress: number }[] {
+  return ACHIEVEMENTS.filter((item) => achievementHasProgress(item) && !save.achievements.includes(item.id))
+    .map((item) => ({ item, progress: Math.min(item.target, achievementProgress(save, item)) }))
+    .filter((entry) => entry.progress > 0)
+    .sort((a, b) => b.progress / b.item.target - a.progress / a.item.target)
+    .slice(0, count);
+}
+
+function biomesDriven(save: SaveData): number {
+  return new Set(recordList(save).filter((row) => row.bestDistance > 0).map((row) => row.biome)).size;
+}
+
+function longestRaceFinish(save: SaveData): number {
+  return Math.max(0, ...Object.keys(save.raceStats.bestTimes).map((key) => Number(key.split(':')[3]) || 0));
+}
+
 export function achievementProgress(save: SaveData, item: AchievementDef, ctx: AchievementContext = {}): number {
   switch (item.id) {
     case 'century':
@@ -261,7 +299,15 @@ export function achievementProgress(save: SaveData, item: AchievementDef, ctx: A
       return Math.max(save.stats.bestStuntChains, ctx.stuntChains ?? 0);
     case 'flow-peak':
     case 'flow-high':
-      return ctx.flowPeak ?? 0;
+      return Math.max(save.stats.bestFlow, ctx.flowPeak ?? 0);
+    case 'coin-haul':
+    case 'coin-rich':
+      return Math.max(save.stats.bestCoins, ctx.coinsCollected ?? 0);
+    case 'race-2k':
+    case 'race-5k':
+      return longestRaceFinish(save);
+    case 'biome-tour':
+      return biomesDriven(save);
     case 'jeep-regular':
       return masteryRuns(save, 'ridge-runner');
     case 'bike-kilometer':
@@ -280,10 +326,11 @@ export function achievementProgress(save: SaveData, item: AchievementDef, ctx: A
     case 'gold-collector':
     case 'silver-shelf':
       return save.achievements.length;
-    case 'trail-regular':
-    case 'country-500':
-      return Math.max(save.bestDistance, ctx.biome === 'countryside' ? (ctx.distance ?? 0) : 0);
     default:
+      if (BIOME_DISTANCE[item.id]) {
+        const biome = BIOME_DISTANCE[item.id]!;
+        return Math.max(bestInBiome(save, biome), ctx.biome === biome ? (ctx.distance ?? 0) : 0);
+      }
       return save.achievements.includes(item.id) ? item.target : 0;
   }
 }
@@ -304,7 +351,7 @@ export function evaluateAchievements(save: SaveData, ctx: AchievementContext = {
   if (distance >= 100 || save.bestDistance >= 100) candidates.push('century');
   if (landings > 0 || save.stats.bestCleanLandings > 0) candidates.push('clean-landing');
   if (flips > 0 || save.stats.bestFlips > 0) candidates.push('flip-master');
-  if ((biome === 'countryside' && distance >= 250) || save.bestDistance >= 250) candidates.push('trail-regular');
+  if (biome === 'countryside' && distance >= 250) candidates.push('trail-regular');
   if (biome === 'desert' || save.unlockedBiomes.includes('desert')) candidates.push('dune-crosser');
   if (biome === 'snow' || save.unlockedBiomes.includes('snow')) candidates.push('snow-line');
   if (biome === 'jungle' || save.unlockedBiomes.includes('jungle')) candidates.push('jungle-trail');
@@ -391,8 +438,8 @@ export function evaluateAchievements(save: SaveData, ctx: AchievementContext = {
   if (biome === 'jungle' && (distance >= 80 || finished)) candidates.push('mud-run');
   if (biome === 'snow' && (distance >= 80 || finished)) candidates.push('ice-run');
   if (biome && distance >= 80 && Boolean(ctx.weatherEffect)) candidates.push('weather-named');
-  if ((ctx.flowPeak ?? 0) >= 40) candidates.push('flow-peak');
-  if ((ctx.flowPeak ?? 0) >= 72) candidates.push('flow-high');
+  if (Math.max(save.stats.bestFlow, ctx.flowPeak ?? 0) >= 40) candidates.push('flow-peak');
+  if (Math.max(save.stats.bestFlow, ctx.flowPeak ?? 0) >= 72) candidates.push('flow-high');
 
   if (save.upgrades.engine > 0) candidates.push('upgrade-engine', 'garage-hand');
   if (save.upgrades.grip > 0) candidates.push('upgrade-grip', 'garage-hand');

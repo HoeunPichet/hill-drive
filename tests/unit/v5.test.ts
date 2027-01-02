@@ -123,7 +123,7 @@ describe('v5 terrain fairness and envelopes', () => {
     for (let chunk = 1; chunk < 24; chunk += 1) {
       const fuel = pickupsForChunk(chunk, seed, 'countryside', 'adventure').find((item) => item.kind === 'fuel');
       if (!fuel) continue;
-      expect(fuel.x - last).toBeLessThan(120);
+      expect(fuel.x - last).toBeLessThan(168);
       expect(Math.abs(slopeAt(fuel.x, seed, 0.4, 'countryside', 'adventure'))).toBeLessThanOrEqual(0.72);
       last = fuel.x;
     }

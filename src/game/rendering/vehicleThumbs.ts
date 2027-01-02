@@ -1,18 +1,29 @@
 import * as THREE from 'three';
-import { VEHICLES } from '../../shared/config';
-import type { VehicleId } from '../../shared/types';
+import { VEHICLES, paintColor } from '../../shared/config';
+import type { PaintId, VehicleId, WheelStyleId } from '../../shared/types';
 import { VehicleView } from './vehicleView';
 
 const WIDTH = 264;
 const HEIGHT = 150;
-const cache = new Map<VehicleId, string>();
+const cache = new Map<string, string>();
+/** Pictures of the last few looks. An older look is drawn again when it comes back. */
+const CACHE_LIMIT = 44;
 
-/** Renders each vehicle once into a small picture. One context does them all and is released at the end. */
-export async function vehicleThumbs(onReady: (id: VehicleId, url: string) => void, cancelled: () => boolean): Promise<void> {
+/**
+ * Renders each vehicle into a small picture with the given paint and wheels. One context does them all and is released
+ * at the end. Returns false when it stopped early.
+ */
+export async function vehicleThumbs(
+  paint: PaintId,
+  wheels: WheelStyleId,
+  onReady: (id: VehicleId, url: string) => void,
+  cancelled: () => boolean,
+): Promise<boolean> {
   const ids = Object.keys(VEHICLES) as VehicleId[];
-  for (const [id, url] of cache) onReady(id, url);
-  const missing = ids.filter((id) => !cache.has(id));
-  if (missing.length === 0) return;
+  const keyOf = (id: VehicleId) => `${id}:${paint}:${wheels}`;
+  for (const id of ids) if (cache.has(keyOf(id))) onReady(id, cache.get(keyOf(id))!);
+  const missing = ids.filter((id) => !cache.has(keyOf(id)));
+  if (missing.length === 0) return true;
 
   const canvas = document.createElement('canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -29,8 +40,8 @@ export async function vehicleThumbs(onReady: (id: VehicleId, url: string) => voi
   const size = new THREE.Vector3();
   try {
     for (const id of missing) {
-      if (cancelled()) return;
-      const view = new VehicleView(VEHICLES[id], 'stock', 'rally', 'medium', {});
+      if (cancelled()) return false;
+      const view = new VehicleView({ ...VEHICLES[id], color: paintColor(VEHICLES[id], paint) }, paint, wheels, 'medium', {});
       view.group.rotation.y = 0.5;
       scene.add(view.group);
       box.setFromObject(view.group);
@@ -42,7 +53,8 @@ export async function vehicleThumbs(onReady: (id: VehicleId, url: string) => voi
       camera.lookAt(centre);
       renderer.render(scene, camera);
       const url = canvas.toDataURL('image/webp', 0.86);
-      cache.set(id, url);
+      cache.set(keyOf(id), url);
+      if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
       onReady(id, url);
       scene.remove(view.group);
       view.dispose();
@@ -52,4 +64,5 @@ export async function vehicleThumbs(onReady: (id: VehicleId, url: string) => voi
     renderer.dispose();
     renderer.forceContextLoss();
   }
+  return true;
 }

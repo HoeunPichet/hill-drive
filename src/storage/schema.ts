@@ -112,7 +112,7 @@ export function defaultSettings(): GameSettings {
 }
 
 export function defaultStats(): LocalStats {
-  return { bestFlips: 0, bestCleanLandings: 0, bestStuntChains: 0, totalRuns: 0 };
+  return { bestFlips: 0, bestCleanLandings: 0, bestStuntChains: 0, bestFlow: 0, bestCoins: 0, totalRuns: 0 };
 }
 
 export function defaultRaceStats(): RaceStats {
@@ -263,6 +263,8 @@ function parseStats(value: unknown): LocalStats {
     bestFlips: Math.max(0, Math.floor(asFiniteNumber(src.bestFlips, 0))),
     bestCleanLandings: Math.max(0, Math.floor(asFiniteNumber(src.bestCleanLandings, 0))),
     bestStuntChains: Math.max(0, Math.floor(asFiniteNumber(src.bestStuntChains, 0))),
+    bestFlow: Math.max(0, asFiniteNumber(src.bestFlow, 0)),
+    bestCoins: Math.max(0, Math.floor(asFiniteNumber(src.bestCoins, 0))),
     totalRuns: Math.max(0, Math.floor(asFiniteNumber(src.totalRuns, 0))),
   };
 }

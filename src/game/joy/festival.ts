@@ -30,7 +30,7 @@ export interface FestivalRun {
   goalsCleared: number;
 }
 
-export const FESTIVAL_DAY_BONUS = 180;
+export const FESTIVAL_DAY_BONUS = 250;
 
 export function festivalDateKey(save: SaveData, today = localDateKey()): string {
   return save.joy.festivalReplayDate && /^\d{4}-\d{2}-\d{2}$/.test(save.joy.festivalReplayDate) ? save.joy.festivalReplayDate : today;
@@ -58,7 +58,7 @@ export function festivalBoard(save: SaveData, dateKey = festivalDateKey(save)): 
       biome: biome(0),
       vehicleId,
       seed: seed(0),
-      coins: 50,
+      coins: 80,
     },
     {
       id: `${dateKey}-medium`,
@@ -70,7 +70,7 @@ export function festivalBoard(save: SaveData, dateKey = festivalDateKey(save)): 
       biome: biome(1),
       vehicleId,
       seed: seed(1),
-      coins: 70,
+      coins: 110,
     },
     {
       id: `${dateKey}-long`,
@@ -84,7 +84,7 @@ export function festivalBoard(save: SaveData, dateKey = festivalDateKey(save)): 
       seed: seed(2),
       raceDistance: long ? 2000 : 1000,
       raceDifficulty: difficulty,
-      coins: long ? 130 : 90,
+      coins: long ? 260 : 180,
     },
     {
       id: `${dateKey}-adventure`,
@@ -97,7 +97,7 @@ export function festivalBoard(save: SaveData, dateKey = festivalDateKey(save)): 
       vehicleId,
       seed: seed(3),
       goals,
-      coins: 60 + goals * 15,
+      coins: 100 + goals * 25,
     },
   ];
 }

@@ -44,9 +44,9 @@ export const OBSTACLE_LIMITS = {
   maxHeightDelta: 1.6,
   maxChordError: 0.1,
   ferryHalfLength: 1.85,
-  ferryHalfHeight: 0.07,
+  ferryHalfHeight: 0.05,
   ferryHalfWidth: 1.28,
-  ferryAmplitude: 0.07,
+  ferryAmplitude: 0.045,
   ferryOmega: 1.55,
 };
 
@@ -121,7 +121,8 @@ export function jumpWorldProfile(obstacle: Obstacle): { x: number; y: number }[]
 }
 
 export function ferryLocalProfile(obstacle: Obstacle): { x: number; y: number }[] {
-  const bevel = Math.min(0.46, obstacle.hx * 0.28);
+  // A long ramp at each end, or a big wheel meets the deck as a step and the rear axle throws the vehicle onto its nose.
+  const bevel = Math.min(1.1, obstacle.hx * 0.56);
   return [
     { x: -obstacle.hx, y: -obstacle.hy },
     { x: -obstacle.hx + bevel, y: obstacle.hy },

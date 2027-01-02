@@ -272,7 +272,9 @@ export class WorldView {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene.background = new THREE.Color(def.fog);
-    this.scene.fog = new THREE.Fog(def.fog, 28, QUALITY[quality].fogFar);
+    // Only the distance changes. The colour belongs to the time of day, and resetting it to the daytime fog made the far
+    // ground glow against a dusk or night sky after every quality change.
+    if (this.scene.fog instanceof THREE.Fog) this.scene.fog.far = QUALITY[quality].fogFar;
 
     this.hemi = new THREE.HemisphereLight(def.skyBottom, def.dirt, 1.18);
     this.scene.add(this.hemi);

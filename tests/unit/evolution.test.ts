@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import {
+  AIRTIME_BONUS_PER_SEC,
+  CLEAN_LANDING_BONUS,
+  COIN_VALUE,
+  DISTANCE_COIN_RATE,
+  FLIP_BONUS,
+  PAINTS,
+  STUNT_CHAIN_BONUS,
+  upgradeCost,
+} from '../../src/shared/config';
 import { VEHICLES } from '../../src/shared/config';
 import { defaultSave } from '../../src/storage/schema';
 import { buyPaint, buyUpgrade, scoreRun, settleRun } from '../../src/game/gameplay/economy';
 import { createRun, updateRunProgress } from '../../src/game/gameplay/run';
-import { medalForTime } from '../../src/game/modes/modes';
+import { medalForTime, medalTimes } from '../../src/game/modes/modes';
 import { unlockAchievements } from '../../src/game/progression/achievements';
 import { resolveDriveInput } from '../../src/game/input/controls';
 import { heightAt, slopeAt } from '../../src/game/terrain/height';
@@ -55,9 +65,11 @@ describe('modes, scoring and achievements', () => {
       cleanLandings: 1,
       stuntChains: 2,
     });
-    expect(score.landingBonus).toBe(18);
-    expect(score.stuntBonus).toBe(24);
-    expect(score.totalAward).toBe(153);
+    expect(score.landingBonus).toBe(CLEAN_LANDING_BONUS);
+    expect(score.stuntBonus).toBe(2 * STUNT_CHAIN_BONUS);
+    expect(score.totalAward).toBe(
+      3 * COIN_VALUE + Math.floor(100 * DISTANCE_COIN_RATE) + Math.floor(2 * AIRTIME_BONUS_PER_SEC) + FLIP_BONUS + CLEAN_LANDING_BONUS + 2 * STUNT_CHAIN_BONUS,
+    );
   });
 
   it('ends a challenge at the finish distance', () => {
@@ -68,9 +80,14 @@ describe('modes, scoring and achievements', () => {
   });
 
   it('maps finish times to medals', () => {
-    expect(medalForTime('challenge', 30)).toBe('gold');
-    expect(medalForTime('challenge', 40)).toBe('silver');
+    expect(medalForTime('challenge', 22)).toBe('gold');
+    expect(medalForTime('challenge', 23.5)).toBe('silver');
+    expect(medalForTime('challenge', 28)).toBe('bronze');
     expect(medalForTime('time-trial', 90)).toBe('none');
+    // The same time is worth less in a faster car.
+    expect(medalForTime('challenge', 22, medalTimes('challenge', 'countryside', 'ridge-runner'))).toBe('gold');
+    expect(medalForTime('challenge', 22, medalTimes('challenge', 'countryside', 'rally-car'))).toBe('bronze');
+    expect(medalTimes('adventure', 'countryside', 'ridge-runner')).toBeNull();
   });
 
   it('unlocks achievements only once', () => {
@@ -99,7 +116,7 @@ describe('modes, scoring and achievements', () => {
   });
 
   it('does not let cosmetics change vehicle unlock rules', () => {
-    const save = { ...defaultSave(), currency: 45 };
+    const save = { ...defaultSave(), currency: PAINTS.ember.cost };
     const painted = buyPaint(save, 'ember');
     expect(painted.cosmetics.paint).toBe('ember');
     expect(painted.currency).toBe(0);
@@ -124,7 +141,7 @@ describe('input mapping', () => {
 
 describe('upgrade bounds', () => {
   it('applies a purchase without going negative', () => {
-    const save = { ...defaultSave(), currency: 40 };
+    const save = { ...defaultSave(), currency: upgradeCost('engine', 0) };
     const next = buyUpgrade(save, 'engine');
     expect(next.currency).toBe(0);
     expect(next.achievements).toContain('garage-hand');

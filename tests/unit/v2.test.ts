@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GENERATOR_VERSION } from '../../src/game/terrain/biomes';
 import { applyUpgrades, VEHICLES } from '../../src/shared/config';
 import { defaultSave, migrateSave } from '../../src/storage/schema';
 import { settleRun } from '../../src/game/gameplay/economy';
@@ -116,7 +117,7 @@ describe('obstacles, ghosts, adaptive quality, migration', () => {
 
   it('drops adaptive quality under sustained slow frames and respects override', () => {
     let state = createAdaptive('high');
-    for (let i = 0; i < 20; i += 1) state = stepAdaptive(state, 30, 0.1, true, 'high');
+    for (let i = 0; i < 55; i += 1) state = stepAdaptive(state, 30, 0.1, true, 'high');
     expect(state.quality).toBe('medium');
     const manual = stepAdaptive(state, 30, 0.1, false, 'low');
     expect(manual.quality).toBe('low');
@@ -132,7 +133,7 @@ describe('obstacles, ghosts, adaptive quality, migration', () => {
     expect(save.cosmetics.paint).toBe('ember');
     expect(save.selectedBiome).toBe('desert');
     expect(save.bestDistance).toBe(260);
-    expect(save.records['desert:challenge:g8']?.bestDistance).toBe(320);
+    expect(save.records[`desert:challenge:g${GENERATOR_VERSION}`]?.bestDistance).toBe(320);
   });
 });
 

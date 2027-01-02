@@ -113,7 +113,7 @@ describe('records and ghosts', () => {
 describe('career medals', () => {
   it('gives no medal for a challenge that is not complete', () => {
     const fuel = CAREER_CHALLENGES.find((item) => item.id === 'adv-fuel')!;
-    const input = { finished: false, elapsed: 8, cleanLandings: 0, fuelLeft: 70 };
+    const input = { finished: false, elapsed: 8, cleanLandings: 0, fuelLeft: 92 };
     expect(evaluateChallenge(fuel, { ...input, distance: 60 })).toMatchObject({ complete: false, medal: 'none' });
     expect(evaluateChallenge(fuel, { ...input, distance: 200 })).toMatchObject({ complete: true, medal: 'gold' });
     expect(fuel.finishDistance).toBe(200);
@@ -192,7 +192,7 @@ describe('adaptive quality', () => {
   };
 
   it('drops under load and recovers only up to the chosen setting', () => {
-    const slow = run(createAdaptive('medium'), 30, 3, 'medium');
+    const slow = run(createAdaptive('medium'), 30, 6, 'medium');
     expect(slow.quality).toBe('low');
     expect(run(slow, 10, 60, 'medium').quality).toBe('medium');
   });
@@ -238,7 +238,7 @@ describe('fuel in Endless Adventure', () => {
   it('spaces cans inside every stock tank', () => {
     for (const biome of ['countryside', 'desert', 'snow', 'jungle', 'volcanic'] as const) {
       const cans = chunks.flatMap((chunk) => pickupsForChunk(chunk, 1337, biome, 'adventure').filter((item) => item.kind === 'fuel'));
-      for (let i = 1; i < cans.length; i += 1) expect(cans[i]!.x - cans[i - 1]!.x).toBeLessThan(120);
+      for (let i = 1; i < cans.length; i += 1) expect(cans[i]!.x - cans[i - 1]!.x).toBeLessThan(168);
     }
   });
 
@@ -247,28 +247,28 @@ describe('fuel in Endless Adventure', () => {
       const tank = createFuel(vehicle.fuelCapacity);
       let distance = 0;
       const speed = 15;
-      let nextCan = 96;
+      let nextCan = 144;
       while (tank.fuel > 0 && distance < 20_000) {
         consumeFuel(tank, 1, 0.1, vehicle.fuelBurnRate, speed);
         distance += speed * 0.1;
         if (distance >= nextCan) {
           addFuel(tank, fuelInCan(nextCan, 'adventure'));
-          nextCan += 96;
+          nextCan += 144;
         }
       }
-      expect(distance, vehicle.id).toBeGreaterThan(1500);
-      expect(distance, vehicle.id).toBeLessThan(8000);
+      expect(distance, vehicle.id).toBeGreaterThan(600);
+      expect(distance, vehicle.id).toBeLessThan(1500);
     }
   });
 
   it('leaves the cans of other modes alone', () => {
     expect(fuelInCan(5000, 'race')).toBe(FUEL_PICKUP_AMOUNT);
-    const can = pickupsForChunk(4, 1337, 'countryside', 'adventure').find((item) => item.kind === 'fuel')!;
+    const can = pickupsForChunk(6, 1337, 'countryside', 'adventure').find((item) => item.kind === 'fuel')!;
     expect(collectNearby([can], can.x, can.y, new Set()).fuel).toBe(can.amount);
   });
 
   it('lets a rival collect without taking the pickup from the player', () => {
-    const can = pickupsForChunk(4, 1337, 'countryside', 'adventure').find((item) => item.kind === 'fuel')!;
+    const can = pickupsForChunk(6, 1337, 'countryside', 'adventure').find((item) => item.kind === 'fuel')!;
     collectNearby([can], can.x, can.y, new Set(), false);
     expect(can.collected).toBe(false);
   });

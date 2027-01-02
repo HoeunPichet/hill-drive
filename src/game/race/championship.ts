@@ -17,7 +17,7 @@ import { defaultRaceSeed, pickFreshRaceSeed, raceCourseOk } from './seed';
 
 export const CHAMPIONSHIP_POINTS = [10, 6, 4, 2] as const;
 export const CHAMPIONSHIP_TROPHY_ID = 'summit-cup';
-export const CHAMPIONSHIP_TROPHY_REWARD = 48;
+export const CHAMPIONSHIP_TROPHY_REWARD = 300;
 export const CHAMPIONSHIP_EVENT_COUNT = 3;
 
 const EVENT_BLUEPRINTS: Array<{ id: string; name: string; preferred: BiomeId; salt: number }> = [

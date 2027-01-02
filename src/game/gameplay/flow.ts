@@ -26,6 +26,8 @@ export function updateFlow(
   input: {
     speed: number;
     grounded: boolean;
+    /** In the air with the wheels below the body. Sliding on the roof is neither grounded nor flying. */
+    flying?: boolean;
     throttle: number;
     pitch: number;
     distance: number;
@@ -40,10 +42,10 @@ export function updateFlow(
   const managed = climbing && input.throttle > 0.08 && !input.slipping;
   if (managed && input.distance > flow.lastAwardX + 1.2) {
     flow.value = Math.min(100, flow.value + 9 * input.dt);
-  } else if (!input.grounded && speed > 4) {
+  } else if ((input.flying ?? !input.grounded) && speed > 4) {
     flow.value = Math.min(100, flow.value + 8 * input.dt);
   } else {
-    flow.value = Math.max(0, flow.value - (speed < 2.2 ? 16 : 8) * input.dt);
+    flow.value = Math.max(0, flow.value - (speed < 2.2 || input.flying === false && !input.grounded ? 24 : 8) * input.dt);
   }
 
   if (input.cleanLanding && input.distance > flow.lastAwardX + 2.4) {

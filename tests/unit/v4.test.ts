@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GENERATOR_VERSION } from '../../src/game/terrain/biomes';
 import { WEEKLY_REWARD } from '../../src/shared/config';
 import { defaultSave, migrateSave } from '../../src/storage/schema';
 import { evaluateChallenge, CAREER_CHALLENGES } from '../../src/game/progression/career';
@@ -129,6 +130,6 @@ describe('v4 progression, challenges, and obstacles', () => {
       ],
     );
     expect(isCompatibleGhost({ ...ghost, generatorVersion: 4 }, ghost)).toBe(false);
-    expect(ghostKey('countryside', 'challenge', 'ridge-runner', 1)).toContain('g8');
+    expect(ghostKey('countryside', 'challenge', 'ridge-runner', 1)).toContain(`g${GENERATOR_VERSION}`);
   });
 });

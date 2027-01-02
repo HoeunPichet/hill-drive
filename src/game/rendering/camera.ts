@@ -18,6 +18,7 @@ export class FollowCamera {
   private shake = 0;
   private camZ = 10.4;
   private raceView = false;
+  private lift = 0;
   private feel: CameraFeel = { shake: true, reducedMotion: false };
 
   constructor(aspect: number) {
@@ -35,8 +36,12 @@ export class FollowCamera {
     this.resize(this.camera.aspect);
   }
 
-  resize(aspect: number): void {
+  /** `lift` moves the picture up by a share of the screen height, so touch pedals do not cover the vehicle. */
+  resize(aspect: number, lift = this.lift): void {
     this.camera.aspect = aspect;
+    this.lift = lift;
+    if (lift > 0) this.camera.setViewOffset(aspect * 1000, 1000, 0, lift * 1000, aspect * 1000, 1000);
+    else this.camera.clearViewOffset();
     const portrait = aspect < NARROW_ASPECT;
     this.camera.fov = portrait ? 70 : 50;
     this.camZ = portrait ? (this.raceView ? 21.4 : 16.2) : this.raceView ? 16.8 : 12.8;

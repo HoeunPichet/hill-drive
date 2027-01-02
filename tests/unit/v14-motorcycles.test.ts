@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { driveCourse, holdThrottle } from './race-sim';
+import { botDriver, driveCourse, holdThrottle } from './race-sim';
+import { BOT_PROFILES } from '../../src/game/race/bots';
 import { resolveRaceSeed } from '../../src/game/race/seed';
 import { obstacleIsFair, obstaclesForChunk, type Obstacle } from '../../src/game/terrain/obstacles';
 import type { BiomeId, VehicleId } from '../../src/shared/types';
@@ -45,8 +46,10 @@ describe('motorcycles and road obstacles', () => {
     for (const biome of ['desert', 'countryside', 'snow', 'jungle', 'volcanic'] as BiomeId[]) {
       for (const salt of [1, 5]) {
         let previous = 0;
+        const seed = resolveRaceSeed(biome, salt * 7919, 1000);
+        // A rider who eases off. Held gas can now tip a motorcycle over backwards, which says nothing about the obstacles.
         const run = driveCourse({
-          seed: resolveRaceSeed(biome, salt * 7919, 1000), biome, vehicle, distance: 300, lookAhead: 20, driver: holdThrottle, obstacles: true,
+          seed, biome, vehicle, distance: 300, lookAhead: 20, driver: botDriver(BOT_PROFILES.hard, seed, 1), obstacles: true,
           onStep: (_x, speed) => {
             if (previous > 8 && speed < previous * 0.4) stops += 1;
             previous = speed;

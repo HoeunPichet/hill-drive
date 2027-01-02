@@ -192,6 +192,9 @@ export interface LocalStats {
   bestFlips: number;
   bestCleanLandings: number;
   bestStuntChains: number;
+  /** Highest Flow and most coins of one run, so the achievements for them can show progress. */
+  bestFlow: number;
+  bestCoins: number;
   totalRuns: number;
 }
 
@@ -326,6 +329,7 @@ export interface HudSnapshot {
   currency: number;
   airtime: number;
   flips: number;
+  cleanLandings: number;
   fps: number;
   bestDistance: number;
   elapsed: number;
@@ -337,6 +341,8 @@ export interface HudSnapshot {
   cargoTracked: boolean;
   contractLabel: string;
   junctionOpen: boolean;
+  /** An endless activity has met its target, so the player may stop here. Empty until then. */
+  targetMet: string;
   mode: ModeId;
   biome: BiomeId;
   surface: SurfaceId;
@@ -390,6 +396,14 @@ export interface RunResult {
   stuntBonus: number;
   flowBonus: number;
   goalBonus: number;
+  /** Coins for the medal of a timed finish. */
+  medalBonus?: number;
+  /** Times to beat on this course in this vehicle. */
+  medalLimits?: { gold: number; silver: number; bronze: number };
+  /** Clock at each quarter of a timed course, and the gap to the best run before this one. */
+  splits?: { share: number; time: number; delta: number | null }[];
+  /** Coins of the Summit Cup, paid with the last race of a won series. */
+  cupBonus?: number;
   careerBonus: number;
   rotationBonus: number;
   weeklyBonus: number;
@@ -428,7 +442,7 @@ export interface RunResult {
   goals?: { cleared: number; attempted: number; bestStreak: number };
   rushes?: number;
   /** What this run did for the Festival activity or Expedition stage it was started for. */
-  activity?: { kind: 'festival' | 'expedition' | 'contract' | 'mastery' | 'lab'; cleared: boolean; coins: number; finishedAll: boolean };
+  activity?: { kind: 'festival' | 'expedition' | 'contract' | 'mastery' | 'lab'; cleared: boolean; coins: number; finishedAll: boolean; detail?: string };
   newJoyRewards?: string[];
 }
 

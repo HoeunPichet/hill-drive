@@ -70,7 +70,7 @@ test('garage purchase and settings persist across reload', async ({ page }) => {
       tx.objectStore('saves').put(
         {
           version: 1,
-          currency: 80,
+          currency: 300,
           upgrades: { engine: 0, grip: 0, suspension: 0, fuel: 0 },
           unlockedVehicles: ['ridge-runner'],
           selectedVehicle: 'ridge-runner',
@@ -87,11 +87,11 @@ test('garage purchase and settings persist across reload', async ({ page }) => {
 
   await page.reload();
   await page.getByTestId('open-garage').click();
-  await expect(page.getByTestId('garage-currency')).toHaveText('80');
+  await expect(page.getByTestId('garage-currency')).toHaveText('300');
   await page.getByTestId('garage-tab-upgrades').click();
   await page.getByTestId('upgrade-engine').click();
   await page.getByTestId('upgrade-confirm').click();
-  await expect(page.getByTestId('garage-currency')).not.toHaveText('80');
+  await expect(page.getByTestId('garage-currency')).not.toHaveText('300');
   await page.getByTestId('garage-back').click();
   await page.getByTestId('open-settings').click();
   await page.getByLabel('Mute').check();

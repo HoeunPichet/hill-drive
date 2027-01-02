@@ -22,10 +22,10 @@ export const GHOST_VERSION = 1;
 export const GHOST_SAMPLE_DT = 0.1;
 export const GHOST_MAX_SAMPLES = 480;
 export const GHOST_MAX_RECORDS = 12;
-export const ROTATION_REWARD = 16;
+export const ROTATION_REWARD = 60;
 export const ROTATION_CLAIM_CAP = 60;
 export const ROTATION_HISTORY_DAYS = 7;
-export const WEEKLY_REWARD = 28;
+export const WEEKLY_REWARD = 150;
 export const WEEKLY_CLAIM_CAP = 24;
 
 export const PHYSICS_HZ = 60;
@@ -49,12 +49,19 @@ export const START_FLAT_DISTANCE = 38;
 export const MAX_SLOPE = 0.92;
 
 export const GRAVITY = -18;
-export const COIN_VALUE = 8;
-export const DISTANCE_COIN_RATE = 0.35;
-export const AIRTIME_BONUS_PER_SEC = 6;
-export const FLIP_BONUS = 40;
-export const CLEAN_LANDING_BONUS = 18;
-export const STUNT_CHAIN_BONUS = 12;
+/**
+ * Run income. Coins on the road and distance are what everybody gets, so they stay small. Landings, goals, and medals
+ * are what driving well adds. One coin on the road is one coin in the wallet.
+ */
+export const COIN_VALUE = 1;
+export const DISTANCE_COIN_RATE = 0.05;
+export const AIRTIME_BONUS_PER_SEC = 1;
+export const FLIP_BONUS = 12;
+export const CLEAN_LANDING_BONUS = 3;
+export const PERFECT_LANDING_BONUS = 4;
+export const STUNT_CHAIN_BONUS = 4;
+/** Paid on every finish of a timed course. */
+export const MEDAL_COINS = { none: 0, bronze: 6, silver: 12, gold: 32 } as const;
 export const STUNT_CHAIN_WINDOW = 3.2;
 export const STUNT_CHAIN_DISTANCE = 2.4;
 export const STUNT_CHAIN_CAP = 8;
@@ -65,16 +72,19 @@ export const PRACTICE_REWARD_CAP = 0;
 
 export const ROLLOVER_DOT = 0.12;
 export const ROLLOVER_SECONDS = 2.15;
+/** A vehicle on the ground below this upright value is a wreck, and its rollover clock runs faster. */
+export const WRECK_DOT = 0.5;
+export const WRECK_RATE = 1.7;
 export const STOP_SPEED = 0.55;
 export const CRASH_BELOW_TERRAIN = 6;
 
 export const UPGRADE_MAX_LEVEL = 5;
 export const UPGRADE_BASE_COST: Record<UpgradeId, number> = {
-  engine: 40,
-  grip: 35,
-  suspension: 35,
-  brakes: 32,
-  fuel: 30,
+  engine: 140,
+  grip: 120,
+  suspension: 120,
+  brakes: 90,
+  fuel: 110,
 };
 export const UPGRADE_COST_GROWTH = 1.55;
 
@@ -163,7 +173,7 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     comOffsetY: -0.22,
     fuelCapacity: 90,
     fuelBurnRate: 3.15,
-    unlockCost: 180,
+    unlockCost: 2200,
     maxSpeed: 22.4,
     color: 0xd4572a,
     accent: 0x1f2a33,
@@ -192,7 +202,7 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     comOffsetY: -0.24,
     fuelCapacity: 120,
     fuelBurnRate: 2.85,
-    unlockCost: 280,
+    unlockCost: 2800,
     maxSpeed: 15.4,
     color: 0x3d7ea6,
     accent: 0x243028,
@@ -221,7 +231,7 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     comOffsetY: -0.17,
     fuelCapacity: 92,
     fuelBurnRate: 2.7,
-    unlockCost: 240,
+    unlockCost: 3000,
     maxSpeed: 23.2,
     color: 0xf0d36a,
     accent: 0x1c2830,
@@ -235,22 +245,22 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     blurb: 'Tall clearance and long travel. Higher center of mass and rollover risk.',
     mass: 228,
     engineForce: 575,
-    brakeForce: 48,
+    brakeForce: 40,
     reverseForce: 300,
     frictionSlip: 14.2,
     suspensionStiffness: 30,
-    suspensionCompression: 2.52,
-    suspensionRelaxation: 3.48,
+    suspensionCompression: 3,
+    suspensionRelaxation: 5.2,
     suspensionRest: 0.5,
     maxSuspensionTravel: 0.38,
     maxSuspensionForce: 8200,
-    airTorque: 9.2,
+    airTorque: 15,
     wheelRadius: 0.56,
     halfExtents: { x: 1.22, y: 0.32, z: 0.54 },
     comOffsetY: -0.18,
     fuelCapacity: 118,
     fuelBurnRate: 3.05,
-    unlockCost: 320,
+    unlockCost: 3800,
     maxSpeed: 16.8,
     color: 0x6b3fa0,
     accent: 0x22182c,
@@ -279,7 +289,7 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     comOffsetY: -0.28,
     fuelCapacity: 78,
     fuelBurnRate: 2.05,
-    unlockCost: 160,
+    unlockCost: 1800,
     maxSpeed: 21.2,
     color: 0xe24b2a,
     accent: 0x1a1f24,
@@ -308,7 +318,7 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     comOffsetY: -0.3,
     fuelCapacity: 96,
     fuelBurnRate: 2.2,
-    unlockCost: 220,
+    unlockCost: 2500,
     maxSpeed: 19.4,
     color: 0x3f8f6a,
     accent: 0x1c2822,
@@ -337,7 +347,7 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     comOffsetY: -0.18,
     fuelCapacity: 90,
     fuelBurnRate: 2.55,
-    unlockCost: 260,
+    unlockCost: 3600,
     maxSpeed: 23.6,
     color: 0x2f6fdb,
     accent: 0x121820,
@@ -366,7 +376,7 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     comOffsetY: -0.2,
     fuelCapacity: 112,
     fuelBurnRate: 2.6,
-    unlockCost: 300,
+    unlockCost: 3200,
     maxSpeed: 18.8,
     color: 0xc9b48a,
     accent: 0x243028,
@@ -395,7 +405,7 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     comOffsetY: -0.22,
     fuelCapacity: 124,
     fuelBurnRate: 2.9,
-    unlockCost: 340,
+    unlockCost: 3700,
     maxSpeed: 17.6,
     color: 0xc45a2a,
     accent: 0x241810,
@@ -424,7 +434,7 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
     comOffsetY: -0.23,
     fuelCapacity: 108,
     fuelBurnRate: 2.15,
-    unlockCost: 360,
+    unlockCost: 4500,
     maxSpeed: 20.4,
     color: 0x7ad0c4,
     accent: 0x142428,
@@ -435,11 +445,11 @@ export const VEHICLES: Record<VehicleId, VehicleTuning> = {
 
 export const PAINTS: Record<PaintId, { id: PaintId; name: string; color: number; cost: number }> = {
   stock: { id: 'stock', name: 'Stock', color: 0, cost: 0 },
-  ember: { id: 'ember', name: 'Ember', color: 0xc4452d, cost: 45 },
-  tide: { id: 'tide', name: 'Tide', color: 0x2f7f9a, cost: 45 },
-  moss: { id: 'moss', name: 'Moss', color: 0x3f8f4a, cost: 45 },
-  sand: { id: 'sand', name: 'Sand', color: 0xc4a15a, cost: 55 },
-  night: { id: 'night', name: 'Night', color: 0x2a3344, cost: 55 },
+  ember: { id: 'ember', name: 'Ember', color: 0xc4452d, cost: 140 },
+  tide: { id: 'tide', name: 'Tide', color: 0x2f7f9a, cost: 140 },
+  moss: { id: 'moss', name: 'Moss', color: 0x3f8f4a, cost: 140 },
+  sand: { id: 'sand', name: 'Sand', color: 0xc4a15a, cost: 180 },
+  night: { id: 'night', name: 'Night', color: 0x2a3344, cost: 180 },
   ridge: { id: 'ridge', name: 'Ridge', color: 0x6b7c3a, cost: 0 },
   dusk: { id: 'dusk', name: 'Dusk', color: 0x8a4b6b, cost: 0 },
   volt: { id: 'volt', name: 'Volt', color: 0x3ecfbf, cost: 0 },
@@ -447,9 +457,9 @@ export const PAINTS: Record<PaintId, { id: PaintId; name: string; color: number;
 
 export const WHEEL_STYLES: Record<WheelStyleId, { id: WheelStyleId; name: string; width: number; hub: number; cost: number }> = {
   stock: { id: 'stock', name: 'Stock', width: 0.28, hub: 0.42, cost: 0 },
-  rally: { id: 'rally', name: 'Rally', width: 0.24, hub: 0.5, cost: 40 },
-  heavy: { id: 'heavy', name: 'Heavy', width: 0.34, hub: 0.36, cost: 40 },
-  knobby: { id: 'knobby', name: 'Knobby', width: 0.38, hub: 0.32, cost: 50 },
+  rally: { id: 'rally', name: 'Rally', width: 0.24, hub: 0.5, cost: 120 },
+  heavy: { id: 'heavy', name: 'Heavy', width: 0.34, hub: 0.36, cost: 120 },
+  knobby: { id: 'knobby', name: 'Knobby', width: 0.38, hub: 0.32, cost: 160 },
 };
 
 export const TUNING_PRESETS: Record<
@@ -528,6 +538,9 @@ export function applyTuningPreset(base: VehicleTuning, preset: TuningPreset): Ve
   };
 }
 
+const SUSPENSION_DAMPING = 0.2;
+const SUSPENSION_AIR = 0.05;
+
 export function applyUpgrades(base: VehicleTuning, upgrades: UpgradeLevels, preset: TuningPreset = 'balanced'): VehicleTuning {
   const tuned = applyTuningPreset(base, preset);
   const engine = 1 + upgrades.engine * 0.08;
@@ -541,6 +554,11 @@ export function applyUpgrades(base: VehicleTuning, upgrades: UpgradeLevels, pres
     reverseForce: tuned.reverseForce * engine,
     frictionSlip: tuned.frictionSlip * grip,
     suspensionStiffness: tuned.suspensionStiffness * suspension,
+    // Stiffer springs need stronger dampers, or the upgrade throws the car off the next crest nose first.
+    suspensionRelaxation: tuned.suspensionRelaxation * (1 + upgrades.suspension * SUSPENSION_DAMPING),
+    suspensionCompression: tuned.suspensionCompression * (1 + upgrades.suspension * SUSPENSION_DAMPING),
+    // The same upgrade lets the driver correct the nose faster, to match the speed the engine upgrade adds.
+    airTorque: tuned.airTorque * (1 + upgrades.suspension * SUSPENSION_AIR),
     maxSuspensionForce: tuned.maxSuspensionForce * suspension,
     brakeForce: tuned.brakeForce * brakes,
     fuelCapacity: tuned.fuelCapacity * fuel,
@@ -568,7 +586,7 @@ export function prefersReducedMotion(): boolean {
 
 export function wantsPerfOverlay(): boolean {
   if (typeof window === 'undefined') return false;
-  return import.meta.env.DEV || new URLSearchParams(window.location.search).has('perf');
+  return new URLSearchParams(window.location.search).has('perf');
 }
 
 export function wantsDebugOverlay(): boolean {

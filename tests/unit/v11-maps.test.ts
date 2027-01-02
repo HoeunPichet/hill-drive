@@ -8,6 +8,7 @@ import { BIOMES } from '../../src/game/terrain/biomes';
 import { heightAt, resetHeightCache, slopeAt } from '../../src/game/terrain/height';
 import { buildChunkMesh } from '../../src/game/terrain/mesh';
 import { obstacleSignature, obstaclesForChunk, type Obstacle } from '../../src/game/terrain/obstacles';
+import { driveCarefully } from './drive-sim';
 import { pickupsForChunk } from '../../src/game/gameplay/pickups';
 import { boundedGrip, surfaceAt, surfaceProfile } from '../../src/game/terrain/surfaces';
 import { validateCourse } from '../../src/game/terrain/validate';
@@ -22,83 +23,8 @@ import type { BiomeId, ModeId, VehicleId } from '../../src/shared/types';
 const BIOME_IDS: BiomeId[] = ['countryside', 'desert', 'snow', 'jungle', 'volcanic'];
 const MODES: ModeId[] = ['adventure', 'challenge', 'time-trial', 'practice', 'race'];
 
-function driveCourse(
-  vehicleId: VehicleId,
-  seed: number,
-  biome: BiomeId,
-  targetX: number,
-  mode: ModeId = 'adventure',
-): { x: number; stuck: boolean; minClearance: number } {
-  const world = new RAPIER.World({ x: 0, y: -18, z: 0 });
-  world.timestep = 1 / 60;
-  const bodies = new Map<number, RAPIER.RigidBody>();
-  const spawned = new Set<string>();
-  const ferries = new Map<string, { body: RAPIER.RigidBody; obstacle: Obstacle }>();
-  let elapsed = 0;
-  const friction = 1.05 * BIOMES[biome].grip;
-  const sync = (x: number) => {
-    const center = Math.floor(x / CHUNK_LENGTH);
-    for (let i = Math.max(0, center - 2); i <= center + 6; i += 1) {
-      if (bodies.has(i)) continue;
-      const mesh = buildChunkMesh(i, seed, biome, mode);
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-      world.createCollider(
-        RAPIER.ColliderDesc.trimesh(mesh.colliderVertices, mesh.colliderIndices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(friction),
-        body,
-      );
-      bodies.set(i, body);
-      for (const obstacle of obstaclesForChunk(i, seed, biome, mode)) {
-        if (!obstacle.solid || spawned.has(obstacle.id)) continue;
-        const obstacleBody = spawnObstacleBody(RAPIER, world, obstacle);
-        spawned.add(obstacle.id);
-        if (obstacle.kind === 'ferry') ferries.set(obstacle.id, { body: obstacleBody, obstacle });
-      }
-    }
-    for (const [index, body] of bodies) {
-      if (index < center - 3) {
-        world.removeRigidBody(body);
-        bodies.delete(index);
-      }
-    }
-  };
-  const startY = heightAt(6, seed, biome, mode) + 1.35 + (VEHICLES[vehicleId].archetype === 'monster' ? 0.2 : 0);
-  const vehicle = spawnVehicle(RAPIER, world, VEHICLES[vehicleId], 6, startY);
-  sync(6);
-  let lastX = 6;
-  let stall = 0;
-  let stuck = false;
-  let minClearance = Number.POSITIVE_INFINITY;
-  const steps = Math.ceil((targetX / 6) * 60) + 600;
-  for (let i = 0; i < steps; i += 1) {
-    const poseNow = readPose(vehicle);
-    sync(poseNow.x);
-    const surface = surfaceProfile(poseNow.x, seed, biome);
-    applyDrive(vehicle, 1, 0, 1 / 60, boundedGrip(surface.grip * BIOMES[biome].grip), surface.rolling);
-    vehicle.controller.updateVehicle(1 / 60, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC);
-    elapsed += 1 / 60;
-    for (const ferry of ferries.values()) stepFerryBody(ferry.body, ferry.obstacle, elapsed);
-    world.step();
-    constrainPlanar(vehicle);
-    clampVehicleSpeed(vehicle);
-    reacquireWheelContact(vehicle, heightAt(readPose(vehicle).x, seed, biome, mode));
-    const pose = readPose(vehicle);
-    minClearance = Math.min(minClearance, pose.y - heightAt(pose.x, seed, biome, mode));
-    if (pose.x > lastX + 0.04) {
-      lastX = pose.x;
-      stall = 0;
-    } else {
-      stall += 1;
-    }
-    if (pose.x >= targetX) break;
-    if (stall > 150 || upYFromPose(pose) < 0.18 || pose.y < heightAt(pose.x, seed, biome, mode) - 4) {
-      stuck = true;
-      break;
-    }
-  }
-  const pose = readPose(vehicle);
-  world.free();
-  return { x: pose.x, stuck, minClearance };
-}
+const driveCourse = (vehicleId: VehicleId, seed: number, biome: BiomeId, targetX: number, mode: ModeId) =>
+  driveCarefully(VEHICLES[vehicleId], seed, biome, targetX, mode);
 
 describe('V11 map investigation', () => {
   it('keeps jungle and volcanic water wider than the visual shoulders', () => {

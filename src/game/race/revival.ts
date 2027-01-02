@@ -1,4 +1,4 @@
-import { CHUNK_LENGTH, CRASH_BELOW_TERRAIN, ROLLOVER_DOT, ROLLOVER_SECONDS, STOP_SPEED } from '../../shared/config';
+import { CHUNK_LENGTH, CRASH_BELOW_TERRAIN, ROLLOVER_DOT, ROLLOVER_SECONDS, STOP_SPEED, WRECK_DOT, WRECK_RATE } from '../../shared/config';
 
 export const RACE_FALL_CLEARANCE = 1.35;
 import { heightAt } from '../terrain/height';
@@ -45,6 +45,8 @@ export function detectRevivalReason(input: {
   upY: number;
   speed: number;
   grounded: boolean;
+  /** On the ground with the wheels or the body. Past WRECK_DOT that is a wreck, also when it still rolls along on its nose. */
+  resting?: boolean;
   throttle: number;
   brake: number;
   fuelEmpty: boolean;
@@ -60,7 +62,8 @@ export function detectRevivalReason(input: {
   const terrainY = heightAt(input.x, input.seed, input.biome, input.mode);
   const fallLimit = input.mode === 'race' ? RACE_FALL_CLEARANCE : CRASH_BELOW_TERRAIN;
   if (input.y < terrainY - fallLimit) return 'crash';
-  if (input.upY < ROLLOVER_DOT) input.state.rolloverTimer += input.dt;
+  if (input.resting && input.upY < WRECK_DOT) input.state.rolloverTimer += input.dt * WRECK_RATE;
+  else if (input.upY < ROLLOVER_DOT) input.state.rolloverTimer += input.dt;
   else input.state.rolloverTimer = Math.max(0, input.state.rolloverTimer - input.dt * 1.4);
   if (input.state.rolloverTimer >= ROLLOVER_SECONDS) return 'rollover';
   if (input.fuelEmpty && Math.abs(input.speed) <= STOP_SPEED) return 'fuel';
@@ -75,7 +78,9 @@ export function detectRevivalReason(input: {
   input.state.stuckTimer = stalled ? input.state.stuckTimer + input.dt : 0;
   if (input.state.stuckTimer >= RACE_STUCK_SECONDS) return 'stuck';
 
-  const progress = input.progress ?? 0;
+  // Measured from where the racer stands, not from its best distance. A racer put back a few metres is moving again long
+  // before it reaches new road, and judging it by new road revived it in the same place for good.
+  const progress = Math.min(input.progress ?? 0, input.x - RACE_START_X);
   if (progress > input.state.stallProgress + 1) {
     input.state.stallProgress = progress;
     input.state.stallTimer = 0;
@@ -155,7 +160,14 @@ function respawnRunnable(x: number, seed: number, biome: BiomeId, mode: ModeId, 
 }
 
 export function safeRespawnX(progress: number, seed: number, biome: BiomeId, mode: ModeId): number {
-  let x = Math.max(RACE_START_X, RACE_START_X + progress - 1.6);
+  const back = Math.max(RACE_START_X, RACE_START_X + progress - 1.6);
+  // Nearly flat ground close by first: a standing start halfway up a climb costs far more than a few metres.
+  for (let i = 0; i < 12; i += 1) {
+    const flat = back - i * 2;
+    if (flat < RACE_START_X) break;
+    if (respawnRunnable(flat, seed, biome, mode, 0.14, 0.2)) return flat;
+  }
+  let x = back;
   for (let i = 0; i < 22; i += 1) {
     if (respawnRunnable(x, seed, biome, mode, 0.28, 0.32)) return x;
     x = Math.max(RACE_START_X, x - 2.4);

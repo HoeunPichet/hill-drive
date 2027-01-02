@@ -14,6 +14,24 @@ export function sectorTimes(samples: GhostSample[], finishDistance: number): Arr
   });
 }
 
+/** Every quarter of a finished run with the gap to an earlier run, when there was one. */
+export function runSplits(
+  samples: GhostSample[],
+  previous: GhostSample[] | null,
+  finishDistance: number,
+): { share: number; time: number; delta: number | null }[] {
+  const shares = [...SECTOR_SHARES, 1];
+  const end = samples[samples.length - 1];
+  if (!end || end.x - 6 < finishDistance - 3) return [];
+  const oldEnd = previous?.[previous.length - 1];
+  const complete = Boolean(oldEnd && oldEnd.x - 6 >= finishDistance - 3);
+  return shares.map((share) => {
+    const time = share === 1 ? end.t : (ghostTimeAtDistance(samples, finishDistance * share) ?? end.t);
+    const old = previous && complete ? (share === 1 ? oldEnd!.t : ghostTimeAtDistance(previous, finishDistance * share)) : null;
+    return { share, time, delta: sectorDelta(time, old) };
+  });
+}
+
 export function sectorDelta(playerTime: number, ghostTime: number | null): number | null {
   if (ghostTime == null || playerTime <= 0) return null;
   return playerTime - ghostTime;

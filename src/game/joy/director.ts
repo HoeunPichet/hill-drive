@@ -41,14 +41,14 @@ const RULES: Record<Exclude<EncounterKind, 'hazard'>, KindRule> = {
     name: 'Power climb',
     warning: 'Climb ahead. Save a boost for the steep part.',
     length: 26,
-    targetRatio: 0.92,
+    targetRatio: 0.86,
     coins: 24,
   },
   shortcut: {
     name: 'Speed trap',
     warning: 'Downhill speed trap. Build speed before the drop.',
     length: 26,
-    targetRatio: 1.14,
+    targetRatio: 1.1,
     coins: 20,
   },
   stunt: {
@@ -74,7 +74,8 @@ const RULES: Record<Exclude<EncounterKind, 'hazard'>, KindRule> = {
   },
 };
 
-const HAZARD_TARGET = 0.9;
+/** A floor that only stops the zone from being crawled. The test is keeping the wheels from spinning. */
+const HAZARD_TARGET = 0.35;
 const HAZARD_COINS = 14;
 
 export interface EncounterOptions {
@@ -82,12 +83,12 @@ export interface EncounterOptions {
   distance?: number | null;
   /** Career, daily, weekly, and local courses keep their exact ground, so nothing solid is added to them. */
   fixedCourse?: boolean;
-  /** Contracts, mastery trials, and Summit Lab may add jumps so air and landing goals stay possible. */
+  /** Contracts, mastery trials, Summit Lab, and the driving academy may add jumps so air and landing goals stay possible. */
   allowJumps?: boolean;
 }
 
 function jumpsAllowed(mode: ModeId, fixedCourse: boolean, allowJumps: boolean): boolean {
-  if (allowJumps && mode !== 'practice') return true;
+  if (allowJumps) return true;
   return mode === 'race' || (mode === 'adventure' && !fixedCourse);
 }
 

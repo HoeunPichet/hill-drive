@@ -10,7 +10,7 @@ import {
   type WheelVisual,
 } from '../physics/vehicle';
 import { buildVehicleBody } from './vehicleModels';
-import { createSharedWheelGeometries, createWheelAssembly, restWheelPosition, type WheelAssembly } from './wheelMesh';
+import { createSharedWheelGeometries, createWheelAssembly, restWheelPosition, wheelLook, type WheelAssembly } from './wheelMesh';
 
 export class VehicleView {
   readonly group = new THREE.Group();
@@ -25,6 +25,7 @@ export class VehicleView {
   private readonly airMat: THREE.MeshBasicMaterial;
   private readonly wheelDummy = new THREE.Object3D();
   private wheelInstances: THREE.InstancedMesh | null = null;
+  private rimInstances: THREE.InstancedMesh | null = null;
   private debug = false;
 
   constructor(
@@ -66,7 +67,7 @@ export class VehicleView {
     const layout = wheelLayout(tuning);
     this.connectionY = layout.connectionY;
     const wheelCount = tuning.wheelCount;
-    const geometries = createSharedWheelGeometries(tuning.wheelRadius, style.width, wheels, quality === 'low' ? 'low' : 'high');
+    const geometries = createSharedWheelGeometries(tuning.wheelRadius, style.width, wheels, quality === 'low' ? 'low' : 'high', wheelLook(tuning.archetype));
     this.disposables.push(geometries.tire, geometries.rim, geometries.disc);
     const strutGeo = new THREE.CylinderGeometry(0.028, 0.028, 1, 5);
     this.disposables.push(strutGeo);
@@ -76,6 +77,9 @@ export class VehicleView {
       this.wheelInstances.castShadow = false;
       this.wheelInstances.receiveShadow = false;
       this.group.add(this.wheelInstances);
+      // Without rims the wheels are black rings, and every vehicle on low quality looked the same.
+      this.rimInstances = new THREE.InstancedMesh(geometries.rim, rim, wheelCount);
+      this.group.add(this.rimInstances);
     } else {
       for (let i = 0; i < wheelCount; i += 1) {
         const assembly = createWheelAssembly(geometries, { rubber, rim, disc }, true, true);
@@ -165,6 +169,7 @@ export class VehicleView {
 
   dispose(): void {
     this.wheelInstances?.dispose();
+    this.rimInstances?.dispose();
     for (const item of this.disposables) item.dispose();
     this.group.removeFromParent();
   }
@@ -182,6 +187,7 @@ export class VehicleView {
         this.wheelDummy.rotation.set(0, 0, visual.spin);
         this.wheelDummy.updateMatrix();
         this.wheelInstances.setMatrixAt(i, this.wheelDummy.matrix);
+        this.rimInstances?.setMatrixAt(i, this.wheelDummy.matrix);
         const marker = this.markers[i];
         if (marker) {
           marker.position.set(visual.x, visual.y - this.tuning.wheelRadius, visual.z);
@@ -190,6 +196,7 @@ export class VehicleView {
         }
       }
       this.wheelInstances.instanceMatrix.needsUpdate = true;
+      if (this.rimInstances) this.rimInstances.instanceMatrix.needsUpdate = true;
       return;
     }
     for (let i = 0; i < this.wheels.length; i += 1) {

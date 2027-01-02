@@ -15,6 +15,7 @@
     upgradeCost,
     ROTATION_REWARD,
     WEEKLY_REWARD,
+    MEDAL_COINS,
     wantsPerfOverlay,
     wantsDebugOverlay,
     COIN_VALUE,
@@ -59,12 +60,12 @@
     selectVehicle,
     unlockVehicle,
   } from '../game/gameplay/economy';
-  import { ACHIEVEMENTS, ACHIEVEMENT_CATEGORIES, achievementProgress, type AchievementCategory } from '../game/progression/achievements';
+  import { ACHIEVEMENTS, ACHIEVEMENT_CATEGORIES, achievementHasProgress, achievementProgress, applyAchievementUnlocks, nearestAchievements, type AchievementCategory } from '../game/progression/achievements';
   import AchievementBadge from './AchievementBadge.svelte';
   import { CAREER_CHALLENGES, challengeUnlocked, nextChallenge } from '../game/progression/career';
   import { makeCustomChallenge, upsertCustomChallenge } from '../game/progression/custom';
   import { localDateKey, localWeekKey, rotationHistory, weeklyChallenge } from '../game/progression/rotation';
-  import { MODES } from '../game/modes/modes';
+  import { MODES, medalTimes } from '../game/modes/modes';
   import {
     BOT_ROSTER,
     RACE_DISTANCE_PRESETS,
@@ -130,14 +131,18 @@
   import LabScreen from './screens/LabScreen.svelte';
   import MasteryScreen from './screens/MasteryScreen.svelte';
   import JoyRewards from './screens/JoyRewards.svelte';
-  import { contractSeed, type ContractDef } from '../game/uncharted/contracts';
+  import { contractById, contractSeed, type ContractDef } from '../game/uncharted/contracts';
   import { upsertLabConfig } from '../game/uncharted/lab';
   import { ROUTE_PREVIEWS } from '../game/uncharted/routes';
   import type { LabConfig, RouteChoice } from '../game/uncharted/state';
-  import type { MasteryDef } from '../game/uncharted/mastery';
+  import { formatSectorDelta } from '../game/uncharted/sectors';
+  import { masteryById, type MasteryDef } from '../game/uncharted/mastery';
   import GoalCard from './GoalCard.svelte';
   import MomentCard from './MomentCard.svelte';
-  import { BIOMES, GENERATOR_VERSION, recordKey } from '../game/terrain/biomes';
+  import { BIOMES } from '../game/terrain/biomes';
+  import { bestBefore, longestDrive, recordList } from '../game/progression/profile';
+  import { giveBackSelection, takeSelection, type OwnSelection } from '../game/play/selection';
+  import { startLesson, watchLesson, type AcademyWatch } from '../game/play/academy';
   import { createSaveStore, type SaveStore } from '../storage/save';
   import { defaultSave } from '../storage/schema';
   import Icon from './Icon.svelte';
@@ -166,6 +171,7 @@
     currency: 0,
     airtime: 0,
     flips: 0,
+    cleanLandings: 0,
     fps: 0,
     bestDistance: 0,
     elapsed: 0,
@@ -177,6 +183,7 @@
     cargoTracked: false,
     contractLabel: '',
     junctionOpen: false,
+    targetMet: '',
     mode: 'adventure',
     biome: 'countryside',
     surface: 'grass',
@@ -223,7 +230,8 @@
   let canvasEpoch = $state(0);
   let game: Game | null = null;
   let engineLive = $state(false);
-  let preview: GaragePreview | null = null;
+  /** Reactive, because the stage loads after the screen. A plain variable left the first choice on show. */
+  let preview = $state.raw<GaragePreview | null>(null);
   let throttleHeld = $state(false);
   let brakeHeld = $state(false);
   let rushHeld = $state(false);
@@ -242,7 +250,7 @@
   let latestSave: SaveData | null = null;
   let previewToken = 0;
   let thumbs = $state<Partial<Record<VehicleId, string>>>({});
-  let thumbsLoading = false;
+  let thumbsLook = '';
   let recordBiome = $state<BiomeId | 'all'>('all');
   let recordMode = $state<ModeId | 'all'>('all');
   let customBiome = $state<BiomeId>('countryside');
@@ -281,6 +289,13 @@
   let runContext = $state<JoyContext>({});
   /** Setup and ridge of the live race. An activity or the cup has its own, and the Bot Race setup stays as it was. */
   let liveRace = $state<{ config: RaceConfig; seed: number } | null>(null);
+  /** The player's own vehicle, place, and mode while an activity drives with other ones. Storage always gets these. */
+  let own: OwnSelection | null = null;
+  let academy: AcademyWatch | null = null;
+  let academyDone = $state(false);
+  /** The player chose to drive on after the target of an endless activity was met. */
+  let targetSeen = $state(false);
+  let modesScroll = 0;
   let achievementFilter = $state<AchievementCategory | 'all'>('all');
   let garageClass = $state<'all' | 'trail' | 'bike' | 'modern'>('all');
 
@@ -303,6 +318,12 @@
   const closest = $derived(result?.raceStandings?.find((row) => result?.rivalNote?.startsWith(`${row.name}:`)));
   const closestStory = $derived(closest ? save.joy.rivals[closest.id] : undefined);
   const stageLeft = $derived(result?.activity?.kind === 'expedition' && result.activity.cleared && !result.activity.finishedAll);
+  const setupMedals = $derived(medalTimes(playMode, playBiome, playVehicle));
+  const cupFinal = $derived(rankChampionship(save.championship.standings));
+  /** Shares the one message slot of a phone: before the vehicle moves, then the driving hints take over. */
+  const showRotateHint = $derived(portrait && !rotateHintDismissed && screen === 'playing' && hud.distance < 12 && !academyActive && !hud.raceCountdown);
+  const longest = $derived(longestDrive(save));
+  const nearGoals = $derived(nearestAchievements(save));
   const rideAgain = $derived(rideAgainTarget(save));
   const firstRide = $derived(save.stats.totalRuns === 0 && save.raceStats.races === 0);
   const cupEvents = $derived(
@@ -324,15 +345,16 @@
 
   function courseFacts(mode: ModeId, biome: BiomeId, vehicleId: VehicleId) {
     const def = BIOMES[biome];
-    const record = save.records[recordKey(biome, mode, vehicleId)];
+    const best = bestBefore(save, biome, mode, vehicleId);
+    const record = best?.record;
     const medals = MODES[mode];
     return [
       { label: 'Course', value: medals.finishDistance ? `${medals.finishDistance} m` : 'Endless' },
       { label: 'Grip', value: def.grip >= 0.95 ? 'High' : def.grip >= 0.76 ? 'Medium' : 'Low' },
       { label: 'Climbs', value: def.hillAmp >= 1.1 ? 'Steep' : def.hillAmp >= 1 ? 'Rolling' : 'Gentle' },
       {
-        label: 'Your best',
-        value: record ? (record.bestTime != null ? `${record.bestTime.toFixed(1)} s` : `${record.bestDistance.toFixed(0)} m`) : 'None yet',
+        label: best && !best.here ? 'Best on another course' : 'Your best',
+        value: record ? (record.bestTime != null ? `${record.bestTime.toFixed(1)} s` : `${record.bestDistance.toFixed(0)} m${medals.finishDistance ? ', no finish' : ''}`) : 'None yet',
       },
     ];
   }
@@ -353,12 +375,13 @@
     // The engine settles runs from its own copy. Keep both on one save or a later exit brings the old one back.
     game?.syncSave(next);
     if (!store) return;
+    const stored = giveBackSelection(next, own);
     const current = store;
     persistQueue = persistQueue.then(async () => {
       // A slider drag queues many saves. Only the newest one needs to reach storage.
       if (next !== latestSave) return;
       try {
-        await current.save(next);
+        await current.save(stored);
       } catch {
         persistWarning = 'Could not write the local save. Progress may not survive a reload.';
       }
@@ -368,7 +391,9 @@
 
   async function boot() {
     store = await createSaveStore();
-    save = sanitizeFreePlay(await store.load());
+    const loaded = sanitizeFreePlay(await store.load());
+    // A replayed Festival day belongs to one visit. Kept in the save, it opened the Festival on that old day for good.
+    save = { ...loaded, joy: { ...loaded.joy, festivalReplayDate: null } };
     persistWarning = store.warning;
     previewVehicle = save.selectedVehicle;
     playMode = save.lastPlay?.mode ?? (save.selectedMode === 'practice' ? 'adventure' : save.selectedMode);
@@ -387,19 +412,46 @@
   }
 
   const CALLOUT_MS = 1600;
+  /** Three questions a player asks: who do I beat, where do I go, what can I make or learn. */
+  const MODE_GROUPS = [
+    {
+      name: 'Race',
+      blurb: 'Beat rivals or the clock',
+      modes: [{ mode: 'race', art: 'volcanic' }, { mode: 'time-trial', art: 'snow' }, { mode: 'challenge', art: 'desert' }],
+      boards: [],
+    },
+    {
+      name: 'Explore',
+      blurb: 'Pick a ridge or a job',
+      modes: [{ mode: 'adventure', art: 'countryside' }],
+      boards: [{ id: 'contracts', icon: 'contract', name: 'Adventure Contracts', blurb: 'Fuel, air, and clean driving.' }],
+    },
+    {
+      name: 'Create and train',
+      blurb: 'Build a course or sharpen a skill',
+      modes: [{ mode: 'practice', art: 'jungle' }],
+      boards: [
+        { id: 'lab', icon: 'lab', name: 'Summit Lab', blurb: 'Build a course and share the seed.' },
+        { id: 'mastery', icon: 'mastery', name: 'Vehicle Mastery', blurb: 'Skill trials that unlock liveries.' },
+        { id: 'academy', icon: 'academy', name: 'Driving academy', blurb: 'Four short lessons that watch you drive.' },
+      ],
+    },
+  ] as const;
+  /** Routine praise. The Rush and Flow meters already show it, and as messages it hid the ones that matter. */
+  const QUIET_CALLOUTS = /^(Clean landing|Rush ended|Flow|Apex flow|Overtake)$/i;
 
   /** A callout is news. It leaves after a moment even when the state behind it lasts. */
   function updateCallouts(next: HudSnapshot) {
     const live = [
+      { label: next.momentLabel, testid: 'hud-moment' },
       { label: next.stuntLabel, testid: 'hud-stunt' },
       { label: next.rushLabel, testid: 'hud-rush-label' },
       { label: next.flowLabel, testid: 'hud-flow-label' },
-      { label: next.momentLabel, testid: 'hud-moment' },
-    ].filter((item, index, all) => item.label && all.findIndex((other) => other.label === item.label) === index);
+    ].filter((item, index, all) => item.label && !QUIET_CALLOUTS.test(item.label) && all.findIndex((other) => other.label === item.label) === index);
     for (const label of [...calloutSince.keys()]) if (!live.some((item) => item.label === label)) calloutSince.delete(label);
     const now = performance.now();
     for (const item of live) if (!calloutSince.has(item.label)) calloutSince.set(item.label, now);
-    const fresh = live.filter((item) => now - calloutSince.get(item.label)! < CALLOUT_MS).slice(0, 2);
+    const fresh = live.filter((item) => now - calloutSince.get(item.label)! < CALLOUT_MS).slice(0, 1);
     if (fresh.length || callouts.length) callouts = fresh;
   }
 
@@ -418,12 +470,15 @@
           onHud: (next) => {
             hud = next;
             updateCallouts(next);
+            watchAcademy(next);
+            if (!next.targetMet) targetSeen = false;
           },
           onRunEnd: (runResult) => {
             void handleRunEnd(runResult);
           },
           onPauseRequest: () => {
             if (screen === 'playing') pauseGame();
+            else if (screen === 'paused' && photoOpen) closePhoto();
             else if (screen === 'paused') resumeGame();
           },
           onRestartRequest: () => {
@@ -457,9 +512,39 @@
     releasePedals();
   }
 
+  /** An activity is about to drive with its own vehicle or course. */
+  function borrow() {
+    own ??= takeSelection(save);
+  }
+
+  /** Free play, or the end of an activity: the player's own choice counts again. */
+  function reclaim(from: SaveData): SaveData {
+    const back = giveBackSelection(from, own);
+    own = null;
+    return back;
+  }
+
+  function watchAcademy(next: HudSnapshot) {
+    if (!academyActive || screen !== 'playing') return;
+    academy = academy ? watchLesson(academy, next) : startLesson(academyLesson, next);
+    if (!academy.done || academyDone) return;
+    academyDone = true;
+    if (academyLesson >= ACADEMY_LESSONS.length - 1) return;
+    const lesson = academyLesson;
+    window.setTimeout(() => {
+      if (academyActive && academyLesson === lesson) nextLesson();
+    }, 1800);
+  }
+
+  function nextLesson() {
+    academyLesson += 1;
+    academy = null;
+    academyDone = false;
+  }
+
   function leaveGameplay(next: ScreenId) {
     if (game) {
-      save = game.abandonRun();
+      save = reclaim(game.abandonRun());
       void persist(save);
     }
     disposeGame();
@@ -479,7 +564,7 @@
   }
 
   async function returnToMenu() {
-    await persist(sanitizeFreePlay(save));
+    await persist(sanitizeFreePlay(reclaim(save)));
     screen = 'menu';
   }
 
@@ -568,26 +653,27 @@
       await startRace('rematch');
       return;
     }
-    const own = !runContext.festival && !runContext.expedition;
-    await launchRace(liveRace.config, liveRace.seed, { ...($state.snapshot(runContext) as JoyContext), rematch: true }, own);
+    const ownSetup = !runContext.festival && !runContext.expedition;
+    await launchRace(liveRace.config, liveRace.seed, { ...($state.snapshot(runContext) as JoyContext), rematch: true }, ownSetup);
   }
 
-  async function launchRace(config: RaceConfig, seed: number, context: JoyContext, own: boolean) {
+  async function launchRace(config: RaceConfig, seed: number, context: JoyContext, ownSetup: boolean) {
     const gate = canStartPlay(save, 'race', config.biome, config.vehicleId, config);
     if (!gate.ok) {
       playError = gate.error;
-      if (!own) openPlay('config', 'race');
+      if (!ownSetup) openPlay('config', 'race');
       return;
     }
     stopPreview();
     confirmRestart = false;
     photoOpen = false;
-    runContext = own ? context : { ...context, keepRaceConfig: $state.snapshot(save.raceConfig) };
+    runContext = ownSetup ? context : { ...context, keepRaceConfig: $state.snapshot(save.raceConfig) };
+    if (!ownSetup) borrow();
     await persist({
-      ...sanitizeFreePlay(save),
+      ...sanitizeFreePlay(ownSetup ? reclaim(save) : save),
       selectedVehicle: config.vehicleId,
       selectedBiome: config.biome,
-      ...(own ? { raceConfig: config, lastPlay: { mode: 'race' as const, biome: config.biome, vehicleId: config.vehicleId }, lastRaceSeed: seed } : {}),
+      ...(ownSetup ? { raceConfig: config, lastPlay: { mode: 'race' as const, biome: config.biome, vehicleId: config.vehicleId }, lastRaceSeed: seed } : {}),
     });
     await tick();
     await ensureGame();
@@ -621,7 +707,7 @@
     }
     academyActive = false;
     await persist({
-      ...sanitizeFreePlay(save),
+      ...sanitizeFreePlay(reclaim(save)),
       selectedBiome: biome,
       selectedMode: playMode,
       selectedVehicle: vehicleId,
@@ -646,7 +732,7 @@
       return;
     }
     await persist({
-      ...sanitizeFreePlay(save),
+      ...sanitizeFreePlay(reclaim(save)),
       selectedBiome: target.biome,
       selectedMode: target.mode,
       selectedVehicle: target.vehicleId,
@@ -669,6 +755,7 @@
       return;
     }
     const courseSeed = courseSeedFrom(plan.seed, plan.biome, plan.mode);
+    borrow();
     await persist({
       ...sanitizeFreePlay(save),
       selectedBiome: plan.biome,
@@ -684,6 +771,7 @@
   }
 
   async function startContract(contract: ContractDef, vehicleId: VehicleId) {
+    borrow();
     await persist({
       ...sanitizeFreePlay(save),
       selectedVehicle: vehicleId,
@@ -694,6 +782,7 @@
   }
 
   async function startMastery(challenge: MasteryDef) {
+    borrow();
     await persist({
       ...sanitizeFreePlay(save),
       selectedVehicle: challenge.vehicleId,
@@ -704,6 +793,7 @@
   }
 
   async function startLab(config: LabConfig) {
+    borrow();
     await persist({
       ...sanitizeFreePlay(save),
       selectedBiome: config.biome,
@@ -730,6 +820,16 @@
 
   /** Same course again. A stage that is already finished is only driven for fun. */
   async function driveAgain() {
+    const contract = contractById(runContext.contractId);
+    if (contract) {
+      await startContract(contract, contract.vehicleId ?? save.selectedVehicle);
+      return;
+    }
+    const mastery = masteryById(runContext.masteryId);
+    if (mastery) {
+      await startMastery(mastery);
+      return;
+    }
     const cleared = result?.activity?.kind === 'expedition' && result.activity.cleared;
     await startRun(cleared ? { courseSeed: runContext.courseSeed } : ($state.snapshot(runContext) as JoyContext));
   }
@@ -749,7 +849,7 @@
       return;
     }
     await persist({
-      ...sanitizeFreePlay(save),
+      ...sanitizeFreePlay(reclaim(save)),
       selectedBiome: last.biome,
       selectedMode: last.mode,
       selectedVehicle: last.vehicleId,
@@ -761,15 +861,17 @@
   async function startAcademy() {
     academyActive = true;
     academyLesson = 0;
+    academy = null;
+    academyDone = false;
     playMode = 'practice';
     await persist({
-      ...sanitizeFreePlay(save),
+      ...sanitizeFreePlay(reclaim(save)),
       selectedBiome: playBiome,
       selectedMode: 'practice',
       selectedVehicle: playVehicle,
       lastPlay: { mode: 'practice', biome: playBiome, vehicleId: playVehicle },
     });
-    await startRun();
+    await startRun({ academy: true });
   }
 
   async function persistPreset() {
@@ -851,17 +953,17 @@
   }
 
   async function startCareer(id: string) {
-    await persist(selectChallenge(save, id));
+    await persist(selectChallenge(reclaim(save), id));
     await startRun();
   }
 
   async function startRotation(dateKey: string) {
-    await persist(selectRotation(save, dateKey));
+    await persist(selectRotation(reclaim(save), dateKey));
     await startRun();
   }
 
   async function startWeekly(weekKey: string) {
-    await persist(selectWeekly(save, weekKey));
+    await persist(selectWeekly(reclaim(save), weekKey));
     await startRun();
   }
 
@@ -869,6 +971,10 @@
     customError = null;
     if (!save.unlockedBiomes.includes(customBiome) && customBiome !== 'countryside') {
       customError = 'Unlock that biome before creating a local challenge.';
+      return;
+    }
+    if (!(customSeed >= 1 && customSeed <= 99999)) {
+      customError = 'Seed must be between 1 and 99999.';
       return;
     }
     const made = makeCustomChallenge(customBiome, customMode, customSeed);
@@ -934,6 +1040,25 @@
     screen = 'paused';
   }
 
+  function runReason(ended: RunResult): string {
+    if (ended.reason === 'finish') return ended.mode === 'adventure' ? 'You reached the target on this ridge.' : 'You reached the finish gate.';
+    if (ended.reason === 'fuel') return 'The tank ran dry. Lift off the gas downhill and pick up every red can.';
+    if (ended.reason === 'rollover') return 'The vehicle rolled onto its roof. Ease off before a crest, and press Brake in the air to lower the nose.';
+    return 'The vehicle crashed. Slow down before the drop and land with the nose along the slope.';
+  }
+
+  /** Half a second fills the bar at least, so tiny gaps look tiny. */
+  function splitScale(splits: RunResult['splits']): number {
+    return Math.max(0.5, ...(splits ?? []).map((item) => Math.abs(item.delta ?? 0)));
+  }
+
+  function cupReaction(id: string): string {
+    const personality = rivalFor(id)?.personality;
+    if (personality === 'aggressive') return 'I had the speed. You had the nerve. Next cup is mine.';
+    if (personality === 'risk') return 'I bet everything on the last drop. You did not blink.';
+    return 'Three clean races. That is how a cup is won.';
+  }
+
   function medalTargets(challenge: (typeof CAREER_CHALLENGES)[number]): string {
     if (challenge.objective === 'time' || challenge.objective === 'finish') {
       return `Gold ${challenge.gold}s · Silver ${challenge.silver}s · Bronze ${challenge.bronze}s`;
@@ -974,13 +1099,20 @@
   async function handleRunEnd(runResult: RunResult) {
     result = runResult;
     // The engine has already settled this run into its save.
-    const next = game?.currentSave() ?? save;
-    const withCup =
-      runResult.mode === 'race' && cupRace && runResult.raceStandings
-        ? applyChampionshipResult(next, runResult.runId, runResult.raceStandings)
-        : next;
+    let next = game?.currentSave() ?? save;
+    if (runResult.mode === 'race' && cupRace && runResult.raceStandings) {
+      const withCup = applyChampionshipResult(next, runResult.runId, runResult.raceStandings);
+      // The engine settles achievements before the cup is decided. Without this the trophy showed up one run later.
+      const unlocked = applyAchievementUnlocks(withCup);
+      result = {
+        ...runResult,
+        cupBonus: withCup.currency - next.currency,
+        newAchievements: [...runResult.newAchievements, ...unlocked.gained.filter((id: string) => !runResult.newAchievements.includes(id))],
+      };
+      next = unlocked.save;
+    }
     screen = 'results';
-    await persist(withCup);
+    await persist(next);
   }
 
   async function beginChampionship() {
@@ -1032,31 +1164,28 @@
   async function chooseVehicle(id: VehicleId) {
     const next = selectVehicle(save, id);
     previewVehicle = id;
+    playVehicle = id;
+    if (own) own.selectedVehicle = next.selectedVehicle;
     if (next !== save) await persist(next);
-    preview?.show(id, save.cosmetics.paint, save.cosmetics.wheels, save.cosmetics.accessory, save.trophies.length);
   }
 
   async function choosePaint(id: PaintId) {
     const next = buyPaint(save, id);
     if (next !== save) await persist(next);
-    preview?.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels, save.cosmetics.accessory, save.trophies.length);
   }
 
   async function chooseWheels(id: WheelStyleId) {
     const next = buyWheels(save, id);
     if (next !== save) await persist(next);
-    preview?.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels, save.cosmetics.accessory, save.trophies.length);
   }
 
   async function chooseTuning(id: TuningPreset) {
     await persist(selectTuning(save, id));
-    preview?.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels, save.cosmetics.accessory, save.trophies.length);
   }
 
   async function chooseAccessory(id: AccessoryId) {
     const next = buyAccessory(save, id);
     if (next !== save) await persist(next);
-    preview?.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels, save.cosmetics.accessory, save.trophies.length);
   }
 
   async function chooseHelmet(id: HelmetId) {
@@ -1120,42 +1249,47 @@
     const module = await import('../game/rendering/garagePreview').catch(() => null);
     if (!module) return;
     if (screen !== expected || token !== previewToken) return;
-    preview = new module.GaragePreview();
-    preview.mount(target);
-    preview.setReducedMotion(save.settings.reducedMotion);
-    if (expected === 'garage') preview.setWorkshop();
-    else setPreviewRoad();
-    preview.show(
-      expected === 'menu' ? save.selectedVehicle : expected === 'play' ? (playMode === 'race' ? raceVehicle : playVehicle) : previewVehicle,
+    const stage = new module.GaragePreview();
+    stage.mount(target);
+    if (expected === 'garage') stage.setWorkshop();
+    dressStage(stage);
+    stage.start();
+    preview = stage;
+  }
+
+  /** Everything the stage shows, read from the current choice. The effect below repeats it after every change. */
+  function dressStage(stage: GaragePreview) {
+    const time = save.timeOfDay === 'seeded' ? 'day' : save.timeOfDay;
+    const racing = playMode === 'race';
+    if (screen === 'menu') stage.setRoad(save.selectedBiome, time, true);
+    if (screen === 'play') stage.setRoad(racing ? raceBiome : playBiome, time);
+    stage.setReducedMotion(save.settings.reducedMotion);
+    stage.show(
+      screen === 'menu' ? save.selectedVehicle : screen === 'play' ? (racing ? raceVehicle : playVehicle) : previewVehicle,
       save.cosmetics.paint,
       save.cosmetics.wheels,
       save.cosmetics.accessory,
       save.trophies.length,
     );
-    preview.start();
   }
 
-  function setPreviewRoad() {
-    const time = save.timeOfDay === 'seeded' ? 'day' : save.timeOfDay;
-    if (screen === 'menu') preview?.setRoad(save.selectedBiome, time, true);
-    if (screen === 'play') preview?.setRoad(playMode === 'race' ? raceBiome : playBiome, time);
-  }
-
-  /** Small pictures of every vehicle, drawn once from the real models. */
-  async function loadThumbs() {
-    if (thumbsLoading) return;
-    thumbsLoading = true;
+  /** Small pictures of every vehicle, drawn from the real models in the paint and wheels the player has on. */
+  async function loadThumbs(paint: PaintId, wheels: WheelStyleId) {
+    const look = `${paint}:${wheels}`;
+    if (thumbsLook === look) return;
+    thumbsLook = look;
     try {
       const module = await import('../game/rendering/vehicleThumbs');
-      await module.vehicleThumbs(
+      const done = await module.vehicleThumbs(
+        paint,
+        wheels,
         (id, url) => { thumbs[id] = url; },
-        () => screen === 'playing' || screen === 'loading',
+        () => screen === 'playing' || screen === 'loading' || thumbsLook !== look,
       );
+      if (!done && thumbsLook === look) thumbsLook = '';
     } catch (error) {
       // The vehicle icons stay in place, so the screens still work without pictures.
       console.warn('Vehicle pictures are unavailable.', error);
-    } finally {
-      thumbsLoading = false;
     }
   }
 
@@ -1166,17 +1300,40 @@
   }
 
   function recordRows() {
-    return Object.entries(save.records)
-      .map(([key, value]) => {
-        const [biome, mode, gen, vehicle, scope] = key.split(':');
-        const seed = scope ? Number(scope.slice(1)) : null;
-        const career = CAREER_CHALLENGES.find((item) => item.seed === seed && item.biome === biome);
-        const local = save.customChallenges.find((item) => item.seed === seed && item.biome === biome);
-        const course = seed == null ? '' : (career?.name ?? local?.name ?? 'Daily or weekly');
-        return { key, biome, mode, gen, vehicle, course, ...value };
+    return recordList(save)
+      .map((row) => {
+        const career = CAREER_CHALLENGES.find((item) => item.seed === row.courseSeed && item.biome === row.biome);
+        const local = save.customChallenges.find((item) => item.seed === row.courseSeed && item.biome === row.biome);
+        const course = row.courseSeed == null ? '' : (career?.name ?? local?.name ?? 'Event course');
+        return { ...row, course };
       })
       .filter((row) => (recordBiome === 'all' || row.biome === recordBiome) && (recordMode === 'all' || row.mode === recordMode))
-      .sort((a, b) => Number(b.gen === `g${GENERATOR_VERSION}`) - Number(a.gen === `g${GENERATOR_VERSION}`));
+      .sort((a, b) => Number(b.current) - Number(a.current));
+  }
+
+  function openBoard(id: 'contracts' | 'lab' | 'mastery' | 'academy') {
+    if (id === 'academy') void startAcademy();
+    else screen = id;
+  }
+
+  /** Coming back to the mode list lands where the player left it. */
+  function keepScroll(node: HTMLElement) {
+    const scroller = node.closest('main');
+    if (!scroller) return;
+    scroller.scrollTop = modesScroll;
+    const note = () => { modesScroll = scroller.scrollTop; };
+    scroller.addEventListener('scroll', note, { passive: true });
+    return () => scroller.removeEventListener('scroll', note);
+  }
+
+  function openGarage() {
+    previewVehicle = save.selectedVehicle;
+    screen = 'garage';
+  }
+
+  function openFestival() {
+    if (save.joy.festivalReplayDate) void persist({ ...save, joy: { ...save.joy, festivalReplayDate: null } });
+    screen = 'festival';
   }
 
   function openSettings(from: ScreenId) {
@@ -1197,17 +1354,12 @@
   });
 
   $effect(() => {
-    if (screen === 'play' && preview) {
-      setPreviewRoad();
-      preview.show(playMode === 'race' ? raceVehicle : playVehicle, save.cosmetics.paint, save.cosmetics.wheels, save.cosmetics.accessory, save.trophies.length);
-    }
-    if (screen === 'garage' && preview) {
-      preview.show(previewVehicle, save.cosmetics.paint, save.cosmetics.wheels, save.cosmetics.accessory, save.trophies.length);
-    }
+    if (preview && (screen === 'menu' || screen === 'play' || screen === 'garage')) dressStage(preview);
   });
 
   $effect(() => {
-    if (screen === 'garage' || screen === 'play' || screen === 'championship') void loadThumbs();
+    const { paint, wheels } = save.cosmetics;
+    if (screen === 'garage' || screen === 'play' || screen === 'championship') void loadThumbs(paint, wheels);
   });
 
   onMount(() => {
@@ -1295,7 +1447,7 @@
               <button data-testid="onboarding-dismiss" onclick={() => void dismissOnboarding()}>Got it</button>
             </div>
           {/if}
-          <button class="sr-fest-banner" data-testid="hub-festival" onclick={() => (screen = 'festival')}>
+          <button class="sr-fest-banner" data-testid="hub-festival" onclick={openFestival}>
             <span class="sr-fest-banner-art"><BiomeArt biome={nextFestival?.biome ?? save.selectedBiome} /></span>
             <span class="sr-plate-copy"><strong>Summit Festival</strong><span>{nextFestival ? `Next: ${nextFestival.title}, ${nextFestival.coins} coins` : 'Everything cleared today'}</span></span>
             <span class="sr-fest-pips" aria-label={`${festivalDone} of 4 cleared today`}>{#each [0, 1, 2, 3] as pip}<span class={pip < festivalDone ? 'is-done' : ''}></span>{/each}</span>
@@ -1322,11 +1474,11 @@
         <aside class="sr-menu-plate">
           <p class="sr-kicker">{BIOMES[save.selectedBiome].name}</p>
           <p class="sr-menu-vehicle">{VEHICLES[save.selectedVehicle].name}</p>
-          <p class="sr-menu-best">Best <strong class="sr-num">{save.bestDistance.toFixed(0)}</strong> m</p>
+          <p class="sr-menu-best">Best in this vehicle <strong class="sr-num">{(save.mastery[save.selectedVehicle]?.bestDistance ?? 0).toFixed(0)}</strong> m</p>
           <button class="sr-menu-maps" data-testid="hub-maps" onclick={() => openPlay('config', 'adventure')}><Icon name="maps" size={18} /> Maps <span>{save.unlockedBiomes.length} of {Object.keys(BIOMES).length} open</span></button>
         </aside>
         <div class="sr-dock">
-          <button data-testid="open-garage" onclick={() => { garageTab = 'vehicles'; screen = 'garage'; }}><Icon name="garage" size={24} /> Garage</button>
+          <button data-testid="open-garage" onclick={() => { garageTab = 'vehicles'; openGarage(); }}><Icon name="garage" size={24} /> Garage</button>
           <button data-testid="open-career" onclick={() => (screen = 'career')}><Icon name="career" size={24} /> Career</button>
           <button data-testid="open-records" aria-label="Personal Records" onclick={() => (screen = 'records')}><Icon name="records" size={24} /> Records</button>
           <button data-testid="open-settings" onclick={() => openSettings('menu')}><Icon name="settings" size={24} /> Settings</button>
@@ -1450,7 +1602,7 @@
   {#if screen === 'play'}
     <main class="sr-screen" data-testid="play-hub">
       {#if playStep === 'modes'}
-        <div class="sr-shell sr-play-hub">
+        <div class="sr-shell sr-play-hub" {@attach keepScroll}>
           <ScreenHead title="Choose a mode" kicker="Play" onback={() => void returnToMenu()} />
           {#if resolveLastPlay(save)}
             <button class="sr-action-plate" data-testid="play-quick" onclick={() => void startQuickPlay()}>
@@ -1461,39 +1613,27 @@
               <Icon name="restart" size={28} />
             </button>
           {/if}
-          <div class="sr-play-modes">
-            {#each PLAY_MODES as mode, index}
-              <button class={['sr-play-mode', `is-${mode}`]} data-testid={`play-mode-${mode}`} onclick={() => choosePlayMode(mode)}>
-                <BiomeArt biome={(['countryside', 'volcanic', 'desert', 'snow', 'jungle'] as const)[index % 5]!} />
-                <span class="sr-play-mode-copy">
-                  <em>{PLAY_MODE_COPY[mode].kicker}</em>
-                  <strong>{MODES[mode].name}</strong>
-                  <span>{PLAY_MODE_COPY[mode].summary}</span>
-                </span>
-              </button>
-            {/each}
-          </div>
-            <div class="sr-play-extra">
-              <button class="sr-ticket sr-academy-entry" data-testid="play-contracts" onclick={() => (screen = 'contracts')}>
-                <Icon name="contract" size={26} />
-                <span><strong>Adventure Contracts</strong><span class="sr-muted">Fuel, air, and clean driving. Pick a job.</span></span>
-              </button>
-              <button class="sr-ticket sr-academy-entry" data-testid="play-lab" onclick={() => (screen = 'lab')}>
-                <Icon name="lab" size={26} />
-                <span><strong>Summit Lab</strong><span class="sr-muted">Build a course and share the seed.</span></span>
-              </button>
-              <button class="sr-ticket sr-academy-entry" data-testid="play-mastery" onclick={() => (screen = 'mastery')}>
-                <Icon name="mastery" size={26} />
-                <span><strong>Vehicle Mastery</strong><span class="sr-muted">Skill trials that unlock liveries.</span></span>
-              </button>
+          {#each MODE_GROUPS as group}
+            <h3 class="sr-subhead sr-play-group">{group.name} <span class="sr-muted">{group.blurb}</span></h3>
+            <div class="sr-play-modes">
+              {#each group.modes as entry}
+                <button class={['sr-play-mode', `is-${entry.mode}`]} data-testid={`play-mode-${entry.mode}`} onclick={() => choosePlayMode(entry.mode)}>
+                  <BiomeArt biome={entry.art} />
+                  <span class="sr-play-mode-copy">
+                    <em>{PLAY_MODE_COPY[entry.mode].kicker}</em>
+                    <strong>{MODES[entry.mode].name}</strong>
+                    <span>{PLAY_MODE_COPY[entry.mode].summary}</span>
+                  </span>
+                </button>
+              {/each}
+              {#each group.boards as board}
+                <button class="sr-ticket sr-academy-entry" data-testid={`play-${board.id}`} onclick={() => openBoard(board.id)}>
+                  <Icon name={board.icon} size={26} />
+                  <span><strong>{board.name}</strong><span class="sr-muted">{board.id === 'contracts' ? `${save.uncharted.contracts.length} done. ` : ''}{board.blurb}</span></span>
+                </button>
+              {/each}
             </div>
-            <button class="sr-ticket sr-academy-entry" data-testid="play-academy" onclick={() => void startAcademy()}>
-            <Icon name="academy" size={26} />
-            <span>
-              <strong>Driving academy</strong>
-              <span class="sr-muted">Four short practice lessons. Skip any time.</span>
-            </span>
-          </button>
+          {/each}
         </div>
       {:else}
         <div class="sr-shell sr-race-setup" data-testid={playMode === 'race' ? 'race-setup' : 'play-config'}>
@@ -1672,8 +1812,9 @@
                   <div><dt>{fact.label}</dt><dd>{fact.value}</dd></div>
                 {/each}
               </dl>
-              {#if MODES[playMode].goldTime != null}
-                <p class="sr-medals"><span class="is-gold">{MODES[playMode].goldTime} s</span><span class="is-silver">{MODES[playMode].silverTime} s</span><span class="is-bronze">{MODES[playMode].bronzeTime} s</span></p>
+              {#if setupMedals}
+                <p class="sr-medals" data-testid="setup-medals"><span class="is-gold">{setupMedals.gold} s</span><span class="is-silver">{setupMedals.silver} s</span><span class="is-bronze">{setupMedals.bronze} s</span></p>
+                <p class="sr-muted text-sm">Times to beat in the {VEHICLES[playVehicle].name}. A medal pays {MEDAL_COINS.bronze}, {MEDAL_COINS.silver}, or {MEDAL_COINS.gold} coins.</p>
               {/if}
               <div>
                 <h3 class="sr-subhead">{VEHICLES[playVehicle].name}</h3>
@@ -1845,7 +1986,7 @@
           <div>
             <p class="sr-kicker">Longest drive</p>
             <p class="sr-profile-best">{save.bestDistance.toFixed(0)} <span>m</span></p>
-            <p class="sr-muted">{VEHICLES[save.selectedVehicle].name} · {BIOMES[save.selectedBiome].name}</p>
+            <p class="sr-muted" data-testid="longest-drive">{longest.vehicleId ? `${VEHICLES[longest.vehicleId].name}${longest.biome ? ` · ${BIOMES[longest.biome].name}` : ''}` : 'Drive a ridge to set the first mark.'}</p>
           </div>
           <div class="sr-stat-grid is-hero">
             <article class="sr-stat-card"><p class="sr-kicker">Career medals</p><p class="sr-num mt-1 text-3xl">{careerMedalCount()}</p></article>
@@ -1855,12 +1996,12 @@
           </div>
         </section>
         <section data-testid="stats-panel">
-          <h3 class="sr-subhead">Career totals</h3>
+          <h3 class="sr-subhead">Driving record</h3>
           <div class="sr-stat-grid">
             <article class="sr-stat-card"><p class="sr-kicker">Runs settled</p><p class="sr-num mt-1 text-3xl">{save.stats.totalRuns}</p></article>
-            <article class="sr-stat-card"><p class="sr-kicker">Best flips</p><p class="sr-num mt-1 text-3xl">{save.stats.bestFlips}</p></article>
-            <article class="sr-stat-card"><p class="sr-kicker">Clean landings</p><p class="sr-num mt-1 text-3xl">{save.stats.bestCleanLandings}</p></article>
-            <article class="sr-stat-card"><p class="sr-kicker">Stunt chains</p><p class="sr-num mt-1 text-3xl">{save.stats.bestStuntChains}</p></article>
+            <article class="sr-stat-card"><p class="sr-kicker">Most flips in a run</p><p class="sr-num mt-1 text-3xl">{save.stats.bestFlips}</p></article>
+            <article class="sr-stat-card"><p class="sr-kicker">Most clean landings in a run</p><p class="sr-num mt-1 text-3xl">{save.stats.bestCleanLandings}</p></article>
+            <article class="sr-stat-card"><p class="sr-kicker">Most stunt chains in a run</p><p class="sr-num mt-1 text-3xl">{save.stats.bestStuntChains}</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Local courses</p><p class="sr-num mt-1 text-3xl">{save.customChallenges.length} / 8</p></article>
             <article class="sr-stat-card"><p class="sr-kicker">Bot Race</p><p class="mt-1 text-sm">{save.raceStats.races} {save.raceStats.races === 1 ? 'race' : 'races'} · {save.raceStats.wins} {save.raceStats.wins === 1 ? 'win' : 'wins'} · {save.raceStats.podiums} {save.raceStats.podiums === 1 ? 'podium' : 'podiums'} · {save.raceStats.losses} {save.raceStats.losses === 1 ? 'loss' : 'losses'}</p></article>
           </div>
@@ -1913,7 +2054,7 @@
           <ul>
             {#each recordRows() as row}
               <li class="sr-row text-sm">
-                <span>{BIOMES[row.biome as BiomeId]?.name ?? 'Ridge'} · {MODES[row.mode as ModeId]?.name ?? 'Mode'}{row.vehicle ? ` · ${VEHICLES[row.vehicle as VehicleId]?.name ?? 'Vehicle'}` : ''}{#if row.course}<small class="sr-tag">{row.course}</small>{/if}</span>
+                <span>{BIOMES[row.biome as BiomeId]?.name ?? 'Ridge'} · {MODES[row.mode as ModeId]?.name ?? 'Mode'}{row.vehicleId ? ` · ${VEHICLES[row.vehicleId].name}` : ''}{#if !row.current}<small class="sr-tag">Earlier course shapes</small>{/if}{#if row.course}<small class="sr-tag">{row.course}</small>{/if}</span>
                 <span class="sr-num">{row.bestDistance.toFixed(0)} m{#if row.bestTime != null}{' · '}{row.bestTime.toFixed(1)} s{/if} · {medalLabel(row.medal)}</span>
               </li>
             {:else}
@@ -1924,6 +2065,22 @@
         <section>
           <h3 class="sr-subhead">Achievements</h3>
           <p class="sr-muted text-sm">{save.achievements.length} / {ACHIEVEMENTS.length} unlocked · {Math.round((save.achievements.length / ACHIEVEMENTS.length) * 100)}% complete</p>
+          {#if nearGoals.length}
+            <h4 class="sr-kicker mt-3">Almost there</h4>
+            <ul class="sr-achievement-grid is-near mt-2" data-testid="achievements-near">
+              {#each nearGoals as { item, progress } (item.id)}
+                <li class={['sr-achievement-card', `is-${item.tier}`]}>
+                  <AchievementBadge category={item.category} tier={item.tier} size={46} />
+                  <div>
+                    <p class="sr-achievement-name">{item.name}</p>
+                    <p class="sr-muted text-sm">{item.blurb}</p>
+                    <div class="sr-progress" aria-label={`${item.name} progress`}><span style={`width: ${Math.round((progress / item.target) * 100)}%`}></span></div>
+                    <p class="sr-muted text-xs">{Math.floor(progress)} / {item.target}</p>
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          {/if}
           <div class="sr-tabs mt-3" data-testid="achievement-filters">
             {#each ACHIEVEMENT_CATEGORIES as category}
               <button class={['sr-tab', achievementFilter === category.id ? 'is-selected' : '']} onclick={() => (achievementFilter = category.id)}>{category.name}</button>
@@ -1937,13 +2094,13 @@
                   <p class="sr-achievement-name">{item.name}</p>
                   <p class="sr-muted text-sm">{item.blurb}</p>
                   <p class="sr-achievement-tier">{item.tier} · {item.category}</p>
-                  {#if item.target > 1}
+                  {#if achievementHasProgress(item) && !save.achievements.includes(item.id)}
                     <div class="sr-progress" aria-label={`${item.name} progress`}>
                       <span style={`width: ${Math.round((Math.min(item.target, achievementProgress(save, item)) / item.target) * 100)}%`}></span>
                     </div>
-                    <p class="sr-muted text-xs">{Math.min(item.target, achievementProgress(save, item)).toFixed(0)} / {item.target}</p>
+                    <p class="sr-muted text-xs">{Math.floor(Math.min(item.target, achievementProgress(save, item)))} / {item.target}</p>
                   {:else}
-                    <p class="sr-muted text-xs">{save.achievements.includes(item.id) ? 'Unlocked' : 'Locked'}</p>
+                    <p class="sr-muted text-xs">{save.achievements.includes(item.id) ? 'Unlocked' : item.target > 1 ? 'In one run' : 'Locked'}</p>
                   {/if}
                 </div>
               </li>
@@ -1979,7 +2136,7 @@
           </div>
           <p class="sr-hud-objective">{hud.objective}</p>
         {/if}
-        <p class="sr-hud-sub" data-testid="hud-surface">{hud.surface} · {hud.weather}{hud.weatherEffect ? ` · ${hud.weatherEffect}` : ''}</p>
+        <p class="sr-hud-sub" data-testid="hud-surface">{hud.surface}<span class="sr-hud-weather"> · {hud.weather}</span>{hud.weatherEffect ? ` · ${hud.weatherEffect}` : ''}</p>
         {#if hud.cargoTracked || hud.cargo < 100}<p class="sr-hud-cargo" data-testid="hud-cargo">Cargo {Math.round(hud.cargo)}</p>{/if}
         {#if hud.ghostVisible}
           <p class="sr-hud-sub" data-testid="hud-ghost"><Icon name="ghost" size={14} /> Your best run{#if hud.ghostDelta} · {hud.ghostDelta}{/if}</p>
@@ -2011,7 +2168,7 @@
         {#if hud.goal && screen === 'playing' && !hud.raceCountdown && hud.raceRevival <= 0}
           <GoalCard goal={hud.goal} />
         {/if}
-        {#if hud.hint && screen === 'playing' && hud.mode !== 'race' && !academyActive}
+        {#if hud.hint && screen === 'playing' && hud.mode !== 'race' && !academyActive && !showRotateHint}
           <div class="sr-tutorial">
             <p data-testid="tutorial-hint">{hud.hint}</p>
             {#if !save.settings.tutorialSeen}
@@ -2050,14 +2207,18 @@
       <p class="sr-revival" data-testid="race-revival">Revival {hud.raceRevival.toFixed(1)} s</p>
     {/if}
     {#if academyActive && screen === 'playing'}
-      <div class="sr-academy" data-testid="academy-panel">
+      <div class={['sr-academy', academyDone ? 'is-done' : '']} data-testid="academy-panel">
         <p class="sr-kicker">Academy · {ACADEMY_LESSONS[academyLesson]?.title}</p>
-        <p class="mt-1 text-sm">{ACADEMY_LESSONS[academyLesson]?.hint}</p>
+        <p class="mt-1 text-sm" role="status" data-testid="academy-status">{#if academyDone}<Icon name="check" size={16} /> {academyLesson < ACADEMY_LESSONS.length - 1 ? 'Well done. Next lesson coming up.' : 'Academy complete. Keep practising or go and race.'}{:else}{ACADEMY_LESSONS[academyLesson]?.[touchPlay ? 'touch' : 'hint']}{/if}</p>
         <div class="mt-2 flex flex-wrap gap-2">
           {#if academyLesson < ACADEMY_LESSONS.length - 1}
-            <button class="pointer-events-auto sr-btn" data-testid="academy-next" onclick={() => (academyLesson += 1)}>Next lesson</button>
+            <button class="pointer-events-auto sr-btn" data-testid="academy-next" onclick={nextLesson}>Next lesson</button>
           {/if}
-          <button class="pointer-events-auto sr-btn" data-testid="academy-skip" onclick={() => (academyActive = false)}>Skip academy</button>
+          {#if academyDone && academyLesson === ACADEMY_LESSONS.length - 1}
+            <button class="pointer-events-auto sr-btn sr-btn-primary" data-testid="academy-finish" onclick={() => leaveGameplay('play')}>Finish academy</button>
+          {:else}
+            <button class="pointer-events-auto sr-btn" data-testid="academy-skip" onclick={() => (academyActive = false)}>Skip academy</button>
+          {/if}
         </div>
       </div>
     {/if}
@@ -2130,6 +2291,16 @@
       <p class="sr-keys">{CONTROL_LAYOUTS[save.settings.controlLayout].label} to drive{#if hud.abilityEnabled}{' · '}Q ability{/if}{#if hud.rushEnabled}{' · '}E Rush{/if} · Esc pause</p>
     {/if}
     {#if hud.rushActive}<div class="sr-rush-frame" aria-hidden="true"></div>{/if}
+  {/if}
+
+  {#if hud.targetMet && !targetSeen && screen === 'playing'}
+    <div class="sr-target" role="status" data-testid="target-met">
+      <p><Icon name="check" size={20} /> <strong>{hud.targetMet}</strong></p>
+      <div>
+        <button class="sr-btn sr-btn-primary" data-testid="target-finish" onclick={() => game?.endAdventureForResults()}>Finish</button>
+        <button class="sr-btn" data-testid="target-continue" onclick={() => (targetSeen = true)}>Keep driving</button>
+      </div>
+    </div>
   {/if}
 
   {#if hud.junctionOpen && (screen === 'playing' || screen === 'paused')}
@@ -2210,15 +2381,15 @@
               <p class="sr-kicker">Bot Race · {result.raceDifficulty} · {result.raceDistance?.toFixed(0)} m</p>
               <h2 class="sr-heading">{won ? 'Victory' : result.reason === 'finish' ? `Place ${result.racePlace}` : 'Race over'}</h2>
             {:else}
-              <p class="sr-kicker">{MODES[result.mode].name} · {BIOMES[save.selectedBiome].name}</p>
-              <h2 class="sr-heading">{result.reason === 'finish' ? (result.mode === 'adventure' ? 'Ridge complete' : 'Course complete') : result.practice ? 'Practice over' : result.newBest ? 'New best' : 'Run over'}</h2>
+              <p class="sr-kicker">{MODES[result.mode].name} · {BIOMES[result.biome].name}</p>
+              <h2 class="sr-heading">{result.activity && !result.activity.cleared && result.activity.kind !== 'lab' ? 'Not this time' : result.reason === 'finish' ? (result.mode === 'adventure' ? 'Ridge complete' : 'Course complete') : result.practice ? 'Practice over' : result.newBest ? 'New best' : 'Run over'}</h2>
               <p class="sr-muted">
-                {result.practice ? 'Practice awards no currency.' : result.reason === 'fuel' ? 'The tank ran dry.' : result.reason === 'rollover' ? 'The vehicle rolled and could not recover.' : result.reason === 'finish' ? (result.mode === 'adventure' ? 'You reached the target on this ridge.' : 'You reached the finish gate.') : 'The vehicle crashed.'}
+                {runReason(result)}{result.practice ? ' Practice awards no coins.' : ''}
               </p>
             {/if}
           </div>
           <div class="sr-results-purse">
-            <p>Earned <strong class="sr-num" data-testid="results-award">{result.totalAward + (result.activity?.coins ?? 0)}</strong></p>
+            <p>Earned <strong class="sr-num" data-testid="results-award">{result.totalAward + (result.activity?.coins ?? 0) + (result.cupBonus ?? 0)}</strong></p>
             <p>Total <span class="sr-num" data-testid="results-currency">{save.currency}</span></p>
           </div>
         </header>
@@ -2239,13 +2410,31 @@
                 {result.activity.finishedAll ? 'You reached the summit' : result.activity.cleared ? 'Stage cleared' : 'Stage not finished yet'}
               {/if}
             </strong>
-            <span>{result.activity.cleared ? (result.activity.coins ? `+${result.activity.coins} coins` : result.activity.kind === 'lab' ? 'Lab records stay in the Lab. Course coins stay on the ridge.' : result.activity.kind === 'mastery' ? (result.activity.finishedAll ? 'Livery and trophy unlocked.' : 'Already cleared') : 'Already paid') : 'The target was missed. Trying again is free.'}</span>
+            <span>{result.activity.cleared ? (result.activity.coins ? `+${result.activity.coins} coins` : result.activity.kind === 'lab' ? 'Lab records stay in the Lab. Course coins stay on the ridge.' : result.activity.kind === 'mastery' ? (result.activity.finishedAll ? 'Livery and trophy unlocked.' : 'Already cleared') : 'Already paid') : `${result.activity.detail ?? 'The target was missed.'} Trying again is free.`}</span>
           </p>
         {/if}
         {#if result.challengeId}
           <p class={['sr-results-activity', result.challengeComplete ? 'is-cleared' : '']}><Icon name="career" size={22} /><strong>{result.challengeComplete ? 'Challenge complete' : 'Challenge not yet complete'}</strong><span>{result.objectiveProgress}</span></p>
         {/if}
 
+        {#if cupRace && save.championship.status === 'complete'}
+          <section class={['sr-ceremony', save.championship.trophyAwarded ? 'is-won' : '']} data-testid="cup-ceremony">
+            <span class="sr-cup-lift"><Icon name="trophy" size={74} /></span>
+            <div>
+              <p class="sr-kicker">Summit Cup · final standings</p>
+              <h3>{save.championship.trophyAwarded ? 'You lift the Summit Cup' : `${cupFinal[0]?.name} lifts the Summit Cup`}</h3>
+              <ol>
+                {#each cupFinal.slice(0, 4) as row}<li class={row.id === 'player' ? 'is-player' : ''}><span>{row.rank}{row.shared ? '=' : ''}</span> {row.name} <strong class="sr-num">{row.points}</strong></li>{/each}
+              </ol>
+              {#if save.championship.trophyAwarded}
+                <p>{cupFinal.find((row) => row.id !== 'player')?.name}: “{cupReaction(cupFinal.find((row) => row.id !== 'player')?.id ?? '')}”</p>
+                <p class="sr-muted text-sm">The cup now stands in your workshop.{result.cupBonus ? ` It also paid ${result.cupBonus} coins.` : ''}</p>
+              {:else}
+                <p class="sr-muted text-sm">{(cupFinal[0]?.points ?? 0) - (cupFinal.find((row) => row.id === 'player')?.points ?? 0)} points short. The next series starts whenever you do.</p>
+              {/if}
+            </div>
+          </section>
+        {/if}
         <div class="sr-results-main">
           {#if result.mode === 'race'}
             <ol class="sr-podium" data-testid="race-podium">
@@ -2276,6 +2465,25 @@
               {:else}
                 <p class="sr-muted flex items-center gap-2 text-sm"><Icon name="medal" size={16} /> {result.elapsed.toFixed(1)} s · {medalLabel(result.medal)} · Best {result.bestTime != null ? `${result.bestTime.toFixed(1)} s` : '—'}</p>
               {/if}
+              {#if result.reason === 'finish' && result.medalLimits}
+                <ul class="sr-medal-gaps" data-testid="results-medal-gaps">
+                  {#each [['Gold', result.medalLimits.gold], ['Silver', result.medalLimits.silver], ['Bronze', result.medalLimits.bronze]] as const as [name, limit]}
+                    <li class={[`is-${name.toLowerCase()}`, result.elapsed <= limit ? 'is-won' : '']}><span>{name} {limit.toFixed(1)} s</span><strong class="sr-num">{result.elapsed <= limit ? 'Beaten' : `${(result.elapsed - limit).toFixed(1)} s off`}</strong></li>
+                  {/each}
+                </ul>
+              {/if}
+              {#if result.splits?.length}
+                <div class="sr-splits" data-testid="results-splits">
+                  <p class="sr-kicker">{result.splits.some((item) => item.delta != null) ? 'Against your best run' : 'Your pace by quarter'}</p>
+                  {#each result.splits as split}
+                    <p class={split.delta == null ? '' : split.delta <= 0 ? 'is-ahead' : 'is-behind'}>
+                      <span>{split.share === 1 ? 'Gate' : `${split.share * 100}%`}</span>
+                      <i aria-hidden="true"><b style={`--way:${Math.max(-1, Math.min(1, (split.delta ?? 0) / splitScale(result.splits))) * 50}%`}></b></i>
+                      <strong class="sr-num">{split.delta == null ? `${split.time.toFixed(1)} s` : formatSectorDelta(split.delta)}</strong>
+                    </p>
+                  {/each}
+                </div>
+              {/if}
             </div>
           {/if}
         </div>
@@ -2299,7 +2507,7 @@
               <summary>Where the {result.totalAward} coins came from</summary>
               <p class="sr-results-line"><span>{result.coinsCollected} coins collected, {COIN_VALUE} each</span><span class="sr-num">{result.coinsCollected * COIN_VALUE}</span></p>
               <p class="sr-results-line"><span>Distance</span><span class="sr-num">{result.distanceBonus}</span></p>
-              {#each [['Trail goals', result.goalBonus], ['Airtime', result.airtimeBonus], ['Flips', result.flipBonus], ['Clean landings', result.landingBonus], ['Stunt chains', result.stuntBonus], ['Apex flow', result.flowBonus], ['Career reward', result.careerBonus], ['Daily reward', result.rotationBonus], ['Weekly reward', result.weeklyBonus]] as [label, coins]}
+              {#each [['Trail goals', result.goalBonus], ['Medal', result.medalBonus], ['Airtime', result.airtimeBonus], ['Flips', result.flipBonus], ['Clean landings', result.landingBonus], ['Stunt chains', result.stuntBonus], ['Apex flow', result.flowBonus], ['Career reward', result.careerBonus], ['Daily reward', result.rotationBonus], ['Weekly reward', result.weeklyBonus]] as [label, coins]}
                 {#if coins}<p class="sr-results-line"><span>{label}</span><span class="sr-num">{coins}</span></p>{/if}
               {/each}
             </details>
@@ -2341,7 +2549,7 @@
               {#if nextChallenge(save) && !result.activity}
                 <UiButton testid="results-next" onclick={() => void startCareer(nextChallenge(save)!.id)}>Next: {nextChallenge(save)?.name}</UiButton>
               {/if}
-              <UiButton testid="results-garage" onclick={() => { game?.suspend(); screen = 'garage'; }}>Garage</UiButton>
+              <UiButton testid="results-garage" onclick={() => { game?.suspend(); openGarage(); }}>Garage</UiButton>
             {/if}
             {#if result.activity && !result.activity.cleared}
               <UiButton testid={`results-${result.activity.kind}`} onclick={() => leaveGameplay(result!.activity!.kind === 'contract' ? 'contracts' : result!.activity!.kind === 'mastery' ? 'mastery' : result!.activity!.kind === 'lab' ? 'lab' : result!.activity!.kind)}>{result.activity.kind === 'festival' ? 'Festival' : result.activity.kind === 'contract' ? 'Contracts' : result.activity.kind === 'mastery' ? 'Mastery' : result.activity.kind === 'lab' ? 'Lab' : 'Expedition'}</UiButton>
@@ -2611,8 +2819,8 @@
               <section>
                 <h3 class="sr-kicker">Controls and accessibility</h3>
                 <label class="mt-3 flex min-h-12 items-center gap-3">
-                  <input class="sr-check" type="checkbox" checked={save.settings.cameraShake} onchange={(e) => void updateSettings({ cameraShake: e.currentTarget.checked })} />
-                  Camera shake
+                  <input class="sr-check" type="checkbox" data-testid="camera-shake" disabled={save.settings.reducedMotion} checked={save.settings.cameraShake && !save.settings.reducedMotion} onchange={(e) => void updateSettings({ cameraShake: e.currentTarget.checked })} />
+                  <span>Camera shake{#if save.settings.reducedMotion}<small class="sr-muted block">Off while reduced motion is on</small>{/if}</span>
                 </label>
                 <label class="mt-3 flex min-h-12 items-center gap-3">
                   <input class="sr-check" type="checkbox" checked={save.settings.reducedMotion} onchange={(e) => void updateSettings({ reducedMotion: e.currentTarget.checked })} />
@@ -2668,9 +2876,9 @@
     </div>
   {/if}
 
-  {#if portrait && !rotateHintDismissed && screen === 'playing' && hud.distance < 60}
+  {#if showRotateHint}
     <div class="sr-rotate-hint" data-testid="rotate-hint">
-      <p class="flex-1">Landscape gives a wider view of the ridge. You can still drive in portrait.</p>
+      <p class="flex-1">Turn the phone sideways for a wider view.</p>
       <button class="pointer-events-auto sr-btn min-h-11 px-3" type="button" onclick={() => (rotateHintDismissed = true)}>Dismiss</button>
     </div>
   {/if}

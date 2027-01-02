@@ -37,6 +37,8 @@ export interface ContractDef {
   forceWeather?: 'gust' | 'haze';
   cargoNeed?: number;
   stock?: boolean;
+  /** Seconds to the gate. */
+  timeLimit?: number;
 }
 
 export interface ContractProof {
@@ -47,6 +49,7 @@ export interface ContractProof {
   peakAir: number;
   coins: number;
   distance: number;
+  elapsed: number;
   hardLandings: number;
   cargo: number;
   vehicleId: VehicleId;
@@ -56,48 +59,48 @@ export interface ContractProof {
   night: boolean;
 }
 
-export const CONTRACT_COIN_CAP = 80;
+export const CONTRACT_COIN_CAP = 240;
 
 export const CONTRACTS: ContractDef[] = [
   {
     id: 'fuel-crisis',
     title: 'Fuel Crisis',
     blurb: 'Reach the gate with the tank still alive.',
-    instructions: 'Start with a short tank and no fuel cans. Coast the flats and finish with at least 14 fuel.',
+    instructions: 'Start with a short tank and no fuel cans. Coast the flats and finish with at least 12 fuel.',
     mode: 'challenge',
     biome: 'countryside',
     seed: 15011,
-    coins: 48,
+    coins: 140,
     goal: 'fuel',
-    need: 14,
+    need: 12,
     released: true,
-    startFuelRatio: 0.64,
+    startFuelRatio: 0.56,
     skipFuelPickups: true,
   },
   {
     id: 'giant-leap',
     title: 'Giant Leap',
     blurb: 'Find air, then bring it home.',
-    instructions: 'Stay airborne for at least 0.45 s in one jump, then finish the course.',
+    instructions: 'Stay airborne for at least 0.7 s in one jump. Rush into the ramp helps, then finish the course.',
     mode: 'challenge',
     biome: 'countryside',
     seed: 15029,
-    coins: 52,
+    coins: 160,
     goal: 'leap',
-    need: 0.45,
+    need: 0.7,
     released: true,
   },
   {
     id: 'perfect-driver',
     title: 'Perfect Driver',
     blurb: 'Clean landings, then the gate.',
-    instructions: 'Finish with at least two clean landings.',
+    instructions: 'Finish with at least three clean landings.',
     mode: 'challenge',
     biome: 'countryside',
     seed: 15047,
-    coins: 56,
+    coins: 170,
     goal: 'landings',
-    need: 2,
+    need: 3,
     released: true,
   },
   {
@@ -108,7 +111,7 @@ export const CONTRACTS: ContractDef[] = [
     mode: 'challenge',
     biome: 'snow',
     seed: 15061,
-    coins: 60,
+    coins: 180,
     goal: 'weather',
     need: 1,
     released: true,
@@ -123,7 +126,7 @@ export const CONTRACTS: ContractDef[] = [
     mode: 'challenge',
     biome: 'desert',
     seed: 15073,
-    coins: 64,
+    coins: 190,
     goal: 'cargo',
     need: 85,
     released: true,
@@ -136,7 +139,7 @@ export const CONTRACTS: ContractDef[] = [
     mode: 'challenge',
     biome: 'jungle',
     seed: 15089,
-    coins: 58,
+    coins: 170,
     goal: 'weather',
     need: 1,
     released: true,
@@ -146,29 +149,31 @@ export const CONTRACTS: ContractDef[] = [
     id: 'collector',
     title: 'Collector',
     blurb: 'The ridge is paying in coins.',
-    instructions: 'Collect at least 22 coins and finish.',
+    instructions: 'Collect at least 30 coins and finish within 23.5 s.',
     mode: 'challenge',
     biome: 'countryside',
     seed: 15101,
-    coins: 44,
+    coins: 130,
     goal: 'coins',
-    need: 22,
+    need: 30,
     released: true,
+    timeLimit: 23.5,
   },
   {
     id: 'against-all-odds',
     title: 'Against All Odds',
     blurb: 'The starter jeep, no excuses.',
-    instructions: 'Finish the Hill Challenge in a stock Trail Jeep, with no upgrades.',
+    instructions: 'Finish the Hill Challenge within 23.5 s in a stock Trail Jeep, with no upgrades.',
     mode: 'challenge',
     biome: 'countryside',
     seed: 15113,
-    coins: 50,
+    coins: 150,
     goal: 'stock',
     need: 1,
     released: true,
     vehicleId: 'ridge-runner',
     stock: true,
+    timeLimit: 23.5,
   },
   {
     id: 'night-expedition',
@@ -178,7 +183,7 @@ export const CONTRACTS: ContractDef[] = [
     mode: 'challenge',
     biome: 'countryside',
     seed: 15127,
-    coins: 54,
+    coins: 160,
     goal: 'night',
     need: 1,
     released: true,
@@ -188,13 +193,13 @@ export const CONTRACTS: ContractDef[] = [
     id: 'survivor',
     title: 'Survivor',
     blurb: 'Stay on the ridge until the tank says otherwise.',
-    instructions: 'Drive 700 m in Endless Adventure.',
+    instructions: 'Drive 1,500 m in Endless Adventure. Save fuel on the flats.',
     mode: 'adventure',
     biome: 'countryside',
     seed: 15139,
-    coins: 62,
+    coins: 190,
     goal: 'survive',
-    need: 700,
+    need: 1500,
     released: true,
   },
 ];
@@ -223,7 +228,24 @@ export function contractEligible(save: SaveData, def: ContractDef, vehicleId: Ve
   return { ok: true };
 }
 
-export function contractProgress(def: ContractDef, proof: ContractProof): { have: number; need: number; label: string; cleared: boolean } {
+export interface ContractStatus {
+  have: number;
+  need: number;
+  label: string;
+  cleared: boolean;
+}
+
+export function contractProgress(def: ContractDef, proof: ContractProof): ContractStatus {
+  const status = goalStatus(def, proof);
+  if (def.timeLimit == null) return status;
+  return {
+    ...status,
+    label: `${status.label} · ${proof.elapsed.toFixed(1)} of ${def.timeLimit} s`,
+    cleared: status.cleared && proof.elapsed <= def.timeLimit,
+  };
+}
+
+function goalStatus(def: ContractDef, proof: ContractProof): ContractStatus {
   if (def.goal === 'fuel') {
     const have = proof.finished ? proof.fuelLeft : Math.min(proof.fuelLeft, def.need);
     return { have, need: def.need, label: `${Math.floor(proof.fuelLeft)} fuel left`, cleared: proof.finished && proof.fuelLeft + 1e-6 >= def.need };

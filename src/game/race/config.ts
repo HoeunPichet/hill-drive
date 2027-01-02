@@ -12,6 +12,10 @@ export const RACE_DEFAULT_OPPONENTS = 3;
 export const RACE_COUNTDOWN_SECONDS = 3;
 export const RACE_REVIVAL_SECONDS = 1;
 export const RACE_REVIVAL_GRACE_SECONDS = 0.7;
+/** Seconds of coasting over the line before the rest of the field is fast-forwarded to the gate. */
+export const RACE_FINISH_BEAT = 1.2;
+/** Work per frame while it catches up. Low enough to keep the picture moving. */
+export const RACE_FAST_FORWARD_MS = 9;
 export const RACE_POST_FINISH_WAIT = 28;
 export const RACE_POST_FINISH_HARD_CAP = 46;
 export const RACE_CLOSE_FINISH_METERS = 28;

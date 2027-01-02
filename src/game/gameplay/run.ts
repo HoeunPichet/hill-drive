@@ -3,10 +3,13 @@ import {
   FLIP_BONUS,
   ROLLOVER_DOT,
   ROLLOVER_SECONDS,
+  WRECK_DOT,
+  WRECK_RATE,
   STUNT_CHAIN_DISTANCE,
   STUNT_CHAIN_WINDOW,
 } from '../../shared/config';
 import type { BiomeId, ModeId, RunEndReason } from '../../shared/types';
+import type { Touchdown } from '../physics/vehicle';
 import { wrapAngle } from '../../shared/math';
 import { heightAt } from '../terrain/height';
 import { MODES } from '../modes/modes';
@@ -95,14 +98,122 @@ export function createRun(
   };
 }
 
-function noteTouchdown(run: RunState, clean: boolean, impact: number): void {
+/** What the wheels and the body did in one physics step. */
+export interface ContactStep {
+  /** True only in free flight. A vehicle lying on its roof or dropped by a respawn is not flying. */
+  flying: boolean;
+  touchdown: Touchdown | null;
+}
+
+/** Nose angle against the road that still counts as a clean landing. */
+const CLEAN_ANGLE = 0.3;
+const CLEAN_IMPACT = 10.2;
+
+function noteTouchdown(run: RunState, clean: boolean, perfect: boolean): void {
   if (run.airTimer > run.peakAir) run.peakAir = run.airTimer;
   if (run.distance <= 4 || run.airTimer <= 0.28) return;
-  if (clean && impact < 4.2) run.perfectLandings += 1;
+  if (clean && perfect) run.perfectLandings += 1;
   if (!clean) {
     run.hardLandings += 1;
     run.cargo = Math.max(0, run.cargo - 16);
   }
+}
+
+/** A respawn is neither a jump nor a landing, so whatever the racer was doing in the air is dropped. */
+export function clearAirState(run: RunState): void {
+  run.airborne = false;
+  run.airTimer = 0;
+  run.pitchAccum = 0;
+  run.lastAirVy = 0;
+  run.rolloverTimer = 0;
+}
+
+/** Airtime, flips, landings, and combos. Solo runs, the player in a race, and every rival share it. */
+function stepAir(
+  run: RunState,
+  input: {
+    x: number;
+    pitch: number;
+    upY: number;
+    grounded: boolean;
+    dt: number;
+    groundedWheels: number;
+    vy: number;
+    minLandingWheels: number;
+    contact?: ContactStep;
+  },
+): void {
+  const { x, pitch, upY, dt, vy, contact } = input;
+  if (run.stuntTimer > 0) {
+    run.stuntTimer = Math.max(0, run.stuntTimer - dt);
+    if (run.stuntTimer === 0) {
+      run.pendingStunts = 0;
+      run.stuntLabel = '';
+    }
+  }
+
+  const flying = contact ? contact.flying : !input.grounded;
+  if (flying) {
+    if (!run.airborne) {
+      run.airborne = true;
+      run.airTimer = 0;
+      run.pitchAccum = 0;
+      run.lastPitch = pitch;
+    }
+    run.airTimer += dt;
+    run.pitchAccum += wrapAngle(pitch - run.lastPitch);
+    run.lastPitch = pitch;
+    run.lastAirVy = vy;
+    return;
+  }
+  if (!run.airborne) return;
+
+  // Coming down on the body instead of the wheels ends the jump without paying for it.
+  if (!input.grounded) {
+    noteTouchdown(run, false, false);
+    clearAirState(run);
+    return;
+  }
+
+  run.airtime += run.airTimer;
+  const completed = Math.floor(Math.abs(run.pitchAccum) / (Math.PI * 2) + 0.12);
+  const landedFlips = completed > 0 && run.airTimer > 0.45 ? completed : 0;
+  if (landedFlips > 0) run.flips += landedFlips;
+
+  const touchdown = contact?.touchdown;
+  const impact = touchdown ? touchdown.impact : Math.abs(run.lastAirVy);
+  const matched = touchdown ? Math.abs(touchdown.angle) < CLEAN_ANGLE : Math.abs(pitch) < 0.58;
+  // The vehicle is dropped onto the start line, and that touchdown is not a landing.
+  const clean =
+    run.distance > 4 && run.airTimer > 0.28 && input.groundedWheels >= input.minLandingWheels && matched && upY > 0.72 && impact < CLEAN_IMPACT;
+  const perfect = touchdown ? touchdown.perfect : impact < 4.2;
+  if (clean) {
+    run.cleanLandings += 1;
+    run.stuntLabel = perfect ? 'Perfect landing' : 'Clean landing';
+  } else if (touchdown && touchdown.lost > 0.05 && run.distance > 4) {
+    run.stuntLabel = touchdown.angle > 0 ? 'Nose high' : 'Nose low';
+    run.stuntTimer = 1.2;
+    run.pendingStunts = 0;
+  }
+  noteTouchdown(run, clean, perfect);
+
+  const gained = landedFlips + (clean ? 1 : 0);
+  if (gained > 0 && Math.abs(x - run.lastLandingX) > STUNT_CHAIN_DISTANCE) {
+    if (run.stuntTimer > 0 && run.pendingStunts > 0) {
+      run.stuntChains += 1;
+      run.stuntLabel = `Combo x${run.stuntChains + 1}`;
+    }
+    run.pendingStunts += gained;
+    run.stuntTimer = STUNT_CHAIN_WINDOW;
+    run.lastLandingX = x;
+    if (landedFlips > 0 && run.stuntChains === 0) {
+      run.stuntLabel = landedFlips > 1 ? `${landedFlips} flips` : 'Flip landed';
+    }
+  }
+
+  run.airborne = false;
+  run.airTimer = 0;
+  run.pitchAccum = 0;
 }
 
 export function updateRunProgress(
@@ -119,72 +230,19 @@ export function updateRunProgress(
   groundedWheels = grounded ? 2 : 0,
   vy = 0,
   minLandingWheels = 2,
+  contact?: ContactStep,
+  slip = 0,
 ): void {
   if (run.ended) return;
   run.elapsed += dt;
   run.distance = Math.max(run.distance, Math.max(0, x - 6));
-  consumeFuel(run.fuel, throttle, dt, burnRate, speed);
+  consumeFuel(run.fuel, throttle, dt, burnRate, speed, slip);
 
-  if (run.stuntTimer > 0) {
-    run.stuntTimer = Math.max(0, run.stuntTimer - dt);
-    if (run.stuntTimer === 0) {
-      run.pendingStunts = 0;
-      run.stuntLabel = '';
-    }
-  }
+  stepAir(run, { x, pitch, upY, grounded, dt, groundedWheels, vy, minLandingWheels, contact });
 
-  if (!grounded) {
-    if (!run.airborne) {
-      run.airborne = true;
-      run.airTimer = 0;
-      run.pitchAccum = 0;
-      run.lastPitch = pitch;
-    }
-    run.airTimer += dt;
-    run.pitchAccum += wrapAngle(pitch - run.lastPitch);
-    run.lastPitch = pitch;
-    run.lastAirVy = vy;
-  } else if (run.airborne) {
-    run.airtime += run.airTimer;
-    const completed = Math.floor(Math.abs(run.pitchAccum) / (Math.PI * 2) + 0.12);
-    const landedFlips = completed > 0 && run.airTimer > 0.45 ? completed : 0;
-    if (landedFlips > 0) run.flips += landedFlips;
-
-    const impact = Math.abs(run.lastAirVy);
-    // The vehicle is dropped onto the start line, and that touchdown is not a landing.
-    const clean =
-      run.distance > 4 &&
-      run.airTimer > 0.28 &&
-      groundedWheels >= minLandingWheels &&
-      Math.abs(pitch) < 0.58 &&
-      upY > 0.72 &&
-      impact < 10.2;
-    if (clean) {
-      run.cleanLandings += 1;
-      run.stuntLabel = 'Clean landing';
-    }
-    noteTouchdown(run, clean, impact);
-
-    const gained = landedFlips + (clean ? 1 : 0);
-    if (gained > 0 && Math.abs(x - run.lastLandingX) > STUNT_CHAIN_DISTANCE) {
-      if (run.stuntTimer > 0) {
-        run.stuntChains += 1;
-        run.stuntLabel = `Combo x${run.stuntChains + 1}`;
-      }
-      run.pendingStunts += gained;
-      run.stuntTimer = STUNT_CHAIN_WINDOW;
-      run.lastLandingX = x;
-      if (landedFlips > 0 && run.stuntChains === 0) {
-        run.stuntLabel = landedFlips > 1 ? `${landedFlips} flips` : 'Flip landed';
-      }
-    }
-
-    run.airborne = false;
-    run.airTimer = 0;
-    run.pitchAccum = 0;
-  }
-
-  if (upY < ROLLOVER_DOT) run.rolloverTimer += dt;
+  // A wreck on its side, roof, or nose is over sooner than one still tumbling.
+  if (contact && !contact.flying && upY < WRECK_DOT) run.rolloverTimer += dt * WRECK_RATE;
+  else if (upY < ROLLOVER_DOT) run.rolloverTimer += dt;
   else run.rolloverTimer = Math.max(0, run.rolloverTimer - dt * 1.4);
 
   const terrainY = heightAt(x, run.seed, run.biome, run.mode);
@@ -220,70 +278,15 @@ export function updateRaceRunProgress(
   vy = 0,
   advanceClock = true,
   minLandingWheels = 2,
+  contact?: ContactStep,
+  slip = 0,
 ): void {
   if (run.ended) return;
   if (advanceClock) run.elapsed += dt;
   run.distance = Math.max(run.distance, Math.max(0, x - 6));
-  consumeFuel(run.fuel, throttle, dt, burnRate, speed);
+  consumeFuel(run.fuel, throttle, dt, burnRate, speed, slip);
 
-  if (run.stuntTimer > 0) {
-    run.stuntTimer = Math.max(0, run.stuntTimer - dt);
-    if (run.stuntTimer === 0) {
-      run.pendingStunts = 0;
-      run.stuntLabel = '';
-    }
-  }
-
-  if (!grounded) {
-    if (!run.airborne) {
-      run.airborne = true;
-      run.airTimer = 0;
-      run.pitchAccum = 0;
-      run.lastPitch = pitch;
-    }
-    run.airTimer += dt;
-    run.pitchAccum += wrapAngle(pitch - run.lastPitch);
-    run.lastPitch = pitch;
-    run.lastAirVy = vy;
-  } else if (run.airborne) {
-    run.airtime += run.airTimer;
-    const completed = Math.floor(Math.abs(run.pitchAccum) / (Math.PI * 2) + 0.12);
-    const landedFlips = completed > 0 && run.airTimer > 0.45 ? completed : 0;
-    if (landedFlips > 0) run.flips += landedFlips;
-
-    const impact = Math.abs(run.lastAirVy);
-    // The vehicle is dropped onto the start line, and that touchdown is not a landing.
-    const clean =
-      run.distance > 4 &&
-      run.airTimer > 0.28 &&
-      groundedWheels >= minLandingWheels &&
-      Math.abs(pitch) < 0.58 &&
-      upY > 0.72 &&
-      impact < 10.2;
-    if (clean) {
-      run.cleanLandings += 1;
-      run.stuntLabel = 'Clean landing';
-    }
-    noteTouchdown(run, clean, impact);
-
-    const gained = landedFlips + (clean ? 1 : 0);
-    if (gained > 0 && Math.abs(x - run.lastLandingX) > STUNT_CHAIN_DISTANCE) {
-      if (run.stuntTimer > 0) {
-        run.stuntChains += 1;
-        run.stuntLabel = `Combo x${run.stuntChains + 1}`;
-      }
-      run.pendingStunts += gained;
-      run.stuntTimer = STUNT_CHAIN_WINDOW;
-      run.lastLandingX = x;
-      if (landedFlips > 0 && run.stuntChains === 0) {
-        run.stuntLabel = landedFlips > 1 ? `${landedFlips} flips` : 'Flip landed';
-      }
-    }
-
-    run.airborne = false;
-    run.airTimer = 0;
-    run.pitchAccum = 0;
-  }
+  stepAir(run, { x, pitch, upY, grounded, dt, groundedWheels, vy, minLandingWheels, contact });
 }
 
 export function noteAirVelocity(run: RunState, vy: number): void {
@@ -308,6 +311,7 @@ export function finalizeRun(run: RunState): ScoreBreakdown {
     airtime: run.airtime,
     flips: run.flips,
     cleanLandings: run.cleanLandings,
+    perfectLandings: run.perfectLandings,
     stuntChains: run.stuntChains,
     flowBonus: run.practice ? 0 : run.flow.bonus,
     goalCoins: run.practice ? 0 : run.goalCoins,

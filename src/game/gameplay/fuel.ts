@@ -17,10 +17,12 @@ export function consumeFuel(
   dt: number,
   burnRate: number,
   speed = 0,
+  slip = 0,
 ): void {
-  const throttleLoad = Math.abs(throttle);
+  const throttleLoad = Math.min(1, Math.abs(throttle));
   const moving = Math.abs(speed) > 0.45;
-  const load = throttleLoad > 0.04 ? 0.34 + throttleLoad * 0.66 : moving ? 0.05 : 0;
+  // A wide-open throttle is the thirsty part, and a spinning wheel burns fuel without moving anyone.
+  const load = throttleLoad > 0.04 ? (0.22 + throttleLoad * throttleLoad * 0.78) * (1 + slip * 0.5) : moving ? 0.05 : 0;
   if (load <= 0) return;
   state.fuel = clamp(state.fuel - burnRate * load * dt, 0, state.capacity);
 }

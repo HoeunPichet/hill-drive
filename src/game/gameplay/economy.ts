@@ -5,6 +5,7 @@ import {
   DISTANCE_COIN_RATE,
   FLIP_BONUS,
   PAINTS,
+  PERFECT_LANDING_BONUS,
   ROTATION_CLAIM_CAP,
   ROTATION_REWARD,
   STARTER_BIOME,
@@ -43,6 +44,8 @@ export interface ScoreInput {
   airtime: number;
   flips: number;
   cleanLandings?: number;
+  /** Share of the clean landings that also earned a push. */
+  perfectLandings?: number;
   stuntChains?: number;
   flowBonus?: number;
   /** Coins from cleared trail goals. */
@@ -66,7 +69,7 @@ export function scoreRun(input: ScoreInput): ScoreBreakdown {
   const distanceBonus = Math.max(0, Math.floor(input.distance * DISTANCE_COIN_RATE));
   const airtimeBonus = Math.max(0, Math.floor(input.airtime * AIRTIME_BONUS_PER_SEC));
   const flipBonus = Math.max(0, Math.floor(input.flips)) * FLIP_BONUS;
-  const landingBonus = Math.max(0, Math.floor(input.cleanLandings ?? 0)) * CLEAN_LANDING_BONUS;
+  const landingBonus = Math.max(0, Math.floor(input.cleanLandings ?? 0)) * CLEAN_LANDING_BONUS + Math.max(0, Math.floor(input.perfectLandings ?? 0)) * PERFECT_LANDING_BONUS;
   const stuntBonus = Math.min(STUNT_CHAIN_CAP, Math.max(0, Math.floor(input.stuntChains ?? 0))) * STUNT_CHAIN_BONUS;
   const flowBonus = Math.max(0, Math.min(36, Math.floor(input.flowBonus ?? 0)));
   const goalBonus = Math.max(0, Math.min(ENCOUNTER_COIN_CAP, Math.floor(input.goalCoins ?? 0)));
@@ -230,6 +233,8 @@ export function settleRun(
     stats.bestFlips = Math.max(stats.bestFlips, extra?.flips ?? 0);
     stats.bestCleanLandings = Math.max(stats.bestCleanLandings, extra?.cleanLandings ?? 0);
     stats.bestStuntChains = Math.max(stats.bestStuntChains, extra?.stuntChains ?? 0);
+    stats.bestFlow = Math.max(stats.bestFlow, extra?.flowPeak ?? 0);
+    stats.bestCoins = Math.max(stats.bestCoins, extra?.coinsCollected ?? 0);
   }
 
   const paid = practice || isolated ? 0 : Math.max(0, Math.floor(award)) + careerBonus + rotationBonus + weeklyBonus;

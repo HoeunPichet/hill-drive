@@ -15,7 +15,7 @@ export interface CourseEvent {
 const EVENT_COPY: Record<BiomeId, { name: string; warning: string; gripScale: number }> = {
   countryside: { name: 'Unstable bridge', warning: 'Unstable bridge ahead. Keep a steady throttle.', gripScale: 0.94 },
   desert: { name: 'Sandstorm', warning: 'Sandstorm ahead. Protect momentum.', gripScale: 0.92 },
-  snow: { name: 'Ice bridge', warning: 'Ice bridge ahead. Brake early.', gripScale: 0.9 },
+  snow: { name: 'Ice bridge', warning: 'Ice bridge ahead. Keep the speed and ease off if the wheels spin.', gripScale: 0.9 },
   jungle: { name: 'Mud crossing', warning: 'Mud crossing ahead. Keep momentum.', gripScale: 0.93 },
   volcanic: { name: 'Unstable rock', warning: 'Unstable rock ahead. Stay centered.', gripScale: 0.93 },
 };

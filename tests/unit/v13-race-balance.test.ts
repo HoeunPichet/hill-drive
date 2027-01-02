@@ -17,23 +17,28 @@ describe('rival pace', () => {
   beforeAll(() => RAPIER.init());
 
   it('makes each difficulty faster, and Hard a real match for a driver who only holds the throttle', () => {
+    // Averages over two ridges for each pairing. One landing can turn a single race either way, as it should.
+    const times: Record<'player' | RaceDifficulty, number[]> = { player: [], easy: [], medium: [], hard: [] };
     for (const [biome, vehicle] of COURSES) {
-      const seed = pickFreshRaceSeed(biome, 11, 1000);
-      const course = { seed, biome, vehicle, distance: 1000 };
-      const player = driveCourse({ ...course, lookAhead: 14, driver: holdThrottle });
-      const best = (difficulty: RaceDifficulty) =>
-        Math.min(
-          ...(['aggressive', 'consistent', 'risk'] as const).map((personality, index) => {
+      for (const salt of [11, 2011]) {
+        const seed = pickFreshRaceSeed(biome, salt, 1000);
+        const course = { seed, biome, vehicle, distance: 1000 };
+        times.player.push(driveCourse({ ...course, lookAhead: 14, driver: holdThrottle }).time);
+        for (const difficulty of ['easy', 'medium', 'hard'] as const) {
+          const runs = (['aggressive', 'consistent', 'risk'] as const).map((personality, index) => {
             const profile = applyPersonality(BOT_PROFILES[difficulty], personality);
             const run = driveCourse({ ...course, lookAhead: profile.lookAhead, driver: botDriver(profile, seed, index + 1) });
             expect(run.finished, `${biome} ${difficulty} ${personality}`).toBe(true);
             return run.time;
-          }),
-        );
-      const [easy, medium, hard] = [best('easy'), best('medium'), best('hard')];
-      expect(easy, biome).toBeGreaterThan(medium + 2);
-      expect(medium, biome).toBeGreaterThan(hard + 0.5);
-      expect(hard - player.time, biome).toBeLessThan(1.5);
+          });
+          times[difficulty].push(Math.min(...runs));
+        }
+      }
     }
+    const mean = (key: keyof typeof times) => times[key].reduce((sum, time) => sum + time, 0) / times[key].length;
+    const label = JSON.stringify(times);
+    expect(mean('easy'), label).toBeGreaterThan(mean('medium') + 4);
+    expect(mean('medium'), label).toBeGreaterThan(mean('hard') + 0.8);
+    expect(mean('hard'), label).toBeLessThan(mean('player'));
   }, 60_000);
 });

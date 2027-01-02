@@ -28,6 +28,13 @@ export interface BotObservation {
   lookHeight: number;
   dropHeight: number;
   slope: number;
+  /** Wheelspin from 0 to 1. */
+  slip?: number;
+  /** Road angle where the wheels will come down, and the seconds until then. */
+  landAngle?: number;
+  landIn?: number;
+  /** How fast the nose turns, in rad/s. */
+  turning?: number;
 }
 
 export interface BotMemory {
@@ -63,7 +70,7 @@ export const BOT_PROFILES: Record<RaceDifficulty, BotProfile> = {
     mistakeRate: 0.05,
     recover: 0.72,
   },
-  // Full throttle is the fastest line on validated terrain, so Hard drives it and only loses time to rare mistakes.
+  // Hard drives flat out on grip, lands along the slope, and eases off spinning wheels. Mistakes stay rare.
   hard: {
     reaction: 0.09,
     lookAhead: 20,
@@ -81,6 +88,10 @@ export const BOT_PROFILES: Record<RaceDifficulty, BotProfile> = {
 /** Seconds a rival sits on a full meter before pressing Rush. Skill shows in the timing, never in a stronger Rush. */
 export const BOT_RUSH_DELAY: Record<RaceDifficulty, number> = { easy: 7, medium: 1.4, hard: 0.4 };
 const BOT_RUSH_PATIENCE = 3.5;
+/** Turns an angle error in the air into pedal pressure. */
+const AIR_GAIN = 1.6;
+/** How far the best driver lifts off a spinning wheel. */
+const SLIP_EASE = 0.35;
 
 /**
  * When a rival presses Rush. Blaze attacks climbs, Maverick attacks drops, and Atlas goes as soon as the wheels are down.
@@ -90,14 +101,15 @@ export function decideBotRush(
   personality: 'aggressive' | 'consistent' | 'risk',
   difficulty: RaceDifficulty,
   readySeconds: number,
-  observation: Pick<BotObservation, 'grounded' | 'slope'>,
+  observation: Pick<BotObservation, 'grounded' | 'slope'> & Partial<Pick<BotObservation, 'height' | 'lookHeight'>>,
 ): boolean {
   const delay = BOT_RUSH_DELAY[difficulty];
   if (readySeconds < delay || !observation.grounded) return false;
   if (readySeconds > delay + BOT_RUSH_PATIENCE) return true;
   if (personality === 'aggressive') return observation.slope > 0.05;
   if (personality === 'risk') return observation.slope < -0.04;
-  return true;
+  // Atlas waits for road that does not fall away, where the extra pull stays on the ground.
+  return (observation.lookHeight ?? 0) - (observation.height ?? 0) > -0.4;
 }
 
 export function createBotMemory(): BotMemory {
@@ -118,6 +130,22 @@ export function observeTerrain(
     dropHeight,
     slope: (lookHeight - height) / Math.max(1, lookAhead),
   };
+}
+
+const GRAVITY = 18;
+const RIDE_HEIGHT = 0.8;
+
+/** Where a flying racer will land. Rivals use it to match the slope, the way a good driver reads the road from the air. */
+export function observeLanding(
+  pose: { x: number; y: number },
+  velocity: { x: number; y: number },
+  turning: number,
+  heightAtX: (x: number) => number,
+): { landAngle: number; landIn: number; turning: number } {
+  const drop = Math.max(0, pose.y - heightAtX(pose.x) - RIDE_HEIGHT);
+  const landIn = clamp((velocity.y + Math.sqrt(Math.max(0, velocity.y ** 2 + 2 * GRAVITY * drop))) / GRAVITY, 0, 1.2);
+  const x = pose.x + velocity.x * landIn;
+  return { landAngle: Math.atan(heightAtX(x + 0.5) - heightAtX(x - 0.5)), landIn, turning };
 }
 
 export function decideBot(
@@ -146,7 +174,8 @@ export function decideBot(
   let brake = 0;
 
   if (!observation.grounded) {
-    const target = clamp(-observation.pitch * profile.airSkill, -1, 1);
+    const turned = (observation.turning ?? 0) * Math.min(0.22, observation.landIn ?? 0) * profile.airSkill;
+    const target = clamp(((observation.landAngle ?? 0) - observation.pitch - turned) * profile.airSkill * AIR_GAIN, -1, 1);
     if (target > 0.12) throttle = clamp(0.35 + target * 0.6, 0, 1);
     else if (target < -0.12) {
       throttle = 0;
@@ -160,6 +189,8 @@ export function decideBot(
       throttle = 0.08;
       brake = clamp(0.35 + Math.abs(observation.slope), 0.35, 0.92);
     }
+    // Loose ground: a good driver feels the wheels go and eases off until they bite again.
+    if ((observation.slip ?? 0) > 0.3) throttle *= 1 - profile.airSkill * SLIP_EASE;
     if (observation.speed < 2.4 && observation.slope > -0.08) {
       throttle = profile.climb;
       brake = 0;

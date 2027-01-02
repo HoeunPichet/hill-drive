@@ -23,6 +23,7 @@ const proof = (partial: Partial<ContractProof> = {}): ContractProof => ({
   peakAir: 1,
   coins: 6,
   distance: 320,
+  elapsed: 22,
   hardLandings: 0,
   cargo: 100,
   vehicleId: 'ridge-runner',
@@ -114,15 +115,15 @@ describe('V15 Project Uncharted', () => {
     expect(failedReplay.cleared).toBe(false);
     expect(failedReplay.coins).toBe(0);
     expect(contractProgress(def, proof({ finished: false, fuelLeft: 80 })).cleared).toBe(false);
-    expect(def.startFuelRatio).toBe(0.64);
+    expect(def.startFuelRatio).toBe(0.56);
     expect(def.skipFuelPickups).toBe(true);
-    expect(contractProgress(def, proof({ fuelLeft: 12 })).cleared).toBe(false);
-    expect(contractProgress(def, proof({ fuelLeft: 14 })).cleared).toBe(true);
+    expect(contractProgress(def, proof({ fuelLeft: 11 })).cleared).toBe(false);
+    expect(contractProgress(def, proof({ fuelLeft: 12 })).cleared).toBe(true);
   });
 
   it('keeps hatch clock mastery beatable after a Rush gold run', () => {
     const def = MASTERY_CHALLENGES.find((item) => item.id === 'modern-rally-precision')!;
-    expect(def.need).toBe(29);
+    expect(def.need).toBe(28);
     const proof = {
       finished: true,
       stuntChains: 0,
@@ -131,7 +132,7 @@ describe('V15 Project Uncharted', () => {
       fuelLeft: 40,
       fuelCapacity: 90,
       cargo: 80,
-      elapsed: 28.1,
+      elapsed: 27.1,
       vehicleId: 'modern-rally' as const,
       biome: 'countryside' as const,
       mode: 'time-trial' as const,

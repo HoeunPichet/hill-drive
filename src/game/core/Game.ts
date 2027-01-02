@@ -4,6 +4,7 @@ import {
   DEFAULT_SEED,
   HUD_HZ,
   PHYSICS_DT,
+  MEDAL_COINS,
   ROTATION_REWARD,
   WEEKLY_REWARD,
   DEFAULT_UPGRADES,
@@ -45,6 +46,7 @@ import {
   noteAirVelocity,
   updateRaceRunProgress,
   updateRunProgress,
+  clearAirState,
   type RunState,
 } from '../gameplay/run';
 import {
@@ -52,11 +54,13 @@ import {
   RACE_FUEL_FLOOR,
   parseRaceConfig,
   RACE_CLOSE_FINISH_METERS,
+  RACE_FAST_FORWARD_MS,
+  RACE_FINISH_BEAT,
   RACE_PLAYER_LANE_Z,
   raceFuelCapacity,
   raceRecordKey,
 } from '../race/config';
-import { BOT_PROFILES, createBotMemory, decideBot, decideBotRush, observeTerrain, type BotMemory } from '../race/bots';
+import { BOT_PROFILES, createBotMemory, decideBot, decideBotRush, observeLanding, observeTerrain, type BotMemory } from '../race/bots';
 import { applyPersonality } from '../race/rivals';
 import { atmosphereFor, resolveTimeOfDay } from '../rendering/atmosphere';
 import { interpolateFinishTime, rankRacers, updateTrackProgress, type RankedRacer } from '../race/progress';
@@ -84,12 +88,12 @@ import {
 } from '../race/session';
 import { resolveRaceSeed } from '../race/seed';
 import { createControls, type ControlBindings } from '../input/controls';
-import { medalForTime, MODES } from '../modes/modes';
+import { medalForTime, medalTimes, MODES } from '../modes/modes';
 import { createPhysicsWorld, loadRapier, type RapierModule } from '../physics/rapier';
 import {
   applyDrive,
   applyStuckRecovery,
-  averageSlip,
+  wheelspin,
   clampVehicleSpeed,
   constrainPlanar,
   destroyVehicle,
@@ -103,6 +107,11 @@ import {
   resetVehicle,
   spawnVehicle,
   upYFromPose,
+  isFlying,
+  isResting,
+  settleTouchdown,
+  travelSpeed,
+  type Touchdown,
   type VehicleHandles,
   type VehiclePose,
   type WheelVisual,
@@ -125,7 +134,7 @@ import { contractById, contractProgress, contractRunCounts, settleContract, type
 import { masteryById, masteryProgress, settleMastery, type MasteryProof } from '../uncharted/mastery';
 import { GRAVITY_PRESETS, labIsStandardPhysics, labRecordKey, settleLabRun } from '../uncharted/lab';
 import { JUNCTION_DISTANCE, routeDiscoveryCoins, routeFuelGift, routeGoalMultiplier } from '../uncharted/routes';
-import { formatSectorDelta, ghostTimeAtDistance } from '../uncharted/sectors';
+import { formatSectorDelta, ghostTimeAtDistance, runSplits } from '../uncharted/sectors';
 import type { RouteChoice } from '../uncharted/state';
 import { inspectCourse, starterFitsCourse } from '../terrain/director';
 import { describeRaceCourse, type RaceCourseDescriptor } from '../race/course';
@@ -225,12 +234,20 @@ interface BotActor {
   dnf: boolean;
   revival: RevivalState;
   brain: BotMemory;
+  /** Landing of the current step, shared by scoring and Rush. */
+  touchdown: Touchdown | null;
   throttle: number;
   brake: number;
   prevPose: VehiclePose;
   currPose: VehiclePose;
   prevWheels: WheelVisual[];
   currWheels: WheelVisual[];
+}
+
+/** Share of the screen that pedals and dials take from the bottom of a phone. */
+function screenLift(width: number, height: number): number {
+  if (height <= 480) return 0.1;
+  return width <= 700 ? 0.07 : 0;
 }
 
 /** Why a run was started. Only a run that matches it can clear it. */
@@ -246,6 +263,8 @@ export interface JoyContext {
   masteryId?: string | null;
   lab?: import('../uncharted/state').LabConfig | null;
   junction?: boolean;
+  /** Practice with ramps, because two lessons need a jump and the plain practice road has none worth the name. */
+  academy?: boolean;
 }
 
 export interface GameOptions {
@@ -381,6 +400,7 @@ export class Game {
     this.world = createPhysicsWorld(this.rapier);
     this.view = new WorldView(this.canvas, this.liveQuality, this.biome);
     this.follow = new FollowCamera(this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight));
+    this.follow.resize(this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight), screenLift(this.canvas.clientWidth, this.canvas.clientHeight));
     this.follow.setFeel({
       shake: this.save.settings.cameraShake,
       reducedMotion: this.save.settings.reducedMotion,
@@ -459,6 +479,8 @@ export class Game {
 
   resume(): void {
     this.pausedByHide = false;
+    // The road fork waits for an answer. Escape and a resumed tab must not drive on behind it.
+    if (this.junctionOpen) return;
     resumeLifecycle(this.lifecycle);
     resetTimestep(this.timestep);
     this.controls?.restoreHeld();
@@ -636,12 +658,13 @@ export class Game {
     }
     this.rush = createRush(rushEnabledForMode(this.mode));
     this.ability = createAbility(this.runVehicleId, abilityEnabledForMode(this.mode));
+    const ramps = Boolean(this.joy.contractId || this.joy.masteryId || this.joy.academy || lab);
     this.encounters = encountersForCourse(this.seed, this.biome, this.mode, {
       distance: finish,
       fixedCourse: Boolean(this.challenge || this.custom || lab),
-      allowJumps: Boolean(this.joy.contractId || this.joy.masteryId || lab),
+      allowJumps: ramps,
     });
-    this.jumps = jumpsFromEncounters(this.encounters, this.seed, this.mode, Boolean(this.joy.contractId || this.joy.masteryId || lab));
+    this.jumps = jumpsFromEncounters(this.encounters, this.seed, this.mode, ramps);
     this.goals = createGoalTracker();
     this.courseEvents = lab && !lab.hazards ? [] : hazardEventsFromEncounters(this.encounters);
     this.moments = createMomentTracker();
@@ -724,6 +747,11 @@ export class Game {
 
     if (isSimulating(this.lifecycle) && !this.run.ended) {
       for (let i = 0; i < steps; i += 1) this.stepPhysics();
+      // The winner does not wait for the field. The rest of the race is still driven for real, only faster.
+      if (this.race?.phase === 'settling' && this.race.settleTimer > RACE_FINISH_BEAT) {
+        const until = performance.now() + RACE_FAST_FORWARD_MS;
+        while (!this.run.ended && performance.now() < until) this.stepPhysics();
+      }
     }
 
     this.adaptive = stepAdaptive(
@@ -823,6 +851,7 @@ export class Game {
     }
     this.vehicle.controller.updateVehicle(PHYSICS_DT, this.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC);
     this.world.step();
+    const touchdown = settleTouchdown(this.vehicle);
     constrainPlanar(this.vehicle);
     clampVehicleSpeed(this.vehicle, rushSpeedCap(this.tuning.maxSpeed * (abilityMods.speed ?? 1) + 3.2, this.rush));
     reacquireWheelContact(this.vehicle, heightAt(readPose(this.vehicle).x, this.seed, this.biome, this.mode));
@@ -833,7 +862,7 @@ export class Game {
       this.run.fuel.fuel > 0 &&
       this.throttleApplied > 0.45 &&
       (isGrounded(this.vehicle) || nearGround) &&
-      Math.abs(this.vehicle.controller.currentVehicleSpeed()) < 0.55 &&
+      Math.abs(travelSpeed(this.vehicle)) < 0.55 &&
       upYFromPose(settledPose) > 0.55;
     this.stuckTimer = recovering ? this.stuckTimer + PHYSICS_DT : 0;
     if (this.stuckTimer >= 0.9) {
@@ -875,7 +904,7 @@ export class Game {
       pose.y,
       pitchFromPose(pose),
       upYFromPose(pose),
-      this.vehicle.controller.currentVehicleSpeed(),
+      travelSpeed(this.vehicle),
       grounded,
       this.throttleApplied,
       PHYSICS_DT,
@@ -883,19 +912,22 @@ export class Game {
       wheels,
       vy,
       this.tuning.wheelCount === 2 ? 1 : 2,
+      { flying: isFlying(this.vehicle), touchdown },
+      wheelspin(this.vehicle),
     );
     const cleanLanding = this.run.cleanLandings > this.lastCleanLandings;
     this.lastCleanLandings = this.run.cleanLandings;
     this.tickJunction();
     this.tickNearMiss(pose.x, pose.y);
     updateFlow(this.run.flow, {
-      speed: this.vehicle.controller.currentVehicleSpeed(),
+      speed: travelSpeed(this.vehicle),
       grounded,
+      flying: isFlying(this.vehicle) && upYFromPose(pose) > 0.2,
       throttle: this.throttleApplied,
       pitch: pitchFromPose(pose),
       distance: this.run.distance,
       cleanLanding,
-      slipping: averageSlip(this.vehicle) > 5.2,
+      slipping: wheelspin(this.vehicle) > 0.12,
       dt: PHYSICS_DT,
     });
     this.landedAir = grounded ? airBefore : 0;
@@ -929,10 +961,10 @@ export class Game {
     }
 
     this.audio.engine(
-      this.vehicle.controller.currentVehicleSpeed(),
+      travelSpeed(this.vehicle),
       this.throttleApplied,
       true,
-      averageSlip(this.vehicle),
+      wheelspin(this.vehicle) * 8,
       this.brakeApplied,
       this.surface,
     );
@@ -945,9 +977,9 @@ export class Game {
   /** Wheel dust under power or slip. Every racer uses it, so a race looks as alive as a solo run. */
   private kickDust(vehicle: VehicleHandles, pose: VehiclePose, throttle: number): void {
     if (!this.view || !isGrounded(vehicle)) return;
-    const speed = Math.abs(vehicle.controller.currentVehicleSpeed());
+    const speed = Math.abs(travelSpeed(vehicle));
     const driving = throttle > 0.4 && speed > 6;
-    if (!driving && averageSlip(vehicle) <= 3.4) return;
+    if (!driving && wheelspin(vehicle) < 0.1) return;
     // One puff every third step per racer keeps the shared pool from recycling live dust.
     if (Math.round(this.simTime / PHYSICS_DT) % 3 !== 0) return;
     this.view.particles.burst(pose.x - 0.7, pose.y - 0.35, 1, 0.7, pose.z);
@@ -1081,6 +1113,21 @@ export class Game {
     return false;
   }
 
+  /** Shown the moment an endless activity is won. Courses with a gate end by themselves. */
+  private targetLabel(): string {
+    if (this.mode !== 'adventure' || !this.run || this.run.ended || !this.adventureTargetMet()) return '';
+    if (this.joy.contractId) return 'Contract complete';
+    if (this.joy.expedition) return 'Stage cleared';
+    if (this.joy.festival) return 'Festival activity cleared';
+    return 'Lab course cleared';
+  }
+
+  private finishSplits(finished: boolean): RunResult['splits'] {
+    if (!this.run || !finished || this.run.finishDistance == null || this.ghostRecorder.samples.length < 4 || !this.currPose) return undefined;
+    const samples = closeGhost(this.ghostRecorder, this.ghostSample(this.currPose));
+    return runSplits(samples, this.save.ghosts[this.ghostStorageKey()]?.samples ?? null, this.run.finishDistance);
+  }
+
   private finishRun(notify = true): void {
     if (!this.run || this.settled) return;
     if (this.race) {
@@ -1099,7 +1146,6 @@ export class Game {
     const beforeAchievements = new Set(this.save.achievements);
     const practice = this.mode === 'practice';
     const isolated = Boolean(this.joy.lab);
-    const award = practice || isolated ? 0 : score.totalAward;
     const challengeOutcome = this.challenge
       ? evaluateChallenge(this.challenge, {
           finished,
@@ -1109,7 +1155,11 @@ export class Game {
           fuelLeft: this.run.fuel.fuel,
         })
       : null;
-    const medal = challengeOutcome ? challengeOutcome.medal : finished ? medalForTime(this.mode, this.run.elapsed) : 'none';
+    const medal = challengeOutcome ? challengeOutcome.medal : finished ? medalForTime(this.mode, this.run.elapsed, medalTimes(this.mode, this.biome, this.runVehicleId)) : 'none';
+    const medalBonus = practice || isolated || !finished ? 0 : MEDAL_COINS[medal];
+    const award = practice || isolated ? 0 : score.totalAward + medalBonus;
+    // Read before the ghost of this run replaces the one it is compared with.
+    const splits = this.finishSplits(finished);
     const settled = settleRun(this.save, this.run.runId, award, this.run.distance, {
       biome: this.biome,
       mode: this.mode,
@@ -1178,6 +1228,9 @@ export class Game {
       stuntBonus: score.stuntBonus,
       flowBonus: score.flowBonus,
       goalBonus: score.goalBonus,
+      medalBonus,
+      medalLimits: this.challenge || isolated ? undefined : (medalTimes(this.mode, this.biome, this.runVehicleId) ?? undefined),
+      splits,
       careerBonus,
       rotationBonus,
       weeklyBonus,
@@ -1195,7 +1248,12 @@ export class Game {
               ? this.run.elapsed
               : Math.min(previousBestTime, this.run.elapsed)
             : previousBestTime,
-      newBest: !practice && this.run.distance > previousBest + 0.5,
+      // A timed course is about the clock, so only a finish can beat its best.
+      newBest: practice
+        ? false
+        : this.mode === 'adventure'
+          ? this.run.distance > previousBest + 0.5
+          : finished && (previousBestTime == null || this.run.elapsed + 0.001 < previousBestTime),
       elapsed: this.run.elapsed,
       flowPeak: this.run.flow.peak,
       medal,
@@ -1254,10 +1312,11 @@ export class Game {
     const outcome = stepGoals(this.goals, this.encounters, {
       dt: PHYSICS_DT,
       x: this.currPose.x,
-      speed: this.vehicle.controller.currentVehicleSpeed(),
+      speed: travelSpeed(this.vehicle),
       maxSpeed: this.tuning.maxSpeed,
       throttle: this.throttleApplied,
       cleanLandings: this.run.cleanLandings,
+      slip: wheelspin(this.vehicle),
     });
     if (!outcome) return;
     this.audio.goal(outcome.cleared, outcome.streak);
@@ -1317,13 +1376,13 @@ export class Game {
     if (contract && own) {
       const settledContract = settleContract(next, contract, proof);
       next = settledContract.save;
-      activity = { kind: 'contract', cleared: settledContract.cleared, coins: settledContract.coins, finishedAll: settledContract.cleared };
+      activity = { kind: 'contract', cleared: settledContract.cleared, coins: settledContract.coins, finishedAll: settledContract.cleared, detail: `You had: ${contractProgress(contract, proof).label}. Needed: ${contract.instructions}` };
     }
     const mastery = masteryById(this.joy.masteryId);
     if (mastery && own) {
       const settledMastery = settleMastery(next, mastery, this.masteryProof(finished));
       next = settledMastery.save;
-      activity = { kind: 'mastery', cleared: settledMastery.cleared, coins: 0, finishedAll: Boolean(settledMastery.paint) };
+      activity = { kind: 'mastery', cleared: settledMastery.cleared, coins: 0, finishedAll: Boolean(settledMastery.paint), detail: `You had: ${masteryProgress(mastery, this.masteryProof(finished)).label}. Needed: ${mastery.blurb}` };
     }
     if (this.joy.lab && own) {
       const beforeCoins = next.currency;
@@ -1351,6 +1410,7 @@ export class Game {
       peakAir: Math.max(this.run?.peakAir ?? 0, this.run?.airborne ? this.run.airTimer : 0),
       coins: this.run?.coins ?? 0,
       distance: this.run?.distance ?? 0,
+      elapsed: this.run?.elapsed ?? 0,
       hardLandings: this.run?.hardLandings ?? 0,
       cargo: this.run?.cargo ?? 100,
       vehicleId: this.runVehicleId,
@@ -1393,7 +1453,7 @@ export class Game {
     updateAbility(this.ability, {
       dt: PHYSICS_DT,
       distance: this.run.distance,
-      speed: this.vehicle.controller.currentVehicleSpeed(),
+      speed: travelSpeed(this.vehicle),
       throttle: this.throttleApplied,
       activate: this.controls?.consumeAbility() ?? false,
       paused: false,
@@ -1408,7 +1468,7 @@ export class Game {
     updateRush(this.rush, {
       dt: PHYSICS_DT,
       distance: this.run.distance,
-      speed: this.vehicle.controller.currentVehicleSpeed(),
+      speed: travelSpeed(this.vehicle),
       grounded,
       throttle: this.throttleApplied,
       cleanLandings: this.run.cleanLandings,
@@ -1431,12 +1491,12 @@ export class Game {
       this.goals,
       this.encounters,
       readPose(this.vehicle).x,
-      this.vehicle.controller.currentVehicleSpeed(),
+      travelSpeed(this.vehicle),
       this.tuning.maxSpeed,
       this.mode !== 'race' && this.mode !== 'practice',
     );
     const hud: HudSnapshot = {
-      speedKph: Math.abs(this.vehicle.controller.currentVehicleSpeed()) * 3.6,
+      speedKph: Math.abs(travelSpeed(this.vehicle)) * 3.6,
       fuel: this.run.fuel.fuel,
       fuelCapacity: this.run.fuel.capacity,
       distance: this.run.distance,
@@ -1444,9 +1504,10 @@ export class Game {
       currency: this.save.currency,
       airtime: this.run.airtime + (this.run.airborne ? this.run.airTimer : 0),
       flips: this.run.flips,
+      cleanLandings: this.run.cleanLandings,
       fps: this.fps,
       bestDistance: this.save.records[key]?.bestDistance ?? 0,
-      elapsed: this.run.elapsed,
+      elapsed: this.race?.playerFinishTime ?? this.run.elapsed,
       stuntLabel: this.run.stuntLabel,
       stuntChains: this.run.stuntChains,
       ghostVisible: this.ghostVisible,
@@ -1455,6 +1516,7 @@ export class Game {
       cargoTracked: this.cargoTracked(),
       contractLabel: this.contractHud(),
       junctionOpen: this.junctionOpen,
+      targetMet: this.targetLabel(),
       mode: this.mode,
       biome: this.biome,
       surface: this.surface,
@@ -1511,7 +1573,7 @@ export class Game {
     }));
     const index = ranked.findIndex((row) => row.isPlayer);
     // A gap in seconds only means something while both racers are still moving.
-    const pace = Math.max(6, Math.abs(this.vehicle.controller.currentVehicleSpeed()));
+    const pace = Math.max(6, Math.abs(travelSpeed(this.vehicle)));
     const gapTo = (row: RankedRacer | undefined) =>
       !row || row.finished || this.race!.playerFinished ? null : Math.abs(row.progress - this.run!.distance) / pace;
     return {
@@ -1581,8 +1643,8 @@ export class Game {
       surface: this.surface,
       clearance: pose.y - heightAt(pose.x, this.seed, this.biome, this.mode),
       grounded,
-      speed: this.vehicle?.controller.currentVehicleSpeed() ?? 0,
-      slip: this.vehicle ? averageSlip(this.vehicle) : 0,
+      speed: (this.vehicle ? travelSpeed(this.vehicle) : 0),
+      slip: this.vehicle ? wheelspin(this.vehicle) : 0,
       throttle,
       biome: this.biome,
       mode: this.mode,
@@ -1630,8 +1692,8 @@ export class Game {
       mode: this.mode,
       surface: this.surface,
       clearance: this.currPose.y - heightAt(this.currPose.x, this.seed, this.biome, this.mode),
-      speed: this.vehicle.controller.currentVehicleSpeed(),
-      slip: averageSlip(this.vehicle),
+      speed: travelSpeed(this.vehicle),
+      slip: wheelspin(this.vehicle),
       grounded: groundedCount(this.vehicle),
       suspension: (payload.suspension as number[]) ?? [],
       contacts: (payload.contacts as boolean[]) ?? [],
@@ -1770,7 +1832,7 @@ export class Game {
       if (input && this.vehicle) {
         this.tutorial = advanceTutorial(this.tutorial, {
           distance,
-          speed: Math.abs(this.vehicle.controller.currentVehicleSpeed()),
+          speed: Math.abs(travelSpeed(this.vehicle)),
           throttle: input.throttle,
           brake: input.brake,
           pitch,
@@ -1815,7 +1877,8 @@ export class Game {
 
   private ghostStorageKey(): string {
     const key = ghostKey(this.biome, this.mode, this.runVehicleId, this.seed);
-    return this.joy.lab ? `lab:${key}` : key;
+    // The Lab id holds gravity, weather, hazards, and distance. A light-gravity ghost is no measure for a heavy run.
+    return this.joy.lab ? `lab:${this.joy.lab.id}:${key}` : key;
   }
 
   private recordGhost(pose: VehiclePose): void {
@@ -1903,7 +1966,7 @@ export class Game {
     const width = this.canvas.clientWidth || window.innerWidth;
     const height = this.canvas.clientHeight || window.innerHeight;
     this.view?.resize(width, height);
-    this.follow?.resize(width / Math.max(1, height));
+    this.follow?.resize(width / Math.max(1, height), screenLift(width, height));
   };
 
   private onVisibility = (): void => {
@@ -2027,6 +2090,7 @@ export class Game {
         dnf: false,
         revival: createRevivalState(),
         brain: createBotMemory(),
+        touchdown: null,
         throttle: 0,
         brake: 0,
         prevPose: pose,
@@ -2067,11 +2131,13 @@ export class Game {
           profile,
           {
             x: pose.x,
-            speed: bot.vehicle.controller.currentVehicleSpeed(),
+            speed: travelSpeed(bot.vehicle),
             pitch: pitchFromPose(pose),
             grounded: isGrounded(bot.vehicle),
             upY: upYFromPose(pose),
             fuelRatio: bot.run.fuel.fuel / Math.max(1, bot.run.fuel.capacity),
+            slip: wheelspin(bot.vehicle),
+            ...observeLanding(pose, bot.vehicle.body.linvel(), bot.vehicle.body.angvel().z, (x) => heightAt(x, this.seed, this.biome, this.mode)),
             ...terrain,
           },
           bot.brain,
@@ -2084,7 +2150,7 @@ export class Game {
         bot.brake = decision.brake;
         bot.wantsRush = decideBotRush(rosterPersonality(bot.id), this.race.config.difficulty, bot.rushReadyFor, {
           grounded: isGrounded(bot.vehicle),
-          slope: terrain.slope,
+          ...terrain,
         });
       } else {
         bot.throttle = 0;
@@ -2105,6 +2171,8 @@ export class Game {
     this.vehicle.controller.updateVehicle(PHYSICS_DT, this.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC);
     for (const bot of this.bots) bot.vehicle.controller.updateVehicle(PHYSICS_DT, this.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC);
     this.world.step();
+    const touchdown = settleTouchdown(this.vehicle);
+    for (const bot of this.bots) bot.touchdown = settleTouchdown(bot.vehicle);
     constrainPlanar(this.vehicle, RACE_PLAYER_LANE_Z);
     clampVehicleSpeed(this.vehicle, rushSpeedCap(this.tuning.maxSpeed + 3.2, this.rush));
     reacquireWheelContact(this.vehicle, heightAt(readPose(this.vehicle).x, this.seed, this.biome, this.mode));
@@ -2156,7 +2224,7 @@ export class Game {
       pose.x,
       pitchFromPose(pose),
       upYFromPose(pose),
-      this.vehicle.controller.currentVehicleSpeed(),
+      travelSpeed(this.vehicle),
       grounded,
       racingLive ? this.throttleApplied : 0,
       PHYSICS_DT,
@@ -2165,6 +2233,8 @@ export class Game {
       vy,
       racingLive,
       this.tuning.wheelCount === 2 ? 1 : 2,
+      { flying: isFlying(this.vehicle) && !this.race.playerRevival.active, touchdown },
+      wheelspin(this.vehicle),
     );
     if (racingLive) this.race.elapsed = this.run.elapsed;
     this.landedAir = grounded ? airBefore : 0;
@@ -2204,14 +2274,14 @@ export class Game {
         : this.race.playerRevival.active
           ? `Revival in ${this.race.playerRevival.remaining.toFixed(1)} s`
           : this.race.playerFinished
-            ? 'Finished. Waiting for the remaining racers.'
+            ? 'Finished.'
             : '';
 
     this.audio.engine(
-      this.vehicle.controller.currentVehicleSpeed(),
+      travelSpeed(this.vehicle),
       this.throttleApplied,
       racingLive,
-      averageSlip(this.vehicle),
+      wheelspin(this.vehicle) * 8,
       this.brakeApplied,
       this.surface,
     );
@@ -2229,7 +2299,7 @@ export class Game {
         const before = this.lastRacePlace;
         this.lastRacePlace = place;
         if (!settled || before <= 0 || place >= before || this.race.playerFinished) continue;
-        awardRushOvertake(this.rush, this.run.distance, this.vehicle.controller.currentVehicleSpeed());
+        awardRushOvertake(this.rush, this.run.distance, travelSpeed(this.vehicle));
         const moment = noteOvertake(this.moments, place, before, this.run.distance, ranked[i + 1]?.name ?? '');
         if (!moment) continue;
         this.showMoment(moment.label);
@@ -2239,7 +2309,7 @@ export class Game {
       const bot = this.bots.find((item) => item.id === row.id);
       if (!bot) continue;
       if (settled && bot.place > 0 && place < bot.place && !bot.finished) {
-        awardRushOvertake(bot.rush, bot.progress, bot.vehicle.controller.currentVehicleSpeed());
+        awardRushOvertake(bot.rush, bot.progress, travelSpeed(bot.vehicle));
       }
       bot.place = place;
     }
@@ -2282,6 +2352,7 @@ export class Game {
     if (ready) {
       this.respawnActor(this.vehicle, RACE_PLAYER_LANE_Z, this.run.distance, this.run.fuel);
       completeRevival(this.race.playerRevival);
+      clearAirState(this.run);
       noteRushRevival(this.rush, this.run.distance);
       const recovery = noteRecovery(this.moments, this.run.distance);
       if (recovery) this.showMoment(recovery.label);
@@ -2298,8 +2369,9 @@ export class Game {
       y: pose.y,
       z: pose.z,
       upY: upYFromPose(pose),
-      speed: this.vehicle.controller.currentVehicleSpeed(),
+      speed: travelSpeed(this.vehicle),
       grounded: isGrounded(this.vehicle),
+      resting: isResting(this.vehicle),
       throttle: this.throttleApplied,
       brake: this.brakeApplied,
       fuelEmpty: this.run.fuel.fuel <= 0,
@@ -2312,6 +2384,7 @@ export class Game {
     });
     if (reason) {
       beginRevival(this.race.playerRevival, reason);
+      clearAirState(this.run);
       if (reason === 'crash' || reason === 'invalid') {
         this.recoverFallenRacer(this.vehicle, RACE_PLAYER_LANE_Z, this.run.distance, this.run.fuel, true);
       }
@@ -2331,6 +2404,7 @@ export class Game {
     if (ready) {
       this.respawnActor(bot.vehicle, bot.laneZ, bot.progress, bot.run.fuel);
       completeRevival(bot.revival);
+      clearAirState(bot.run);
       noteRushRevival(bot.rush, bot.progress);
       bot.currPose = readPose(bot.vehicle);
       return;
@@ -2346,8 +2420,9 @@ export class Game {
         y: pose.y,
         z: pose.z,
         upY: upYFromPose(pose),
-        speed: bot.vehicle.controller.currentVehicleSpeed(),
+        speed: travelSpeed(bot.vehicle),
         grounded: isGrounded(bot.vehicle),
+        resting: isResting(bot.vehicle),
         throttle: bot.throttle,
         brake: bot.brake,
         fuelEmpty: bot.run.fuel.fuel <= 0,
@@ -2360,6 +2435,7 @@ export class Game {
       });
       if (reason) {
         beginRevival(bot.revival, reason);
+        clearAirState(bot.run);
         if (reason === 'crash' || reason === 'invalid') {
           this.recoverFallenRacer(bot.vehicle, bot.laneZ, bot.progress, bot.run.fuel, false);
           bot.currPose = readPose(bot.vehicle);
@@ -2378,7 +2454,7 @@ export class Game {
   private stepBotRush(bot: BotActor): void {
     const pose = bot.currPose;
     const { vehicle, run } = bot;
-    const speed = vehicle.controller.currentVehicleSpeed();
+    const speed = travelSpeed(vehicle);
     const grounded = isGrounded(vehicle);
     const airBefore = run.airborne ? run.airTimer : 0;
     const vy = vehicle.body.linvel().y;
@@ -2397,6 +2473,8 @@ export class Game {
       vy,
       true,
       this.tuning.wheelCount === 2 ? 1 : 2,
+      { flying: isFlying(vehicle), touchdown: bot.touchdown },
+      wheelspin(vehicle),
     );
     if (bot.revival.active) return;
     bot.rushReadyFor = bot.rush.ready ? bot.rushReadyFor + PHYSICS_DT : 0;
@@ -2419,6 +2497,7 @@ export class Game {
       maxSpeed: this.tuning.maxSpeed,
       throttle: bot.throttle,
       cleanLandings: run.cleanLandings,
+      slip: wheelspin(vehicle),
     });
     if (outcome?.cleared) awardRushGoal(bot.rush, ENCOUNTER_RUSH);
   }

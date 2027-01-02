@@ -14,7 +14,7 @@ export interface RaceStanding extends RankedRacer {
 }
 
 export function raceAward(config: RaceConfig, place: number, playerFinished: boolean, fieldSize: number): number {
-  const base = 36 + Math.floor(config.distance / 100) * 5;
+  const base = 60 + Math.floor(config.distance / 100) * 9;
   const difficulty = DIFFICULTY_MUL[config.difficulty];
   if (!playerFinished) return Math.max(8, Math.floor(base * difficulty * 0.22));
   const placeMul = place === 1 ? 1.65 : place === 2 ? 1.22 : place === 3 ? 0.92 : 0.64;

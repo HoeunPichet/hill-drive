@@ -23,6 +23,7 @@ import type {
   BiomeId,
   Medal,
   ModeId,
+  ModeRecord,
   PaintId,
   SaveData,
   TuningPreset,
@@ -84,6 +85,24 @@ export function scoreRun(input: ScoreInput): ScoreBreakdown {
     goalBonus,
     totalAward: goalBonus + coinsCollected + distanceBonus + airtimeBonus + flipBonus + landingBonus + stuntBonus + flowBonus,
   };
+}
+
+/** Share of the run pay for another go at a course this vehicle has already driven, unless the run sets a new best. */
+export const REPEAT_SHARE = 0.5;
+
+/**
+ * Run pay after the repeat rule. A fixed course pays in full the first time and whenever it is driven better, so learning
+ * it is worth more than repeating it. Endless Adventure on the open ridge is new ground and always pays in full.
+ */
+export function repeatPay(
+  earned: number,
+  run: { previous: ModeRecord | null | undefined; fixedCourse: boolean; improved: boolean; failedJob: boolean },
+): { award: number; cut: number } {
+  const full = Math.max(0, Math.floor(earned));
+  const before = Boolean(run.previous && run.previous.bestDistance > 0);
+  if (!run.fixedCourse || !before || (run.improved && !run.failedJob)) return { award: full, cut: 0 };
+  const award = Math.floor(full * REPEAT_SHARE);
+  return { award, cut: full - award };
 }
 
 export interface SettleInput {
@@ -413,20 +432,22 @@ export function canBuyPaint(save: SaveData, id: PaintId): boolean {
   return save.currency >= PAINTS[id].cost;
 }
 
-export function buyPaint(save: SaveData, id: PaintId): SaveData {
+function wearPaint(save: SaveData, id: PaintId, vehicle: VehicleId): SaveData {
+  return { ...save, cosmetics: { ...save.cosmetics, vehiclePaints: { ...save.cosmetics.vehiclePaints, [vehicle]: id } } };
+}
+
+/** Paint is unlocked once for the whole garage and worn by one vehicle. */
+export function buyPaint(save: SaveData, id: PaintId, vehicle: VehicleId = save.selectedVehicle): SaveData {
   if (save.cosmetics.unlockedPaints.includes(id)) {
-    return { ...save, cosmetics: { ...save.cosmetics, paint: id } };
+    return wearPaint(save, id, vehicle);
   }
   if (!canBuyPaint(save, id)) return save;
-  return applyAchievementUnlocks({
+  const bought = {
     ...save,
     currency: save.currency - PAINTS[id].cost,
-    cosmetics: {
-      ...save.cosmetics,
-      paint: id,
-      unlockedPaints: [...save.cosmetics.unlockedPaints, id],
-    },
-  }).save;
+    cosmetics: { ...save.cosmetics, unlockedPaints: [...save.cosmetics.unlockedPaints, id] },
+  };
+  return applyAchievementUnlocks(wearPaint(bought, id, vehicle)).save;
 }
 
 export function canBuyWheels(save: SaveData, id: WheelStyleId): boolean {

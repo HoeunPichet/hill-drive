@@ -37,6 +37,8 @@ This folder is the source of truth for specifications, architecture, testing, an
 | [roadmap/GAME_EVOLUTION_PROGRESS_V14.md](./roadmap/GAME_EVOLUTION_PROGRESS_V14.md) | V14 phase tracker, verification evidence, and known issues. |
 | [roadmap/GAME_EVOLUTION_PLAN_V15.md](./roadmap/GAME_EVOLUTION_PLAN_V15.md) | Current V15 Project Uncharted specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V15.md](./roadmap/GAME_EVOLUTION_PROGRESS_V15.md) | V15 phase tracker, verification evidence, and known issues. |
+| [testing/v15/PLAY_QUALITY.md](./testing/v15/PLAY_QUALITY.md) | V15: what was flat in the driving, what changed, and measurements before and after. |
+| [roadmap/FUTURE_IDEAS.md](./roadmap/FUTURE_IDEAS.md) | Larger ideas kept out of V15. Not planned. |
 | [assets/ASSET_INVENTORY.md](./assets/ASSET_INVENTORY.md) | Original asset inventory, licenses, and visual coverage. |
 | [architecture/OVERVIEW.md](./architecture/OVERVIEW.md) | Runtime structure, module map, and implementation decisions. |
 | [architecture/TECH_STACK.md](./architecture/TECH_STACK.md) | Actual packages, versions, and stack constraints. |

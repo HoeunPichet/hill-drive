@@ -76,12 +76,13 @@ export function resolveTimeOfDay(setting: TimeOfDay | 'seeded', seed: number): T
 export function atmosphereFor(biome: BiomeId, timeOfDay: TimeOfDay, headlightsWanted: boolean): AtmosphereLook {
   const def = BIOMES[biome];
   const palette = PALETTES[timeOfDay];
+  // Night keeps a hint of the place. Daylight haze in that mix made the horizon the brightest thing on the screen.
   const biomeFog = def.fog;
   return {
     timeOfDay,
     skyTop: timeOfDay === 'day' ? def.skyTop : palette.skyTop,
     skyBottom: timeOfDay === 'day' ? def.skyBottom : palette.skyBottom,
-    fog: timeOfDay === 'day' ? biomeFog : mixHex(biomeFog, palette.fog, 0.55),
+    fog: timeOfDay === 'day' ? biomeFog : mixHex(timeOfDay === 'night' ? mixHex(biomeFog, 0, 0.6) : biomeFog, palette.fog, 0.55),
     hemiSky: timeOfDay === 'day' ? def.skyBottom : palette.hemiSky,
     hemiGround: palette.hemiGround,
     sunColor: palette.sunColor,

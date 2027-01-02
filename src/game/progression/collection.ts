@@ -5,6 +5,7 @@ export const ACCESSORIES: Record<AccessoryId, { id: AccessoryId; name: string; c
   rack: { id: 'rack', name: 'Ridge rack', cost: 35, blurb: 'A roof rack for the long climb.' },
   spare: { id: 'spare', name: 'Trail spare', cost: 30, blurb: 'A mounted spare that does not change grip.' },
   banner: { id: 'banner', name: 'Summit banner', cost: 40, blurb: 'A short cloth mark behind the cabin.' },
+  totem: { id: 'totem', name: 'Relic totem', cost: 0, blurb: 'Earned with a full set of relics in Treasure Expedition.' },
 };
 
 export const HELMETS: Record<HelmetId, { id: HelmetId; name: string; cost: number; color: string }> = {
@@ -29,7 +30,7 @@ export function defaultDriver() {
 }
 
 export function canBuyAccessory(save: SaveData, id: AccessoryId): boolean {
-  if (id === 'none' || save.cosmetics.unlockedAccessories.includes(id)) return false;
+  if (id === 'none' || ACCESSORIES[id].cost <= 0 || save.cosmetics.unlockedAccessories.includes(id)) return false;
   return save.currency >= ACCESSORIES[id].cost;
 }
 

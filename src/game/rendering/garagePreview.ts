@@ -101,8 +101,8 @@ export class GaragePreview {
     this.frameVehicle();
   }
 
-  show(vehicleId: VehicleId, paint: PaintId, wheels: WheelStyleId, accessory: AccessoryId = 'none', trophies = 0): void {
-    const key = `${vehicleId}:${paint}:${wheels}:${accessory}:${trophies}`;
+  show(vehicleId: VehicleId, paint: PaintId, wheels: WheelStyleId, accessory: AccessoryId = 'none', trophies: readonly string[] = []): void {
+    const key = `${vehicleId}:${paint}:${wheels}:${accessory}:${trophies.join()}`;
     if (key === this.shown) return;
     this.shown = key;
     if (this.view) {
@@ -119,7 +119,7 @@ export class GaragePreview {
     if (this.road) this.road.position.y = this.floorY;
     this.view.group.rotation.y = this.yaw;
     this.scene.add(this.view.group);
-    this.setTrophyCount(trophies);
+    this.setShelf(trophies);
     this.frameVehicle();
   }
 
@@ -273,20 +273,47 @@ export class GaragePreview {
     return group;
   }
 
-  private setTrophyCount(count: number): void {
+  /** The Summit Cup stands in the middle of the tool chest, smaller cups for other trophies beside it. */
+  private setShelf(trophies: readonly string[]): void {
     if (!this.workshop) return;
     const existing = this.workshop.getObjectByName('trophies');
-    if (existing instanceof THREE.Mesh) {
+    if (existing instanceof THREE.Group) {
       this.workshop.remove(existing);
-      existing.geometry.dispose();
-      (existing.material as THREE.Material).dispose();
+      const parts = new Set<THREE.BufferGeometry | THREE.Material>();
+      existing.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) parts.add(obj.geometry).add(obj.material as THREE.Material);
+      });
+      for (const part of parts) part.dispose();
     }
-    if (count <= 0) return;
-    const gold = new THREE.MeshLambertMaterial({ color: 0xe8b423 });
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.08, 0.42, 10), gold);
-    cup.name = 'trophies';
-    cup.position.set(-3.3, 1.4, -3.7);
-    this.workshop.add(cup);
+    if (trophies.length === 0) return;
+    const gold = new THREE.MeshStandardMaterial({ color: 0xf0bf3a, roughness: 0.28, metalness: 0.55, emissive: 0x4a3406 });
+    const stone = new THREE.MeshLambertMaterial({ color: 0x1c2421 });
+    // One turned profile: foot, stem, and an open bowl with a rim.
+    const profile = [[0, 0], [0.17, 0], [0.17, 0.05], [0.05, 0.1], [0.04, 0.24], [0.08, 0.28], [0.2, 0.42], [0.25, 0.62], [0.27, 0.64], [0.23, 0.64], [0.17, 0.44], [0, 0.34]];
+    const bowl = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 20);
+    const handle = new THREE.TorusGeometry(0.12, 0.025, 8, 14, Math.PI);
+    const plinth = new THREE.BoxGeometry(0.42, 0.14, 0.42);
+    const shelf = new THREE.Group();
+    shelf.name = 'trophies';
+    const main = trophies.includes('summit-cup');
+    const small = Math.min(2, trophies.length - (main ? 1 : 0));
+    for (let i = main ? 0 : 1; i <= small; i += 1) {
+      const cup = new THREE.Group();
+      const left = new THREE.Mesh(handle, gold);
+      const right = new THREE.Mesh(handle, gold);
+      left.position.set(-0.22, 0.48, 0);
+      left.rotation.z = Math.PI / 2;
+      right.position.set(0.22, 0.48, 0);
+      right.rotation.z = -Math.PI / 2;
+      const base = new THREE.Mesh(plinth, stone);
+      base.position.y = -0.07;
+      cup.add(new THREE.Mesh(bowl, gold), left, right, base);
+      cup.scale.setScalar(i === 0 ? 1 : 0.72);
+      cup.position.set(i === 0 ? 0 : i === 1 ? -0.5 : 0.5, 0, 0);
+      shelf.add(cup);
+    }
+    shelf.position.set(-3.3, 1.34, -3.55);
+    this.workshop.add(shelf);
   }
 
   start(): void {

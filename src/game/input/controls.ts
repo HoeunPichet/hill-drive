@@ -10,6 +10,11 @@ export interface ControlBindings {
   consumeRush: () => boolean;
   setTouchAbility: (held: boolean) => void;
   consumeAbility: () => boolean;
+  /** Arcade item: F, the item button, or the left shoulder button. */
+  setTouchItem: (held: boolean) => void;
+  consumeItem: () => boolean;
+  /** Keys 1 to 3, or left, up, right on the directional pad. Zero-based, in the order the fork shows its routes. */
+  consumeFork: () => number | null;
   setLayout: (layout: ControlLayout) => void;
   pollGamepad: () => void;
   restoreHeld: () => void;
@@ -70,15 +75,21 @@ export function createControls(
   let touchAbility = false;
   let gamepadAbility = false;
   let abilityLatch = false;
+  let gamepadItem = false;
+  let itemLatch = false;
+  let forkPick: number | null = null;
   let pauseLatch = false;
   // A tap can start and end between two physics steps, so a press is remembered until it is read.
   let rushTapped = false;
   let abilityTapped = false;
+  let itemTapped = false;
 
   const clear = () => {
     keys.clear();
     rushTapped = false;
     abilityTapped = false;
+    itemTapped = false;
+    gamepadItem = false;
     touchThrottle = false;
     touchBrake = false;
     gamepadThrottle = 0;
@@ -101,6 +112,11 @@ export function createControls(
       onPause();
       return;
     }
+    const fork = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(event.code);
+    if (fork >= 0) {
+      forkPick = fork % 3;
+      return;
+    }
     if (event.code === 'KeyR') {
       event.preventDefault();
       onRestart();
@@ -112,6 +128,7 @@ export function createControls(
       mapping.brake.has(event.code) ||
       event.code === 'KeyE' ||
       event.code === 'KeyQ' ||
+      event.code === 'KeyF' ||
       event.code === 'ShiftLeft' ||
       event.code === 'ShiftRight'
     ) {
@@ -119,6 +136,7 @@ export function createControls(
       held.add(event.code);
       keys.add(event.code);
       if (event.code === 'KeyQ') abilityTapped = true;
+      else if (event.code === 'KeyF') itemTapped = true;
       else if (event.code === 'KeyE' || event.code === 'ShiftLeft' || event.code === 'ShiftRight') rushTapped = true;
     }
   };
@@ -189,6 +207,20 @@ export function createControls(
       abilityLatch = held;
       return pressed;
     },
+    setTouchItem(held) {
+      if (held) itemTapped = true;
+    },
+    consumeItem() {
+      const pressed = itemTapped || (gamepadItem && !itemLatch);
+      itemTapped = false;
+      itemLatch = gamepadItem;
+      return pressed;
+    },
+    consumeFork() {
+      const pick = forkPick;
+      forkPick = null;
+      return pick;
+    },
     setLayout(next) {
       if (next === currentLayout) return;
       currentLayout = next;
@@ -204,6 +236,7 @@ export function createControls(
         gamepadBrake = 0;
         gamepadRush = false;
         gamepadAbility = false;
+        gamepadItem = false;
         pauseLatch = false;
         return;
       }
@@ -215,6 +248,10 @@ export function createControls(
       gamepadBrake = Math.max(applyDeadzone(lt), b);
       gamepadRush = Boolean(pad.buttons[2]?.pressed);
       gamepadAbility = Boolean(pad.buttons[3]?.pressed);
+      gamepadItem = Boolean(pad.buttons[4]?.pressed);
+      if (pad.buttons[14]?.pressed) forkPick = 0;
+      else if (pad.buttons[12]?.pressed) forkPick = 1;
+      else if (pad.buttons[15]?.pressed) forkPick = 2;
       const start = Boolean(pad.buttons[9]?.pressed);
       if (start && !pauseLatch) onPause();
       pauseLatch = start;

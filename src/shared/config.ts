@@ -4,6 +4,7 @@ import type {
   ModeId,
   PaintId,
   QualityPreset,
+  SaveData,
   TuningPreset,
   UpgradeId,
   UpgradeLevels,
@@ -453,7 +454,18 @@ export const PAINTS: Record<PaintId, { id: PaintId; name: string; color: number;
   ridge: { id: 'ridge', name: 'Ridge', color: 0x6b7c3a, cost: 0 },
   dusk: { id: 'dusk', name: 'Dusk', color: 0x8a4b6b, cost: 0 },
   volt: { id: 'volt', name: 'Volt', color: 0x3ecfbf, cost: 0 },
+  drover: { id: 'drover', name: 'Drover', color: 0x8c5a2e, cost: 0 },
+  mirage: { id: 'mirage', name: 'Mirage', color: 0xe09a3e, cost: 0 },
+  glacier: { id: 'glacier', name: 'Glacier', color: 0xa9d4e8, cost: 0 },
+  thorn: { id: 'thorn', name: 'Thorn', color: 0x1f5c3a, cost: 0 },
+  cinder: { id: 'cinder', name: 'Cinder', color: 0x8f1f1a, cost: 0 },
+  aurum: { id: 'aurum', name: 'Aurum', color: 0xe3b62f, cost: 0 },
 };
+
+/** The paint a vehicle wears: its own, or the shared one that older saves have. */
+export function paintFor(save: Pick<SaveData, 'cosmetics'>, vehicle: VehicleId): PaintId {
+  return save.cosmetics.vehiclePaints[vehicle] ?? save.cosmetics.paint;
+}
 
 export const WHEEL_STYLES: Record<WheelStyleId, { id: WheelStyleId; name: string; width: number; hub: number; cost: number }> = {
   stock: { id: 'stock', name: 'Stock', width: 0.28, hub: 0.42, cost: 0 },
@@ -538,7 +550,7 @@ export function applyTuningPreset(base: VehicleTuning, preset: TuningPreset): Ve
   };
 }
 
-const SUSPENSION_DAMPING = 0.2;
+const SUSPENSION_DAMPING = 0.1;
 const SUSPENSION_AIR = 0.05;
 
 export function applyUpgrades(base: VehicleTuning, upgrades: UpgradeLevels, preset: TuningPreset = 'balanced'): VehicleTuning {

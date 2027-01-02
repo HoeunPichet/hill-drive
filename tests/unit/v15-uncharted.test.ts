@@ -221,7 +221,7 @@ describe('V15 Project Uncharted', () => {
     expect(decoded.ok).toBe(true);
     expect(decodeShare('javascript:alert(1)').ok).toBe(false);
     expect(decodeShare('SRU1.%%%%').ok).toBe(false);
-    expect(makeLabConfig({ biome: 'countryside', mode: 'challenge', seed: 42, powerUps: true }).ok).toBe(false);
+    expect(makeLabConfig({ biome: 'countryside', mode: 'challenge', seed: 42, powerUps: true }).ok).toBe(true);
     const save = defaultSave();
     const crashed = settleLabRun(save, made.config, 'ridge-runner', 180, 12, false);
     expect(crashed.currency).toBe(0);

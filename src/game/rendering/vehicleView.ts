@@ -27,6 +27,9 @@ export class VehicleView {
   private wheelInstances: THREE.InstancedMesh | null = null;
   private rimInstances: THREE.InstancedMesh | null = null;
   private debug = false;
+  private cargo: THREE.Mesh[] = [];
+  private cargoCount: number | null = null;
+  private cargoParts: Array<THREE.BufferGeometry | THREE.Material> = [];
 
   constructor(
     tuning: VehicleTuning,
@@ -139,6 +142,18 @@ export class VehicleView {
       this.group.add(mesh);
       return;
     }
+    if (accessory === 'totem') {
+      const geo = new THREE.OctahedronGeometry(0.13, 0);
+      const base = new THREE.CylinderGeometry(0.05, 0.09, 0.2, 6);
+      const gold = new THREE.MeshStandardMaterial({ color: 0xf0c43a, roughness: 0.3, metalness: 0.5, emissive: 0x5a4208 });
+      const gem = new THREE.Mesh(geo, gold);
+      const foot = new THREE.Mesh(base, metal);
+      gem.position.set(0.62, 0.56, 0);
+      foot.position.set(0.62, 0.38, 0);
+      this.disposables.push(geo, base, gold);
+      this.group.add(gem, foot);
+      return;
+    }
     const geo = new THREE.BoxGeometry(0.04, 0.28, 0.42);
     const mesh = new THREE.Mesh(geo, paint);
     mesh.position.set(-0.78, 0.46, 0);
@@ -152,6 +167,31 @@ export class VehicleView {
     left.position.set(0.92, 0.22, 0.22);
     right.position.set(0.92, 0.22, -0.22);
     this.group.add(left, right);
+  }
+
+  /** Crates on the back, one for each that is still whole. Null for a run without a load. */
+  setCargo(count: number | null): void {
+    if (count === this.cargoCount) return;
+    this.cargoCount = count;
+    for (const mesh of this.cargo) this.group.remove(mesh);
+    this.cargo = [];
+    if (!count) return;
+    if (this.cargoParts.length === 0) {
+      this.cargoParts = [new THREE.BoxGeometry(0.34, 0.3, 0.36), new THREE.MeshLambertMaterial({ color: 0xc89a55 }), new THREE.BoxGeometry(0.36, 0.06, 0.38), new THREE.MeshLambertMaterial({ color: 0x5b3c1e })];
+      this.disposables.push(...this.cargoParts);
+    }
+    const [box, wood, band, strap] = this.cargoParts as [THREE.BufferGeometry, THREE.Material, THREE.BufferGeometry, THREE.Material];
+    const narrow = this.tuning.wheelCount === 2;
+    const top = this.tuning.archetype === 'monster' ? 0.78 : narrow ? 0.66 : 0.6;
+    for (let i = 0; i < count; i += 1) {
+      const crate = new THREE.Mesh(box, wood);
+      crate.add(new THREE.Mesh(band, strap));
+      const column = narrow ? 0 : i % 2;
+      const layer = narrow ? i : Math.floor(i / 2);
+      crate.position.set(-0.72 + column * 0.37, top + layer * 0.31, 0);
+      this.group.add(crate);
+      this.cargo.push(crate);
+    }
   }
 
   setDebug(enabled: boolean): void {

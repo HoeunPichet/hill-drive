@@ -93,7 +93,8 @@ export function recommendedFirstRide(): { mode: ModeId; biome: BiomeId; vehicleI
 }
 
 export function rideAgainTarget(save: SaveData): { mode: ModeId; biome: BiomeId; vehicleId: VehicleId } {
-  if (save.lastPlay) return save.lastPlay;
+  // The vehicle picked in the Garage since then wins over the one of that run.
+  if (save.lastPlay) return { ...save.lastPlay, vehicleId: save.unlockedVehicles.includes(save.selectedVehicle) ? save.selectedVehicle : save.lastPlay.vehicleId };
   if (save.stats.totalRuns > 0 || save.raceStats.races > 0) {
     return { mode: save.selectedMode === 'practice' ? STARTER_MODE : save.selectedMode, biome: save.selectedBiome, vehicleId: save.selectedVehicle };
   }

@@ -2,6 +2,7 @@ export type ScreenId =
   | 'boot'
   | 'menu'
   | 'play'
+  | 'special'
   | 'maps'
   | 'career'
   | 'records'
@@ -43,11 +44,12 @@ export type ModeId = 'adventure' | 'challenge' | 'time-trial' | 'practice' | 'ra
 
 export type RaceDifficulty = 'easy' | 'medium' | 'hard';
 
-export type PaintId = 'stock' | 'ember' | 'tide' | 'moss' | 'sand' | 'night' | 'ridge' | 'dusk' | 'volt';
+export type PaintId = 'stock' | 'ember' | 'tide' | 'moss' | 'sand' | 'night' | 'ridge' | 'dusk' | 'volt'
+  | 'drover' | 'mirage' | 'glacier' | 'thorn' | 'cinder' | 'aurum';
 
 export type WheelStyleId = 'stock' | 'rally' | 'heavy' | 'knobby';
 
-export type AccessoryId = 'none' | 'rack' | 'spare' | 'banner';
+export type AccessoryId = 'none' | 'rack' | 'spare' | 'banner' | 'totem';
 
 export type HelmetId = 'trail' | 'ember' | 'night';
 
@@ -108,7 +110,9 @@ export interface GameSettings {
 }
 
 export interface CosmeticState {
+  /** Paint of every vehicle that has no paint of its own. */
   paint: PaintId;
+  vehiclePaints: Partial<Record<VehicleId, PaintId>>;
   wheels: WheelStyleId;
   accessory: AccessoryId;
   unlockedPaints: PaintId[];
@@ -339,6 +343,13 @@ export interface HudSnapshot {
   ghostDelta: string;
   cargo: number;
   cargoTracked: boolean;
+  /** Rules of a special mode, or null in every other run. */
+  special: import('../game/specials/types').SpecialHud | null;
+  /** Arcade items, or null where there are none. */
+  power: { held: import('../game/specials/powerups').PowerUpKind | null; active: { kind: import('../game/specials/powerups').PowerUpKind; share: number }[] } | null;
+  /** A route choice that waits while the road goes on. */
+  fork: { metres: number } | null;
+  route: import('../game/uncharted/state').RouteChoice | null;
   contractLabel: string;
   junctionOpen: boolean;
   /** An endless activity has met its target, so the player may stop here. Empty until then. */
@@ -398,6 +409,10 @@ export interface RunResult {
   goalBonus: number;
   /** Coins for the medal of a timed finish. */
   medalBonus?: number;
+  /** Coins held back because this course was already driven in this vehicle and the run was no better. */
+  repeatCut?: number;
+  /** Longest drive anywhere, when it was not on this map with this vehicle. */
+  longestElsewhere?: number;
   /** Times to beat on this course in this vehicle. */
   medalLimits?: { gold: number; silver: number; bronze: number };
   /** Clock at each quarter of a timed course, and the gap to the best run before this one. */
@@ -444,6 +459,7 @@ export interface RunResult {
   /** What this run did for the Festival activity or Expedition stage it was started for. */
   activity?: { kind: 'festival' | 'expedition' | 'contract' | 'mastery' | 'lab'; cleared: boolean; coins: number; finishedAll: boolean; detail?: string };
   newJoyRewards?: string[];
+  special?: import('../game/specials/types').SpecialResult;
 }
 
 export interface InputState {

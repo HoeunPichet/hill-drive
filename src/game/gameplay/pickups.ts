@@ -4,7 +4,9 @@ import { heightAt, slopeAt } from '../terrain/height';
 import { obstaclesForChunk } from '../terrain/obstacles';
 import { hash2 } from '../terrain/rng';
 
-export type PickupKind = 'coin' | 'fuel';
+import type { PowerUpKind } from '../specials/powerups';
+
+export type PickupKind = 'coin' | 'fuel' | 'item' | 'cache';
 
 export interface Pickup {
   id: string;
@@ -15,6 +17,8 @@ export interface Pickup {
   collected: boolean;
   /** Fuel cans only. Missing means a standard can. */
   amount?: number;
+  /** Arcade item in the box. */
+  item?: PowerUpKind;
 }
 
 function clearOfObstacles(x: number, chunkIndex: number, seed: number, biome: BiomeId, mode: ModeId): boolean {
@@ -116,20 +120,26 @@ export function collectNearby(
   y: number,
   collectedIds: Set<string>,
   ownsPickups = true,
-): { coins: number; fuel: number } {
+  /** Reach for coins and fuel. Item boxes keep the usual one. */
+  reach = PICKUP_RADIUS,
+): { coins: number; fuel: number; item: PowerUpKind | null } {
   let coins = 0;
   let fuel = 0;
-  const r2 = PICKUP_RADIUS * PICKUP_RADIUS;
+  let item: PowerUpKind | null = null;
   for (const pickup of pickups) {
     if ((ownsPickups && pickup.collected) || collectedIds.has(pickup.id)) continue;
+    // A cache is opened by rolling past slowly, not by touching it.
+    if (pickup.kind === 'cache') continue;
     const dx = pickup.x - x;
     const dy = pickup.y - y;
-    if (dx * dx + dy * dy <= r2) {
+    const range = pickup.kind === 'item' ? PICKUP_RADIUS : reach;
+    if (dx * dx + dy * dy <= range * range) {
       if (ownsPickups) pickup.collected = true;
       collectedIds.add(pickup.id);
       if (pickup.kind === 'coin') coins += 1;
+      else if (pickup.kind === 'item') item = pickup.item ?? null;
       else fuel += pickup.amount ?? FUEL_PICKUP_AMOUNT;
     }
   }
-  return { coins, fuel };
+  return { coins, fuel, item };
 }

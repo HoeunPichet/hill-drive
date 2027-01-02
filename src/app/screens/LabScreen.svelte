@@ -29,6 +29,7 @@
   let weather = $state<LabWeather>('seeded');
   let gravity = $state<GravityPreset>('standard');
   let hazards = $state(true);
+  let powerUps = $state(false);
   let share = $state('');
   let error = $state<string | null>(null);
 
@@ -47,7 +48,7 @@
         weather: pick(['seeded', 'clear', 'gust', 'haze'] as const),
         gravity: pick(GRAVITY_ORDER),
         hazards: Math.random() < 0.7,
-        powerUps: false,
+        powerUps: Math.random() < 0.4,
       });
       if (!made.ok) continue;
       name = '';
@@ -58,13 +59,13 @@
 
   function load(config: LabConfig) {
     error = null;
-    ({ biome, mode, seed, weather, gravity, hazards } = config);
+    ({ biome, mode, seed, weather, gravity, hazards, powerUps } = config);
     distance = config.distance || 1000;
   }
 
   function build() {
     error = null;
-    const made = makeLabConfig({ name, biome, mode, seed, distance: mode === 'time-trial' ? distance : 0, weather, gravity, hazards, powerUps: false });
+    const made = makeLabConfig({ name, biome, mode, seed, distance: mode === 'time-trial' ? distance : 0, weather, gravity, hazards, powerUps });
     if (!made.ok) {
       error = made.error;
       return null;
@@ -122,6 +123,7 @@
         <span class="sr-muted text-sm">{GRAVITY_PRESETS[gravity].blurb}</span>
       </label>
       <label class="sr-lab-check"><input type="checkbox" bind:checked={hazards} data-testid="lab-hazards" /> Trail hazards</label>
+      <label class="sr-lab-check"><input type="checkbox" bind:checked={powerUps} data-testid="lab-items" /> Item boxes</label>
     </div>
     {#if error}<p class="text-sm text-amber" data-testid="lab-error">{error}</p>{/if}
     <div class="mt-3 flex flex-wrap gap-2">

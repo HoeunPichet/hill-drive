@@ -48,7 +48,7 @@ export function encodeShare(config: LabConfig): string {
     weather: config.weather,
     gravity: config.gravity,
     hazards: config.hazards,
-    powerUps: false,
+    powerUps: config.powerUps,
   };
   return `${SHARE_PREFIX}.${toBase64Url(JSON.stringify(payload))}`;
 }
@@ -72,7 +72,6 @@ export function decodeShare(raw: string): { ok: true; config: LabConfig } | { ok
   const payload = parsed as Record<string, unknown>;
   if (payload.v !== SHARE_VERSION) return { ok: false, error: 'This share string uses an unsupported version.' };
   if (payload.g !== GENERATOR_VERSION) return { ok: false, error: 'This share string was made for a different terrain generator.' };
-  if (payload.powerUps) return { ok: false, error: 'Arcade power-ups are not available in this build.' };
   const made = makeLabConfig({
     biome: payload.biome as LabConfig['biome'],
     mode: payload.mode as LabConfig['mode'],
@@ -81,7 +80,7 @@ export function decodeShare(raw: string): { ok: true; config: LabConfig } | { ok
     weather: payload.weather as LabConfig['weather'],
     gravity: payload.gravity as LabConfig['gravity'],
     hazards: payload.hazards !== false,
-    powerUps: false,
+    powerUps: payload.powerUps === true,
   });
   if (!made.ok) return made;
   return made;

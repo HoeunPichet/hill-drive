@@ -30,6 +30,39 @@ const LINES: Record<string, Record<Ending, string>> = {
   },
 };
 
+export type TalkCue = 'passes' | 'passed' | 'wrecks' | 'seesWreck' | 'final';
+
+/** What a rival says during the race. Short enough to read at speed. */
+const TALK: Record<string, Record<TalkCue, string[]>> = {
+  'bot-1': {
+    passes: ['Coming through!', 'Eat my dust!', 'You brake. I do not.'],
+    passed: ['Hey! That was my line!', 'Enjoy it. Ten seconds.', 'Oh, now I am awake.'],
+    wrecks: ['I meant to do that!', 'The hill moved!'],
+    seesWreck: ['Wheels go down, friend!', 'Nice roof!'],
+    final: ['Flat out to the gate!', 'No lifting now!'],
+  },
+  'bot-2': {
+    passes: ['As calculated.', 'Steady wins.', 'Passing on the left.'],
+    passed: ['Noted.', 'Good line. I will copy it.', 'That was not in my notes.'],
+    wrecks: ['My notes were wrong.', 'Unexpected. Very unexpected.'],
+    seesWreck: ['That crest is in my notes.', 'Take your time. I will.'],
+    final: ['Save nothing now.', 'This is where it counts.'],
+  },
+  'bot-3': {
+    passes: ['Did you see that?!', 'Wheee!', 'Brakes are for parking!'],
+    passed: ['Show-off! I like it.', 'Was that even legal?', 'Do that again!'],
+    wrecks: ['Worth it!', 'Ten out of ten. Ow.'],
+    seesWreck: ['Style points!', 'Great flip. Bad ending.'],
+    final: ['I have a terrible idea!', 'Last one there washes the cars!'],
+  },
+};
+
+/** One line for the cue, or an empty string for a racer without a voice. `turn` walks through the lines, so none repeats at once. */
+export function rivalTalk(id: string, name: string, cue: TalkCue, turn: number): string {
+  const lines = TALK[id]?.[cue];
+  return lines ? `${name}: “${lines[turn % lines.length]}”` : '';
+}
+
 export function rivalStoryLine(id: string, story: RivalStory, won: boolean, close: boolean): string {
   const lines = LINES[id];
   if (!lines) return won ? 'Good race. Rematch is open.' : 'The rival took this one. Rematch is open.';

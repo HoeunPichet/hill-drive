@@ -12,6 +12,7 @@
     VEHICLE_PERSONALITY,
     WHEEL_STYLES,
     applyUpgrades,
+    paintFor,
     upgradeCost,
     ROTATION_REWARD,
     WEEKLY_REWARD,
@@ -62,7 +63,7 @@
   } from '../game/gameplay/economy';
   import { ACHIEVEMENTS, ACHIEVEMENT_CATEGORIES, achievementHasProgress, achievementProgress, applyAchievementUnlocks, nearestAchievements, type AchievementCategory } from '../game/progression/achievements';
   import AchievementBadge from './AchievementBadge.svelte';
-  import { CAREER_CHALLENGES, challengeUnlocked, nextChallenge } from '../game/progression/career';
+  import { CAREER_CHALLENGES, CAREER_START_RUSH, careerStartRush, challengeUnlocked, nextChallenge } from '../game/progression/career';
   import { makeCustomChallenge, upsertCustomChallenge } from '../game/progression/custom';
   import { localDateKey, localWeekKey, rotationHistory, weeklyChallenge } from '../game/progression/rotation';
   import { MODES, medalTimes } from '../game/modes/modes';
@@ -84,7 +85,7 @@
     canStartPlay,
     deleteRacePreset,
     playSummary,
-    resolveLastPlay,
+    quickPlayTarget,
     saveRacePreset,
   } from '../game/play/hub';
   import { formatRaceStanding, formatRaceTime } from '../game/race/progress';
@@ -130,13 +131,23 @@
   import ContractsScreen from './screens/ContractsScreen.svelte';
   import LabScreen from './screens/LabScreen.svelte';
   import MasteryScreen from './screens/MasteryScreen.svelte';
+  import SpecialScreen from './screens/SpecialScreen.svelte';
+  import SpecialPanel from './SpecialPanel.svelte';
+  import SpecialResults from './SpecialResults.svelte';
   import JoyRewards from './screens/JoyRewards.svelte';
+  import { CLEAN_LANDING_HELP } from '../game/gameplay/run';
   import { contractById, contractSeed, type ContractDef } from '../game/uncharted/contracts';
   import { upsertLabConfig } from '../game/uncharted/lab';
   import { ROUTE_PREVIEWS } from '../game/uncharted/routes';
   import type { LabConfig, RouteChoice } from '../game/uncharted/state';
   import { formatSectorDelta } from '../game/uncharted/sectors';
   import { masteryById, type MasteryDef } from '../game/uncharted/mastery';
+  import { BOSSES, bossById, bossGate } from '../game/specials/bosses';
+  import { SPECIAL_COPY, SPECIAL_KINDS, specialCards, specialSummary } from '../game/specials/boards';
+  import { ELIMINATION_DISTANCE, ELIMINATION_FIELD } from '../game/specials/elimination';
+  import { POWER_UPS } from '../game/specials/powerups';
+  import type { SpecialKind } from '../game/specials/types';
+  import { trophyName } from '../game/progression/trophies';
   import GoalCard from './GoalCard.svelte';
   import MomentCard from './MomentCard.svelte';
   import { BIOMES } from '../game/terrain/biomes';
@@ -220,6 +231,10 @@
     raceRevival: 0,
     racePhase: '',
     raceRacers: [],
+    special: null,
+    power: null,
+    fork: null,
+    route: null,
   });
   let debug = $state<DebugSnapshot | null>(null);
   let perf = $state<PerfSnapshot | null>(null);
@@ -244,7 +259,8 @@
   let settingsReturn = $state<ScreenId>('menu');
   let portrait = $state(false);
   let rotateHintDismissed = $state(false);
-  const touchPlay = window.matchMedia('(pointer: coarse)').matches;
+  /** Follows the input in use, so a laptop with a touch screen shows keys to a keyboard and taps to a finger. */
+  let touchPlay = $state(window.matchMedia('(pointer: coarse)').matches);
   let previewVehicle = $state<VehicleId>('ridge-runner');
   let persistQueue: Promise<void> = Promise.resolve();
   let latestSave: SaveData | null = null;
@@ -269,6 +285,8 @@
   let settingsTab = $state<'audio' | 'graphics' | 'controls' | 'data'>('audio');
   let careerLocalOpen = $state(false);
   let careerHistoryOpen = $state(false);
+  let specialKind = $state<SpecialKind>('boss');
+  let specialError = $state<string | null>(null);
   let playStep = $state<'modes' | 'config'>('modes');
   let playMode = $state<ModeId>('adventure');
   let playBiome = $state<BiomeId>('countryside');
@@ -295,7 +313,8 @@
   let academyDone = $state(false);
   /** The player chose to drive on after the target of an endless activity was met. */
   let targetSeen = $state(false);
-  let modesScroll = 0;
+  /** Where the player left each screen, by name. It lasts for the visit. */
+  const scrolls = new Map<string, number>();
   let achievementFilter = $state<AchievementCategory | 'all'>('all');
   let garageClass = $state<'all' | 'trail' | 'bike' | 'modern'>('all');
 
@@ -314,6 +333,7 @@
   const festivalDay = $derived(localDateKey());
   const festivalDone = $derived(festivalProgress(save, festivalDay));
   const nextFestival = $derived(festivalBoard(save, festivalDay).find((activity) => !festivalCleared(save, activity.id)));
+  const cupOver = $derived(cupRace && save.championship.status === 'complete');
   const won = $derived(result?.mode === 'race' && result.racePlace === 1 && result.reason === 'finish');
   const closest = $derived(result?.raceStandings?.find((row) => result?.rivalNote?.startsWith(`${row.name}:`)));
   const closestStory = $derived(closest ? save.joy.rivals[closest.id] : undefined);
@@ -339,6 +359,11 @@
     return status === 'complete' || (status === 'active' && index < eventIndex);
   }
 
+  function racerColor(id: string): string {
+    const boss = id === 'boss-1' ? bossById(runContext.special?.id) : null;
+    return boss ? `#${PAINTS[boss.paint].color.toString(16).padStart(6, '0')}` : (rivalFor(id)?.color ?? '#e8b423');
+  }
+
   function rivalFor(id: string) {
     return NAMED_RIVALS.find((rival) => rival.id === id);
   }
@@ -348,13 +373,14 @@
     const best = bestBefore(save, biome, mode, vehicleId);
     const record = best?.record;
     const medals = MODES[mode];
+    const longer = best?.longer ? ` · ${best.longer.toFixed(0)} m on a set course` : '';
     return [
       { label: 'Course', value: medals.finishDistance ? `${medals.finishDistance} m` : 'Endless' },
       { label: 'Grip', value: def.grip >= 0.95 ? 'High' : def.grip >= 0.76 ? 'Medium' : 'Low' },
       { label: 'Climbs', value: def.hillAmp >= 1.1 ? 'Steep' : def.hillAmp >= 1 ? 'Rolling' : 'Gentle' },
       {
         label: best && !best.here ? 'Best on another course' : 'Your best',
-        value: record ? (record.bestTime != null ? `${record.bestTime.toFixed(1)} s` : `${record.bestDistance.toFixed(0)} m${medals.finishDistance ? ', no finish' : ''}`) : 'None yet',
+        value: record ? (record.bestTime != null ? `${record.bestTime.toFixed(1)} s` : `${record.bestDistance.toFixed(0)} m${medals.finishDistance ? ', no finish' : ''}${longer}`) : 'None yet',
       },
     ];
   }
@@ -418,13 +444,29 @@
       name: 'Race',
       blurb: 'Beat rivals or the clock',
       modes: [{ mode: 'race', art: 'volcanic' }, { mode: 'time-trial', art: 'snow' }, { mode: 'challenge', art: 'desert' }],
-      boards: [],
+      boards: [
+        { id: 'boss', icon: 'boss', name: 'Boss Race', blurb: 'Duel five ridge keepers for their colours.' },
+        { id: 'elimination', icon: 'elimination', name: 'Elimination Race', blurb: 'The clock cuts whoever is last.' },
+      ],
     },
     {
       name: 'Explore',
       blurb: 'Pick a ridge or a job',
       modes: [{ mode: 'adventure', art: 'countryside' }],
-      boards: [{ id: 'contracts', icon: 'contract', name: 'Adventure Contracts', blurb: 'Fuel, air, and clean driving.' }],
+      boards: [
+        { id: 'treasure', icon: 'treasure', name: 'Treasure Expedition', blurb: 'Follow a detector to buried relics.' },
+        { id: 'cargo', icon: 'cargo', name: 'Cargo Delivery', blurb: 'Glass, water, or stone, in one piece.' },
+        { id: 'contracts', icon: 'contract', name: 'Adventure Contracts', blurb: 'Fuel, air, and clean driving.' },
+      ],
+    },
+    {
+      name: 'Show off',
+      blurb: 'Score, combos, and item boxes',
+      modes: [],
+      boards: [
+        { id: 'stunt', icon: 'stunt', name: 'Stunt Arena', blurb: 'Ramps, flips, and a combo in 75 seconds.' },
+        { id: 'arcade', icon: 'arcade', name: 'Arcade Run', blurb: 'Six power-ups against the clock.' },
+      ],
     },
     {
       name: 'Create and train',
@@ -653,7 +695,7 @@
       await startRace('rematch');
       return;
     }
-    const ownSetup = !runContext.festival && !runContext.expedition;
+    const ownSetup = !runContext.festival && !runContext.expedition && !runContext.special;
     await launchRace(liveRace.config, liveRace.seed, { ...($state.snapshot(runContext) as JoyContext), rematch: true }, ownSetup);
   }
 
@@ -727,8 +769,12 @@
     playBiome = target.biome;
     playVehicle = target.vehicleId;
     if (target.mode === 'race') {
-      syncRaceFields({ ...save.raceConfig, biome: target.biome, vehicleId: target.vehicleId });
-      await startRace(save.lastRaceSeed ? 'rematch' : 'setup');
+      const config = { ...save.raceConfig, biome: target.biome, vehicleId: target.vehicleId };
+      syncRaceFields(config);
+      cupRace = false;
+      // The same ridge again, in the vehicle that is selected now.
+      if (save.lastRaceSeed != null) await launchRace(config, save.lastRaceSeed, { rematch: true }, true);
+      else await startRace('setup');
       return;
     }
     await persist({
@@ -779,6 +825,42 @@
       selectedMode: contract.mode,
     });
     await startRun({ contractId: contract.id, courseSeed: contractSeed(contract), junction: false });
+  }
+
+  /** A mode with rules of its own. Bosses and elimination use the race loop, the others a solo run. */
+  async function startSpecial(kind: SpecialKind, id: string) {
+    specialError = null;
+    specialKind = kind;
+    const card = specialCards(save, kind).find((item) => item.id === id);
+    if (!card || card.locked) {
+      specialError = card?.locked || 'That one is not on the board.';
+      screen = 'special';
+      return;
+    }
+    const special = { kind, id };
+    const vehicleId = save.selectedVehicle;
+    const boss = kind === 'boss' ? bossById(id) : null;
+    if (boss && bossGate(save, boss).ok) {
+      cupRace = false;
+      await launchRace({ difficulty: 'hard', distance: boss.distance, opponents: 1, biome: boss.biome, vehicleId }, boss.seed, { special }, false);
+      return;
+    }
+    if (kind === 'elimination') {
+      cupRace = false;
+      const biome = save.selectedBiome;
+      const seed = pickFreshRaceSeed(biome, save.lastRaceSeed, ELIMINATION_DISTANCE);
+      await launchRace({ difficulty: id as RaceDifficulty, distance: ELIMINATION_DISTANCE, opponents: ELIMINATION_FIELD - 1, biome, vehicleId }, seed, { special }, false);
+      return;
+    }
+    borrow();
+    await persist({ ...sanitizeFreePlay(save), selectedVehicle: vehicleId, selectedBiome: card.biome });
+    await startRun({ special });
+  }
+
+  /** Elimination draws a new ridge each time. Everything else is the same course again. */
+  async function specialAgain() {
+    const special = runContext.special;
+    if (special) await startSpecial(special.kind, special.id);
   }
 
   async function startMastery(challenge: MasteryDef) {
@@ -835,7 +917,7 @@
   }
 
   async function startQuickPlay() {
-    const last = resolveLastPlay(save);
+    const last = quickPlayTarget(save);
     if (!last) {
       openPlay('modes');
       return;
@@ -844,7 +926,7 @@
     playBiome = last.biome;
     playVehicle = last.vehicleId;
     if (last.mode === 'race') {
-      syncRaceFields(save.raceConfig);
+      syncRaceFields({ ...save.raceConfig, vehicleId: last.vehicleId });
       await startRace('setup');
       return;
     }
@@ -1014,6 +1096,12 @@
     return `#${color.toString(16).padStart(6, '0')}`;
   }
 
+  function paintSource(id: PaintId): string {
+    if (PAINTS[id].cost > 0) return `${PAINTS[id].cost} coins`;
+    const boss = BOSSES.find((item) => item.paint === id);
+    return boss ? `Beat ${boss.name}` : id === 'aurum' ? 'Find all 25 relics' : 'Mastery';
+  }
+
   function upgradePreview(id: UpgradeId): string {
     const vehicle = VEHICLES[save.selectedVehicle];
     const current = applyUpgrades(vehicle, save.upgrades, save.tuningPreset);
@@ -1072,6 +1160,15 @@
     return `Gold ${challenge.gold} m · Silver ${challenge.silver} m · Bronze ${challenge.bronze} m`;
   }
 
+  const GOLD_HELP = 'Full gas rarely earns more than silver. Gold takes Rush on a climb and landings along the slope, and engine upgrades help.';
+
+  function careerAdvice(challenge: (typeof CAREER_CHALLENGES)[number]): string {
+    if (careerStartRush(challenge)) return `Rush starts ${CAREER_START_RUSH}% charged. One well-timed Rush is the way to gold.`;
+    if (challenge.objective === 'landings') return CLEAN_LANDING_HELP;
+    if (challenge.objective === 'fuel') return 'Lift off the gas on every downhill and roll.';
+    return 'Save fuel on the downhills and pick up every red can.';
+  }
+
   function resumeGame() {
     confirmRestart = false;
     confirmLeave = false;
@@ -1081,10 +1178,16 @@
     screen = 'playing';
   }
 
-  function restartRun() {
+  async function restartRun() {
     confirmRestart = false;
     photoOpen = false;
     game?.setPhotoMode(false);
+    if (game && runContext.special?.kind === 'elimination') {
+      // Restarting a live elimination counts as going out, like leaving it. Otherwise a streak could never end.
+      await persist(game.abandonRun());
+      await specialAgain();
+      return;
+    }
     if (hud.mode === 'race') {
       game?.applySave(save);
       game?.beginRace(liveRace?.config ?? save.raceConfig, liveRace?.seed ?? save.lastRaceSeed ?? undefined);
@@ -1169,8 +1272,11 @@
     if (next !== save) await persist(next);
   }
 
+  /** Paint goes on the vehicle on the stage. One that is not owned yet cannot be painted, so the driven one is. */
+  const paintVehicle = $derived(save.unlockedVehicles.includes(previewVehicle) ? previewVehicle : save.selectedVehicle);
+
   async function choosePaint(id: PaintId) {
-    const next = buyPaint(save, id);
+    const next = buyPaint(save, id, paintVehicle);
     if (next !== save) await persist(next);
   }
 
@@ -1238,6 +1344,10 @@
     game?.setTouchRush(held);
   }
 
+  function itemColor(kind: keyof typeof POWER_UPS): string {
+    return `#${POWER_UPS[kind].color.toString(16).padStart(6, '0')}`;
+  }
+
   function setAbilityHold(held: boolean) {
     abilityHeld = held;
     game?.setTouchAbility(held);
@@ -1266,22 +1376,22 @@
     stage.setReducedMotion(save.settings.reducedMotion);
     stage.show(
       screen === 'menu' ? save.selectedVehicle : screen === 'play' ? (racing ? raceVehicle : playVehicle) : previewVehicle,
-      save.cosmetics.paint,
+      paintFor(save, screen === 'menu' ? save.selectedVehicle : screen === 'play' ? (racing ? raceVehicle : playVehicle) : previewVehicle),
       save.cosmetics.wheels,
       save.cosmetics.accessory,
-      save.trophies.length,
+      save.trophies,
     );
   }
 
   /** Small pictures of every vehicle, drawn from the real models in the paint and wheels the player has on. */
-  async function loadThumbs(paint: PaintId, wheels: WheelStyleId) {
-    const look = `${paint}:${wheels}`;
+  async function loadThumbs(paints: Partial<Record<VehicleId, PaintId>>, wheels: WheelStyleId) {
+    const look = `${Object.values(paints).join()}:${wheels}`;
     if (thumbsLook === look) return;
     thumbsLook = look;
     try {
       const module = await import('../game/rendering/vehicleThumbs');
       const done = await module.vehicleThumbs(
-        paint,
+        (id) => paints[id] ?? 'stock',
         wheels,
         (id, url) => { thumbs[id] = url; },
         () => screen === 'playing' || screen === 'loading' || thumbsLook !== look,
@@ -1311,20 +1421,35 @@
       .sort((a, b) => Number(b.current) - Number(a.current));
   }
 
-  function openBoard(id: 'contracts' | 'lab' | 'mastery' | 'academy') {
-    if (id === 'academy') void startAcademy();
-    else screen = id;
+  function openSpecial(kind: SpecialKind) {
+    specialKind = kind;
+    specialError = null;
+    screen = 'special';
   }
 
-  /** Coming back to the mode list lands where the player left it. */
-  function keepScroll(node: HTMLElement) {
-    const scroller = node.closest('main');
+  function openBoard(id: 'contracts' | 'lab' | 'mastery' | 'academy' | SpecialKind) {
+    const special = SPECIAL_KINDS.find((kind) => kind === id);
+    if (special) return openSpecial(special);
+    if (id === 'academy') void startAcademy();
+    else screen = id as 'contracts' | 'lab' | 'mastery';
+  }
+
+  function boardNote(id: string): string {
+    if (id === 'contracts') return `${save.uncharted.contracts.length} done. `;
+    const special = SPECIAL_KINDS.find((kind) => kind === id);
+    return special ? `${specialSummary(save, special)}. ` : '';
+  }
+
+  /** Coming back to a list lands where the player left it. A setup page is about one choice, so it opens at the top. */
+  $effect(() => {
+    const name = screen === 'play' ? `play-${playStep}` : screen;
+    const scroller = document.querySelector<HTMLElement>('main.sr-screen');
     if (!scroller) return;
-    scroller.scrollTop = modesScroll;
-    const note = () => { modesScroll = scroller.scrollTop; };
+    scroller.scrollTop = name === 'play-config' ? 0 : (scrolls.get(name) ?? 0);
+    const note = () => scrolls.set(name, scroller.scrollTop);
     scroller.addEventListener('scroll', note, { passive: true });
     return () => scroller.removeEventListener('scroll', note);
-  }
+  });
 
   function openGarage() {
     previewVehicle = save.selectedVehicle;
@@ -1358,23 +1483,30 @@
   });
 
   $effect(() => {
-    const { paint, wheels } = save.cosmetics;
-    if (screen === 'garage' || screen === 'play' || screen === 'championship') void loadThumbs(paint, wheels);
+    const { wheels } = save.cosmetics;
+    const paints = Object.fromEntries((Object.keys(VEHICLES) as VehicleId[]).map((id) => [id, paintFor(save, id)]));
+    if (screen === 'garage' || screen === 'play' || screen === 'championship' || screen === 'special') void loadThumbs(paints, wheels);
   });
 
   onMount(() => {
     updatePortrait();
+    const onPointer = (event: PointerEvent) => { if (event.pointerType === 'touch') touchPlay = true; };
+    const onKey = (event: KeyboardEvent) => { if (event.code) touchPlay = false; };
     const onBlur = () => releasePedals();
     const onVisibility = () => {
       if (document.hidden) releasePedals();
     };
     window.addEventListener('resize', updatePortrait);
     window.addEventListener('blur', onBlur);
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('keydown', onKey, true);
     document.addEventListener('visibilitychange', onVisibility);
     void boot();
     return () => {
       window.removeEventListener('resize', updatePortrait);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('keydown', onKey, true);
       document.removeEventListener('visibilitychange', onVisibility);
       stopPreview();
       disposeGame();
@@ -1519,6 +1651,18 @@
     />
   {/if}
 
+  {#if screen === 'special'}
+    <SpecialScreen
+      {save}
+      kind={specialKind}
+      error={specialError}
+      picture={vehiclePicture}
+      onback={() => openPlay('modes')}
+      onstart={(kind, id) => void startSpecial(kind, id)}
+      onvehicle={(id) => void chooseVehicle(id)}
+    />
+  {/if}
+
   {#if screen === 'mastery'}
     <MasteryScreen {save} onback={() => openPlay('modes')} onstart={(challenge) => void startMastery(challenge)} />
   {/if}
@@ -1602,13 +1746,13 @@
   {#if screen === 'play'}
     <main class="sr-screen" data-testid="play-hub">
       {#if playStep === 'modes'}
-        <div class="sr-shell sr-play-hub" {@attach keepScroll}>
+        <div class="sr-shell sr-play-hub">
           <ScreenHead title="Choose a mode" kicker="Play" onback={() => void returnToMenu()} />
-          {#if resolveLastPlay(save)}
+          {#if quickPlayTarget(save)}
             <button class="sr-action-plate" data-testid="play-quick" onclick={() => void startQuickPlay()}>
               <span class="sr-plate-copy">
                 <strong>Quick play</strong>
-                <span>{lastPlayLabel(resolveLastPlay(save)!)}</span>
+                <span>{lastPlayLabel(quickPlayTarget(save)!)}</span>
               </span>
               <Icon name="restart" size={28} />
             </button>
@@ -1629,7 +1773,7 @@
               {#each group.boards as board}
                 <button class="sr-ticket sr-academy-entry" data-testid={`play-${board.id}`} onclick={() => openBoard(board.id)}>
                   <Icon name={board.icon} size={26} />
-                  <span><strong>{board.name}</strong><span class="sr-muted">{board.id === 'contracts' ? `${save.uncharted.contracts.length} done. ` : ''}{board.blurb}</span></span>
+                  <span><strong>{board.name}</strong><span class="sr-muted">{boardNote(board.id)}{board.blurb}</span></span>
                 </button>
               {/each}
             </div>
@@ -1764,7 +1908,7 @@
                     </button>
                   {/each}
                 </div>
-                <p class="sr-muted mt-2 text-sm">{RACE_DIFFICULTY_COPY[raceDifficulty].blurb}</p>
+                <p class="sr-muted mt-2 text-sm" data-testid="race-difficulty-help">{RACE_DIFFICULTY_COPY[raceDifficulty].blurb} Rivals drive your vehicle with your upgrades, so upgrades never decide a race.</p>
               </fieldset>
               <fieldset>
                 <legend class="sr-subhead">Opponents</legend>
@@ -1814,7 +1958,7 @@
               </dl>
               {#if setupMedals}
                 <p class="sr-medals" data-testid="setup-medals"><span class="is-gold">{setupMedals.gold} s</span><span class="is-silver">{setupMedals.silver} s</span><span class="is-bronze">{setupMedals.bronze} s</span></p>
-                <p class="sr-muted text-sm">Times to beat in the {VEHICLES[playVehicle].name}. A medal pays {MEDAL_COINS.bronze}, {MEDAL_COINS.silver}, or {MEDAL_COINS.gold} coins.</p>
+                <p class="sr-muted text-sm">Times to beat in the {VEHICLES[playVehicle].name}. A medal pays {MEDAL_COINS.bronze}, {MEDAL_COINS.silver}, or {MEDAL_COINS.gold} coins. {GOLD_HELP}</p>
               {/if}
               <div>
                 <h3 class="sr-subhead">{VEHICLES[playVehicle].name}</h3>
@@ -1860,6 +2004,7 @@
               <p class="sr-stage-name">{nextChallenge(save)?.name}</p>
               <p>{nextChallenge(save)?.blurb}</p>
               <p class="sr-muted text-sm">{medalTargets(nextChallenge(save)!)} · {nextChallenge(save)?.reward} coins</p>
+              <p class="sr-muted text-sm" data-testid="career-advice">{careerAdvice(nextChallenge(save)!)}</p>
               <UiButton variant="primary" testid="career-next-start" onclick={() => void startCareer(nextChallenge(save)!.id)}>
                 Start {nextChallenge(save)?.name}
               </UiButton>
@@ -1913,6 +2058,7 @@
                     </p>
                     <p class="sr-muted text-sm">{challenge.blurb}</p>
                     <p class="text-sm">{medalTargets(challenge)}</p>
+                    {#if challengeUnlocked(save, challenge)}<p class="sr-muted text-sm">{careerAdvice(challenge)}</p>{/if}
                     <div class="sr-node-foot">
                       <span class="sr-muted text-sm">{challenge.reward} coins{#if save.career.best[challenge.id]?.distance}{' · '}best {save.career.best[challenge.id]?.distance?.toFixed(0)} m{/if}</span>
                       <button
@@ -2013,6 +2159,14 @@
                 <p>{vehicle.name}</p>
                 <p class="sr-muted text-sm">{save.mastery[vehicle.id]?.runs ?? 0} runs · best {(save.mastery[vehicle.id]?.bestDistance ?? 0).toFixed(0)} m</p>
               </article>
+            {/each}
+          </div>
+        </section>
+        <section data-testid="special-records">
+          <h3 class="sr-subhead">Special modes</h3>
+          <div class="sr-stat-grid">
+            {#each SPECIAL_KINDS as kind}
+              <article class="sr-stat-card"><p class="sr-kicker">{SPECIAL_COPY[kind].name}</p><p class="mt-1"><strong>{specialSummary(save, kind)}</strong></p></article>
             {/each}
           </div>
         </section>
@@ -2134,10 +2288,10 @@
             <p class="sr-hud-distance" data-testid="hud-distance">{hud.distance.toFixed(0)} <span>m</span></p>
             {#if hud.mode !== 'adventure' && hud.mode !== 'practice'}<p class="sr-hud-num"><Icon name="timer" size={16} /> {hud.elapsed.toFixed(1)} s</p>{/if}
           </div>
-          <p class="sr-hud-objective">{hud.objective}</p>
+          {#if !hud.special}<p class="sr-hud-objective">{hud.objective}</p>{/if}
         {/if}
         <p class="sr-hud-sub" data-testid="hud-surface">{hud.surface}<span class="sr-hud-weather"> · {hud.weather}</span>{hud.weatherEffect ? ` · ${hud.weatherEffect}` : ''}</p>
-        {#if hud.cargoTracked || hud.cargo < 100}<p class="sr-hud-cargo" data-testid="hud-cargo">Cargo {Math.round(hud.cargo)}</p>{/if}
+        {#if !hud.special && (hud.cargoTracked || hud.cargo < 100)}<p class="sr-hud-cargo" data-testid="hud-cargo">Cargo {Math.round(hud.cargo)}</p>{/if}
         {#if hud.ghostVisible}
           <p class="sr-hud-sub" data-testid="hud-ghost"><Icon name="ghost" size={14} /> Your best run{#if hud.ghostDelta} · {hud.ghostDelta}{/if}</p>
         {/if}
@@ -2145,7 +2299,7 @@
       {#if hud.mode === 'race'}
         <div class="sr-race-strip" data-testid="race-strip">
           {#each hud.raceRacers as racer, index (racer.id)}
-            <p class={['sr-race-chip', racer.isPlayer ? 'is-player' : '']} style={`--rival:${rivalFor(racer.id)?.color ?? '#e8b423'}`}>
+            <p class={['sr-race-chip', racer.isPlayer ? 'is-player' : '']} style={`--rival:${racerColor(racer.id)}`}>
               <span>{index + 1}</span>
               <strong>{racer.name}</strong>
               <span class={racer.rushing ? 'is-rush' : ''}>{racer.finished ? 'FIN' : racer.reviving ? 'Reviving' : racer.rushing ? 'RUSH' : `${racer.remaining.toFixed(0)} m`}</span>
@@ -2159,11 +2313,14 @@
             {#each hud.mode === 'race' ? hud.raceRacers : [{ id: 'player', mark: '', progress: hud.distance, isPlayer: true }] as racer (racer.id)}
               <span
                 class={['sr-rail-mark', racer.isPlayer ? 'is-player' : '']}
-                style={`left:${Math.max(0, Math.min(100, (racer.progress / hud.finishDistance) * 100))}%;--rival:${rivalFor(racer.id)?.color ?? '#e8b423'}`}
+                style={`left:${Math.max(0, Math.min(100, (racer.progress / hud.finishDistance) * 100))}%;--rival:${racerColor(racer.id)}`}
               ></span>
             {/each}
             <span class="sr-rail-flag"><Icon name="flag" size={16} /></span>
           </div>
+        {/if}
+        {#if hud.special && screen === 'playing' && !hud.raceCountdown}
+          <SpecialPanel hud={hud.special} />
         {/if}
         {#if hud.goal && screen === 'playing' && !hud.raceCountdown && hud.raceRevival <= 0}
           <GoalCard goal={hud.goal} />
@@ -2237,6 +2394,23 @@
         onlostpointercapture={() => setPedal('brake', false)}
       ><Icon name="brake" size={26} /> Brake</button>
       <div class="sr-dash">
+        {#if hud.power}
+          <div class="sr-item-slot">
+            {#each hud.power.active as item (item.kind)}
+              <span class="sr-item-live" style={`--item:${itemColor(item.kind)};--left:${Math.round(item.share * 100)}%`} title={POWER_UPS[item.kind].name}><Icon name={item.kind} size={20} /></span>
+            {/each}
+            <button
+              class={['sr-item', hud.power.held ? 'is-ready' : '']}
+              style={hud.power.held ? `--item:${itemColor(hud.power.held)}` : ''}
+              data-testid="item-button"
+              aria-label={hud.power.held ? `Use ${POWER_UPS[hud.power.held].name}` : 'Item slot, empty'}
+              disabled={!hud.power.held}
+              onpointerdown={(e) => { e.preventDefault(); game?.setTouchItem(true); }}
+            >
+              {#if hud.power.held}<Icon name={hud.power.held} size={26} /><span>{POWER_UPS[hud.power.held].name}</span><small>{touchPlay ? 'Tap' : 'F'}</small>{:else}<span>Empty slot</span>{/if}
+            </button>
+          </div>
+        {/if}
         {#if hud.abilityEnabled}
           <div class="sr-boost-slot" data-testid="hud-ability">
             <button
@@ -2287,8 +2461,8 @@
         onlostpointercapture={() => setPedal('gas', false)}
       ><Icon name="gas" size={26} /> Gas</button>
     </div>
-    {#if hud.distance < 4 && hud.elapsed < 12}
-      <p class="sr-keys">{CONTROL_LAYOUTS[save.settings.controlLayout].label} to drive{#if hud.abilityEnabled}{' · '}Q ability{/if}{#if hud.rushEnabled}{' · '}E Rush{/if} · Esc pause</p>
+    {#if !touchPlay && hud.distance < 4 && hud.elapsed < 12}
+      <p class="sr-keys" data-testid="key-hint">{CONTROL_LAYOUTS[save.settings.controlLayout].label} to drive{#if hud.abilityEnabled}{' · '}Q ability{/if}{#if hud.rushEnabled}{' · '}E Rush{/if}{#if hud.power}{' · '}F item{/if} · Esc pause</p>
     {/if}
     {#if hud.rushActive}<div class="sr-rush-frame" aria-hidden="true"></div>{/if}
   {/if}
@@ -2299,6 +2473,19 @@
       <div>
         <button class="sr-btn sr-btn-primary" data-testid="target-finish" onclick={() => game?.endAdventureForResults()}>Finish</button>
         <button class="sr-btn" data-testid="target-continue" onclick={() => (targetSeen = true)}>Keep driving</button>
+      </div>
+    </div>
+  {/if}
+
+  {#if hud.fork && screen === 'playing' && !photoHudHidden}
+    <div class="sr-fork" role="group" aria-label="Fork ahead" data-testid="fork-banner">
+      <p><strong>Fork in {hud.fork.metres} m</strong> <span>Marked trail if you do not choose</span></p>
+      <div>
+        {#each ROUTE_PREVIEWS as route, index}
+          <button class={`is-${route.id}`} data-testid={`fork-${route.id}`} onpointerdown={(e) => { e.preventDefault(); game?.chooseFork(route.id); }} onclick={() => game?.chooseFork(route.id)}>
+            {#if !touchPlay}<kbd>{index + 1}</kbd>{/if}<strong>{route.title}</strong><small>{route.risk} risk · {route.reward}</small>
+          </button>
+        {/each}
       </div>
     </div>
   {/if}
@@ -2348,14 +2535,14 @@
         {#if !confirmRestart}
           <UiButton block testid="restart-button" onclick={() => (confirmRestart = true)}>Restart</UiButton>
         {:else}
-          <p class="text-sm">{hud.mode === 'race' ? 'Restart this race? Current standings and time will be lost.' : 'Restart this run? Current distance and time will be lost.'}</p>
-          <UiButton variant="danger" block testid="restart-confirm" onclick={restartRun}>Confirm restart</UiButton>
+          <p class="text-sm">{runContext.special?.kind === 'elimination' ? 'Race on a new ridge? Leaving this one counts as going out.' : runContext.special?.kind === 'treasure' ? 'Restart this trip? Finds since the start go back into the ground.' : hud.mode === 'race' ? 'Restart this race? Current standings and time will be lost.' : 'Restart this run? Current distance and time will be lost.'}</p>
+          <UiButton variant="danger" block testid="restart-confirm" onclick={() => void restartRun()}>Confirm restart</UiButton>
           <UiButton block onclick={() => (confirmRestart = false)}>Cancel</UiButton>
         {/if}
         <UiButton block testid="photo-open" onclick={openPhoto}><Icon name="camera" /> Photo mode</UiButton>
         <UiButton block onclick={() => { game?.suspend(); openSettings('paused'); }}>Settings</UiButton>
-        {#if runContext.festival || runContext.expedition || runContext.contractId || runContext.masteryId || runContext.lab}
-          <UiButton block testid="pause-activity" onclick={() => { if (game && hud.mode === 'adventure' && game.endAdventureForResults()) return; if (game) void persist(game.currentSave()); leaveGameplay(runContext.festival ? 'festival' : runContext.expedition ? 'expedition' : runContext.contractId ? 'contracts' : runContext.masteryId ? 'mastery' : 'lab'); }}>{runContext.festival ? 'Back to Festival' : runContext.expedition ? 'Back to Expedition' : runContext.contractId ? 'Back to Contracts' : runContext.masteryId ? 'Back to Mastery' : 'Back to Lab'}</UiButton>
+        {#if runContext.festival || runContext.expedition || runContext.contractId || runContext.masteryId || runContext.lab || runContext.special}
+          <UiButton block testid="pause-activity" onclick={() => { if (game && hud.mode === 'adventure' && !runContext.special && game.endAdventureForResults()) return; if (game) void persist(game.currentSave()); leaveGameplay(runContext.festival ? 'festival' : runContext.expedition ? 'expedition' : runContext.contractId ? 'contracts' : runContext.masteryId ? 'mastery' : runContext.special ? 'special' : 'lab'); }}>{runContext.festival ? 'Back to Festival' : runContext.expedition ? 'Back to Expedition' : runContext.contractId ? 'Back to Contracts' : runContext.masteryId ? 'Back to Mastery' : runContext.special ? `Back to ${SPECIAL_COPY[runContext.special.kind].name}` : 'Back to Lab'}</UiButton>
         {:else if hud.mode === 'race' && !cupRace}
           <UiButton block onclick={() => { if (game) void persist(game.currentSave()); leaveGameplay('play'); }}>Race settings</UiButton>
         {:else if save.selectedChallenge}
@@ -2364,7 +2551,7 @@
         {#if !confirmLeave}
           <UiButton block testid="return-menu" onclick={() => (confirmLeave = true)}>Return to Main Menu</UiButton>
         {:else}
-          <p class="text-sm">{hud.mode === 'race' ? 'Return to the main menu? This unfinished race will end without a finish award.' : 'Return to the main menu? This unfinished run will settle with the distance already driven.'}</p>
+          <p class="text-sm">{runContext.special?.kind === 'elimination' ? 'Return to the main menu? Leaving now counts as going out.' : runContext.special && hud.mode !== 'race' ? 'Return to the main menu? This run settles with what you have so far.' : hud.mode === 'race' ? 'Return to the main menu? This unfinished race will end without a finish award.' : 'Return to the main menu? This unfinished run will settle with the distance already driven.'}</p>
           <UiButton variant="danger" block testid="return-menu-confirm" onclick={() => { if (game) void persist(game.currentSave()); leaveGameplay('menu'); }}>Confirm return</UiButton>
           <UiButton block testid="return-menu-cancel" onclick={() => (confirmLeave = false)}>Cancel</UiButton>
         {/if}
@@ -2372,17 +2559,29 @@
     </Dialog>
   {/if}
 
-  {#if screen === 'results' && result}
+  {#if screen === 'results' && result?.special}
+    {#snippet unlocks()}{@render achievementList(result?.newAchievements ?? [])}{/snippet}
+    <SpecialResults
+      run={result}
+      special={result.special}
+      currency={save.currency}
+      {unlocks}
+      onagain={() => void specialAgain()}
+      onboard={() => leaveGameplay('special')}
+      ongarage={() => { game?.suspend(); openGarage(); }}
+      onmenu={() => leaveGameplay('menu')}
+    />
+  {:else if screen === 'results' && result}
     <div class="sr-dialog-scrim" data-testid="results-screen">
       <div class={['sr-results', result.reason === 'finish' ? 'is-finish' : '', won ? 'is-win' : '']}>
         <header class="sr-results-head">
           <div>
             {#if result.mode === 'race'}
-              <p class="sr-kicker">Bot Race · {result.raceDifficulty} · {result.raceDistance?.toFixed(0)} m</p>
-              <h2 class="sr-heading">{won ? 'Victory' : result.reason === 'finish' ? `Place ${result.racePlace}` : 'Race over'}</h2>
+              <p class="sr-kicker">{cupOver ? `Last race: ${result.reason === 'finish' ? `place ${result.racePlace}` : 'not finished'} · ` : 'Bot Race · '}{result.raceDifficulty} · {result.raceDistance?.toFixed(0)} m</p>
+              <h2 class="sr-heading" data-testid="results-heading">{cupOver ? (save.championship.trophyAwarded ? 'Summit Cup won' : 'Cup complete') : won ? 'Victory' : result.reason === 'finish' ? `Place ${result.racePlace}` : 'Race over'}</h2>
             {:else}
               <p class="sr-kicker">{MODES[result.mode].name} · {BIOMES[result.biome].name}</p>
-              <h2 class="sr-heading">{result.activity && !result.activity.cleared && result.activity.kind !== 'lab' ? 'Not this time' : result.reason === 'finish' ? (result.mode === 'adventure' ? 'Ridge complete' : 'Course complete') : result.practice ? 'Practice over' : result.newBest ? 'New best' : 'Run over'}</h2>
+              <h2 class="sr-heading" data-testid="results-heading">{result.activity && !result.activity.cleared && result.activity.kind !== 'lab' ? 'Not this time' : result.reason === 'finish' ? (result.mode === 'adventure' ? 'Ridge complete' : 'Course complete') : result.practice ? 'Practice over' : result.newBest ? 'New best' : 'Run over'}</h2>
               <p class="sr-muted">
                 {runReason(result)}{result.practice ? ' Practice awards no coins.' : ''}
               </p>
@@ -2417,7 +2616,7 @@
           <p class={['sr-results-activity', result.challengeComplete ? 'is-cleared' : '']}><Icon name="career" size={22} /><strong>{result.challengeComplete ? 'Challenge complete' : 'Challenge not yet complete'}</strong><span>{result.objectiveProgress}</span></p>
         {/if}
 
-        {#if cupRace && save.championship.status === 'complete'}
+        {#if cupOver}
           <section class={['sr-ceremony', save.championship.trophyAwarded ? 'is-won' : '']} data-testid="cup-ceremony">
             <span class="sr-cup-lift"><Icon name="trophy" size={74} /></span>
             <div>
@@ -2458,10 +2657,10 @@
               <p class="sr-kicker">Distance</p>
               <p class="sr-results-distance">{result.distance.toFixed(0)} <span>m</span></p>
               {#if result.newBest}
-                <p class="sr-results-flag">{result.mode === 'adventure' && result.distance + 0.5 < result.bestDistance ? 'Best with this vehicle here' : 'New best'}</p>
+                <p class="sr-results-flag">New best</p>
               {/if}
               {#if result.mode === 'adventure' || result.mode === 'practice'}
-                <p class="sr-muted text-sm">Best {result.bestDistance.toFixed(0)} m</p>
+                <p class="sr-muted text-sm" data-testid="results-best">{#if result.mode === 'practice'}Longest drive {result.bestDistance.toFixed(0)} m{:else}Best in {BIOMES[result.biome].name} with the {VEHICLES[save.selectedVehicle].name} {result.bestDistance.toFixed(0)} m{#if result.longestElsewhere}{' · '}longest drive anywhere {result.longestElsewhere.toFixed(0)} m{/if}{/if}</p>
               {:else}
                 <p class="sr-muted flex items-center gap-2 text-sm"><Icon name="medal" size={16} /> {result.elapsed.toFixed(1)} s · {medalLabel(result.medal)} · Best {result.bestTime != null ? `${result.bestTime.toFixed(1)} s` : '—'}</p>
               {/if}
@@ -2494,7 +2693,7 @@
               <div><dt>Your time</dt><dd>{formatRaceTime(result.elapsed, result.reason === 'finish')}</dd></div>
               <div><dt>Best time</dt><dd>{result.raceBestTime != null ? `${result.raceBestTime.toFixed(2)} s` : '—'}{#if result.raceNewBest}<small>New best</small>{/if}</dd></div>
             {:else}
-              <div><dt>Landings</dt><dd>{result.cleanLandings}</dd></div>
+              <div title={CLEAN_LANDING_HELP}><dt>Clean landings</dt><dd>{result.cleanLandings}</dd></div>
               <div><dt>Flips</dt><dd>{result.flips}</dd></div>
               {#if result.cargoTracked || (result.cargo != null && result.cargo < 100)}<div><dt>Cargo</dt><dd>{Math.round(result.cargo ?? 100)}</dd></div>{/if}
             {/if}
@@ -2510,7 +2709,9 @@
               {#each [['Trail goals', result.goalBonus], ['Medal', result.medalBonus], ['Airtime', result.airtimeBonus], ['Flips', result.flipBonus], ['Clean landings', result.landingBonus], ['Stunt chains', result.stuntBonus], ['Apex flow', result.flowBonus], ['Career reward', result.careerBonus], ['Daily reward', result.rotationBonus], ['Weekly reward', result.weeklyBonus]] as [label, coins]}
                 {#if coins}<p class="sr-results-line"><span>{label}</span><span class="sr-num">{coins}</span></p>{/if}
               {/each}
+              {#if result.repeatCut}<p class="sr-results-line" data-testid="results-repeat"><span>Repeat of a known course</span><span class="sr-num">-{result.repeatCut}</span></p>{/if}
             </details>
+            {#if result.repeatCut}<p class="sr-muted text-sm">This vehicle has driven this course before, so the run paid half. A better time, a better medal, or a new course pays in full.</p>{/if}
           {/if}
         </div>
 
@@ -2620,7 +2821,7 @@
               </div>
               {#if save.unlockedVehicles.includes(previewVehicle)}
                 <p class="sr-muted text-sm">{save.mastery[previewVehicle]?.runs ?? 0} runs · best {(save.mastery[previewVehicle]?.bestDistance ?? 0).toFixed(0)} m</p>
-                <button class={['sr-btn sr-btn-block', save.selectedVehicle === previewVehicle ? '' : 'sr-btn-primary']} disabled={save.selectedVehicle === previewVehicle} onclick={() => void chooseVehicle(previewVehicle)}>
+                <button class={['sr-btn sr-btn-block', save.selectedVehicle === previewVehicle ? '' : 'sr-btn-primary']} data-testid="garage-drive" disabled={save.selectedVehicle === previewVehicle} onclick={() => void chooseVehicle(previewVehicle)}>
                   {save.selectedVehicle === previewVehicle ? 'Selected' : 'Select'}
                 </button>
               {:else}
@@ -2664,17 +2865,18 @@
                 </button>
               {/each}
               </div>
-              <h3 class="sr-subhead">Paint</h3>
+              <h3 class="sr-subhead">Paint <span class="sr-muted" data-testid="paint-target">for the {VEHICLES[paintVehicle].name}. Each vehicle keeps its own.</span></h3>
               <div class="sr-tiles">
                 {#each Object.values(PAINTS) as paint}
                   <button
-                    class={['sr-tile', save.cosmetics.paint === paint.id ? 'is-selected' : '']}
-                    aria-pressed={save.cosmetics.paint === paint.id}
+                    class={['sr-tile', paintFor(save, paintVehicle) === paint.id ? 'is-selected' : '']}
+                    aria-pressed={paintFor(save, paintVehicle) === paint.id}
+                    data-testid={`paint-${paint.id}`}
                     disabled={!save.cosmetics.unlockedPaints.includes(paint.id) && !canBuyPaint(save, paint.id)}
                     onclick={() => void choosePaint(paint.id)}
                   >
-                    <span class="sr-swatch" style={`background:${paintHex(paint.id, save.selectedVehicle)}`}></span>
-                    <strong>{paint.name}</strong>{#if !save.cosmetics.unlockedPaints.includes(paint.id)}<small>{paint.cost > 0 ? `${paint.cost} coins` : 'Mastery'}</small>{/if}
+                    <span class="sr-swatch" style={`background:${paintHex(paint.id, paintVehicle)}`}></span>
+                    <strong>{paint.name}</strong>{#if !save.cosmetics.unlockedPaints.includes(paint.id)}<small>{paintSource(paint.id)}</small>{/if}
                   </button>
                 {/each}
               </div>
@@ -2703,7 +2905,7 @@
                 <div class="sr-tiles">
                   {#each Object.values(ACCESSORIES) as item}
                     <button class={['sr-tile', save.cosmetics.accessory === item.id ? 'is-selected' : '']} aria-pressed={save.cosmetics.accessory === item.id} data-testid={`accessory-${item.id}`} disabled={!save.cosmetics.unlockedAccessories.includes(item.id) && !canBuyAccessory(save, item.id)} onclick={() => void chooseAccessory(item.id)}>
-                      <strong>{item.name}</strong>{#if !save.cosmetics.unlockedAccessories.includes(item.id)}<small>{item.cost} coins</small>{/if}
+                      <strong>{item.name}</strong>{#if !save.cosmetics.unlockedAccessories.includes(item.id)}<small>{item.cost > 0 || item.id === 'none' ? `${item.cost} coins` : 'Complete a relic set'}</small>{/if}
                     </button>
                   {/each}
                 </div>
@@ -2724,7 +2926,7 @@
                   {/each}
                 </div>
                 <h3 class="sr-subhead">Trophies</h3>
-                <p class="text-sm">{save.trophies.includes('summit-cup') ? 'Summit Cup, on the workshop shelf.' : 'None yet. Win the championship to put the Summit Cup in your workshop.'}</p>
+                <p class="text-sm" data-testid="trophy-list">{save.trophies.length ? `${[...save.trophies].sort((a, b) => Number(b === 'summit-cup') - Number(a === 'summit-cup')).map(trophyName).join(', ')}. ${save.trophies.includes('summit-cup') ? 'The cup stands on the tool chest in your workshop.' : 'Win the championship to add the Summit Cup.'}` : 'None yet. Win the championship to put the Summit Cup in your workshop.'}</p>
               </section>
             {/if}
           </section>
@@ -2877,7 +3079,7 @@
   {/if}
 
   {#if showRotateHint}
-    <div class="sr-rotate-hint" data-testid="rotate-hint">
+    <div class={['sr-rotate-hint', hud.special ? 'is-low' : '']} data-testid="rotate-hint">
       <p class="flex-1">Turn the phone sideways for a wider view.</p>
       <button class="pointer-events-auto sr-btn min-h-11 px-3" type="button" onclick={() => (rotateHintDismissed = true)}>Dismiss</button>
     </div>

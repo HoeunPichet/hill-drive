@@ -17,6 +17,8 @@ export function resetTimestep(state: TimestepState): void {
 export function consumeTimestep(
   state: TimestepState,
   nowMs: number,
+  /** Share of real time that reaches the simulation. A time warp lowers it. */
+  scale = 1,
 ): { steps: number; alpha: number; frameDt: number } {
   if (state.lastTime === null) {
     state.lastTime = nowMs;
@@ -28,7 +30,7 @@ export function consumeTimestep(
   if (frameDt > MAX_FRAME_DT) frameDt = MAX_FRAME_DT;
   if (frameDt < 0) frameDt = 0;
 
-  state.accumulator += frameDt;
+  state.accumulator += frameDt * scale;
   let steps = 0;
   while (state.accumulator >= PHYSICS_DT && steps < MAX_CATCHUP_STEPS) {
     state.accumulator -= PHYSICS_DT;

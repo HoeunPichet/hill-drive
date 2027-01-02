@@ -1,4 +1,4 @@
-import type { BiomeId, SurfaceId } from '../../shared/types';
+import type { BiomeId, SurfaceId, VehicleArchetype } from '../../shared/types';
 import { createMusic, type MusicPlayer } from './music';
 
 export interface AudioEngine {
@@ -6,8 +6,21 @@ export interface AudioEngine {
   setVolume: (master: number, mute: boolean, music?: number, effects?: number) => void;
   setBiome: (biome: BiomeId) => void;
   engine: (speed: number, throttle: number, playing: boolean, slip?: number, brake?: number, surface?: SurfaceId) => void;
-  pickup: (kind: 'coin' | 'fuel') => void;
+  pickup: (kind: 'coin' | 'fuel' | 'item') => void;
+  /** Detector ping. Higher when the find is closer. */
+  ping: (strength: number) => void;
+  /** Something broke, or a racer went out. */
+  loss: () => void;
+  /** Engine note of the vehicle: combustion with gears, or an electric whine. */
+  setVoice: (voice: EngineVoice) => void;
   land: (impact: number) => void;
+  /** A landing along the slope. Each one in a row sounds higher. */
+  perfect: (streak: number) => void;
+  crash: () => void;
+  /** Wood or stone under a big wheel. */
+  crunch: () => void;
+  /** A rival went by. */
+  passed: () => void;
   rush: () => void;
   /** The Rush meter is full. */
   ready: () => void;
@@ -21,6 +34,39 @@ export interface AudioEngine {
   ui: () => void;
   setPlaying: (playing: boolean) => void;
   dispose: () => void;
+}
+
+export interface EngineVoice {
+  /** Multiplies the whole note. Above 1 is a small, high engine. */
+  pitch: number;
+  /** Speed in m/s at which each gear ends. Empty for an electric motor. */
+  gears: number[];
+}
+
+export const ENGINE_VOICES: Record<VehicleArchetype, EngineVoice> = {
+  jeep: { pitch: 1, gears: [5, 10, 15, 20] },
+  buggy: { pitch: 1.18, gears: [5, 9, 13, 18] },
+  crawler: { pitch: 0.82, gears: [3.5, 7, 11, 16] },
+  rally: { pitch: 1.22, gears: [5, 9, 13, 17, 22] },
+  monster: { pitch: 0.66, gears: [6, 12, 18] },
+  bike: { pitch: 1.62, gears: [4.5, 8.5, 12.5, 17] },
+  'adventure-bike': { pitch: 1.4, gears: [5, 10, 15, 20] },
+  modern: { pitch: 1.28, gears: [5.5, 10, 15, 21] },
+  suv: { pitch: 0.92, gears: [5.5, 11, 17] },
+  pickup: { pitch: 0.76, gears: [5, 10, 15, 20] },
+  electric: { pitch: 1.9, gears: [] },
+};
+
+/** Engine note in Hz. It climbs through each gear and drops at the change. An electric motor only climbs. */
+export function engineNote(voice: EngineVoice, speed: number, throttle: number): number {
+  const pace = Math.abs(speed);
+  if (voice.gears.length === 0) return voice.pitch * (52 + Math.min(150, pace * 6.2) + throttle * 10);
+  const gear = voice.gears.findIndex((end) => pace < end);
+  const index = gear < 0 ? voice.gears.length : gear;
+  const from = index === 0 ? 0 : voice.gears[index - 1]!;
+  const to = voice.gears[index] ?? from + 7;
+  const through = Math.min(1, (pace - from) / (to - from));
+  return voice.pitch * (58 + index * 9 + through * (index === 0 ? 62 : 48) + throttle * 30);
 }
 
 const BIOME_AMBIENCE: Record<BiomeId, number> = {
@@ -51,6 +97,10 @@ export function createAudioEngine(): AudioEngine {
   let slipGain: GainNode | null = null;
   let brakeOsc: OscillatorNode | null = null;
   let brakeGain: GainNode | null = null;
+  let wind: AudioBufferSourceNode | null = null;
+  let windGain: GainNode | null = null;
+  let windTone: BiquadFilterNode | null = null;
+  let voice: EngineVoice = ENGINE_VOICES.jeep;
   let music: MusicPlayer | null = null;
   let ambienceOsc: OscillatorNode | null = null;
   let ambienceGain: GainNode | null = null;
@@ -113,6 +163,24 @@ export function createAudioEngine(): AudioEngine {
     brakeOsc.connect(brakeGain);
     brakeGain.connect(effectsBus);
     brakeOsc.start();
+
+    // One second of noise in a loop. The air gets louder with speed, which a steady engine note cannot show.
+    const air = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const samples = air.getChannelData(0);
+    for (let i = 0; i < samples.length; i += 1) samples[i] = Math.random() * 2 - 1;
+    wind = ctx.createBufferSource();
+    wind.buffer = air;
+    wind.loop = true;
+    windTone = ctx.createBiquadFilter();
+    windTone.type = 'bandpass';
+    windTone.frequency.value = 500;
+    windTone.Q.value = 0.7;
+    windGain = ctx.createGain();
+    windGain.gain.value = 0;
+    wind.connect(windTone);
+    windTone.connect(windGain);
+    windGain.connect(effectsBus);
+    wind.start();
 
     music = createMusic(ctx, musicBus);
     music.setBiome(biome);
@@ -184,7 +252,10 @@ export function createAudioEngine(): AudioEngine {
         return;
       }
       playing = isPlaying;
-      const rpm = 58 + Math.min(108, Math.abs(speed) * 5.1) + throttle * 34;
+      const rpm = engineNote(voice, speed, throttle);
+      const rushOfAir = Math.min(1, Math.max(0, Math.abs(speed) - 7) / 18);
+      windGain?.gain.setTargetAtTime(isPlaying ? 0.05 * rushOfAir * rushOfAir : 0, audio.currentTime, 0.12);
+      windTone?.frequency.setTargetAtTime(380 + rushOfAir * 900, audio.currentTime, 0.15);
       engineOsc.frequency.setTargetAtTime(rpm, audio.currentTime, 0.045);
       engineHarmonic.frequency.setTargetAtTime(rpm * 2.02, audio.currentTime, 0.05);
       const target = isPlaying ? 0.014 + throttle * 0.03 + Math.min(0.022, Math.abs(speed) * 0.0011) : 0;
@@ -199,11 +270,41 @@ export function createAudioEngine(): AudioEngine {
     },
     pickup(kind) {
       if (kind === 'coin') beep(880, 0.09, 'triangle', 0.05);
-      else beep(420, 0.14, 'square', 0.04);
+      else if (kind === 'item') {
+        beep(660, 0.08, 'triangle', 0.05);
+        beep(990, 0.14, 'triangle', 0.04);
+      } else beep(420, 0.14, 'square', 0.04);
+    },
+    ping(strength) {
+      beep(520 + strength * 620, 0.06, 'sine', 0.05);
+    },
+    loss() {
+      beep(190, 0.2, 'sawtooth', 0.04);
+      beep(120, 0.28, 'triangle', 0.05);
     },
     land(impact) {
       beep(78 + impact * 16, 0.14, 'sine', Math.min(0.09, 0.024 + impact * 0.011));
       beep(46 + impact * 8, 0.18, 'triangle', Math.min(0.05, 0.012 + impact * 0.006));
+    },
+    setVoice(next) {
+      voice = next;
+    },
+    perfect(streak) {
+      const lift = 2 ** (Math.min(8, Math.max(0, streak - 1)) / 12);
+      chime([494 * lift, 740 * lift], 0.05, 'triangle', 0.05);
+    },
+    crash() {
+      beep(92, 0.34, 'sawtooth', 0.07);
+      beep(61, 0.4, 'triangle', 0.09, 0.02);
+      beep(1180, 0.07, 'square', 0.018, 0.09);
+      beep(870, 0.09, 'square', 0.016, 0.2);
+    },
+    crunch() {
+      beep(150, 0.09, 'sawtooth', 0.05);
+      beep(104, 0.14, 'square', 0.03, 0.03);
+    },
+    passed() {
+      chime([440, 330], 0.08, 'sawtooth', 0.022);
     },
     rush() {
       beep(240, 0.08, 'sawtooth', 0.04);
@@ -254,6 +355,7 @@ export function createAudioEngine(): AudioEngine {
         slipOsc?.stop();
         brakeOsc?.stop();
         ambienceOsc?.stop();
+        wind?.stop();
       } catch {
         /* already stopped */
       }
@@ -264,6 +366,9 @@ export function createAudioEngine(): AudioEngine {
       slipGain?.disconnect();
       brakeOsc?.disconnect();
       brakeGain?.disconnect();
+      wind?.disconnect();
+      windTone?.disconnect();
+      windGain?.disconnect();
       music?.dispose();
       ambienceOsc?.disconnect();
       ambienceGain?.disconnect();
@@ -282,6 +387,9 @@ export function createAudioEngine(): AudioEngine {
       slipGain = null;
       brakeOsc = null;
       brakeGain = null;
+      wind = null;
+      windTone = null;
+      windGain = null;
       music = null;
       ambienceOsc = null;
       ambienceGain = null;

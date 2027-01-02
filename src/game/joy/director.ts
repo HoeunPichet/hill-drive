@@ -27,12 +27,15 @@ const WARN_DISTANCE = 42;
 /** Endless runs end on fuel long before this. */
 const ENDLESS_LENGTH = 6000;
 const FIRST_BAND = 110;
+const LAUNCH_FROM = 320;
 
 interface KindRule {
   name: string;
   warning: string;
   length: number;
   targetRatio: number;
+  /** Target in a boss duel, where a goal has to ask for more than holding the gas. */
+  strictRatio?: number;
   coins: number;
 }
 
@@ -41,14 +44,16 @@ const RULES: Record<Exclude<EncounterKind, 'hazard'>, KindRule> = {
     name: 'Power climb',
     warning: 'Climb ahead. Save a boost for the steep part.',
     length: 26,
-    targetRatio: 0.86,
+    targetRatio: 0.68,
+    strictRatio: 0.86,
     coins: 24,
   },
   shortcut: {
     name: 'Speed trap',
     warning: 'Downhill speed trap. Build speed before the drop.',
     length: 26,
-    targetRatio: 1.1,
+    targetRatio: 0.94,
+    strictRatio: 1.1,
     coins: 20,
   },
   stunt: {
@@ -69,13 +74,14 @@ const RULES: Record<Exclude<EncounterKind, 'hazard'>, KindRule> = {
     name: 'Rival sprint',
     warning: 'A rival is waiting. Beat them to the far gate.',
     length: 64,
-    targetRatio: 1,
+    targetRatio: 0.86,
+    strictRatio: 1,
     coins: 28,
   },
 };
 
 /** A floor that only stops the zone from being crawled. The test is keeping the wheels from spinning. */
-const HAZARD_TARGET = 0.35;
+export const HAZARD_TARGET = 0.35;
 const HAZARD_COINS = 14;
 
 export interface EncounterOptions {
@@ -85,6 +91,8 @@ export interface EncounterOptions {
   fixedCourse?: boolean;
   /** Contracts, mastery trials, Summit Lab, and the driving academy may add jumps so air and landing goals stay possible. */
   allowJumps?: boolean;
+  /** Boss duels: speed goals ask for more. */
+  strict?: boolean;
 }
 
 function jumpsAllowed(mode: ModeId, fixedCourse: boolean, allowJumps: boolean): boolean {
@@ -116,6 +124,16 @@ export function encountersForCourse(seed: number, biome: BiomeId, mode: ModeId, 
   let hazardPassed = false;
   let freeFrom = 0;
 
+  // Endless opens with a jump when the ground allows one, so the first fun does not wait for the first goal.
+  if (mode === 'adventure' && jumps && !options.allowJumps) {
+    const site = siteFor('stunt', 44, 84, seed, biome, mode);
+    if (site != null && (site - 10 > first.endX || site + lengthOf('stunt') + 10 < first.startX)) {
+      encounters.push(goalEncounter(biome, 'stunt', site));
+      history.push('stunt');
+      freeFrom = site + lengthOf('stunt') + 14;
+    }
+  }
+
   for (let index = 0, x = FIRST_BAND; x < end; index += 1, x += band) {
     if (!hazardPassed && x > first.endX) {
       history.push('hazard');
@@ -132,13 +150,13 @@ export function encountersForCourse(seed: number, biome: BiomeId, mode: ModeId, 
     const fresh = fitting.filter((item) => !history.slice(-2).includes(item.kind));
     const pool = fresh.length > 0 ? fresh : fitting;
     const roll = hash2(index + 7, seed + 611);
-    // Ground that is even enough for a jump is rare, so a jump gets first call on it half of the time.
-    const jump = roll < 0.5 ? pool.find((item) => item.kind === 'stunt') : undefined;
+    // Ground that is even enough for a jump is rare, so a jump gets first call on it most of the time.
+    const jump = roll < (mode === 'adventure' ? 0.75 : 0.5) ? pool.find((item) => item.kind === 'stunt') : undefined;
     const picked = jump ?? pool[Math.floor(roll * pool.length)]!;
     encounters.push(
       picked.kind === 'hazard'
         ? hazardEncounter({ ...first, id: `${biome}-event-${Math.round(picked.x)}`, startX: picked.x, endX: picked.x + 28, warnX: picked.x - WARN_DISTANCE }, biome)
-        : goalEncounter(biome, picked.kind, picked.x),
+        : goalEncounter(biome, picked.kind, picked.x, options.strict),
     );
     history.push(picked.kind);
     freeFrom = picked.x + lengthOf(picked.kind) + 14;
@@ -194,7 +212,7 @@ function hazardEncounter(event: CourseEvent, biome: BiomeId): Encounter {
   };
 }
 
-function goalEncounter(biome: BiomeId, kind: Exclude<EncounterKind, 'hazard'>, x: number): Encounter {
+function goalEncounter(biome: BiomeId, kind: Exclude<EncounterKind, 'hazard'>, x: number, strict = false): Encounter {
   const rule = RULES[kind];
   return {
     id: `${biome}-${kind}-${Math.round(x)}`,
@@ -206,7 +224,7 @@ function goalEncounter(biome: BiomeId, kind: Exclude<EncounterKind, 'hazard'>, x
     endX: x + rule.length,
     warnX: x - WARN_DISTANCE,
     gripScale: 1,
-    targetRatio: rule.targetRatio,
+    targetRatio: strict ? (rule.strictRatio ?? rule.targetRatio) : rule.targetRatio,
     coins: rule.coins,
   };
 }
@@ -242,7 +260,7 @@ function roughness(x: number, length: number, seed: number, biome: BiomeId, mode
 
 /** A jump needs an even run-up and a landing that does not climb into the vehicle. */
 function jumpScore(x: number, seed: number, biome: BiomeId, mode: ModeId): number {
-  if (roughness(x - 8, 8 + JUMP_LENGTH, seed, biome, mode) > 0.15) return 0;
+  if (roughness(x - 8, 8 + JUMP_LENGTH, seed, biome, mode) > (mode === 'adventure' ? 0.21 : 0.15)) return 0;
   let climb = 0;
   let drop = 0;
   for (let dx = JUMP_LENGTH; dx <= JUMP_LENGTH + 22; dx += 2) {
@@ -256,7 +274,10 @@ function jumpScore(x: number, seed: number, biome: BiomeId, mode: ModeId): numbe
 
 /** The solid jumps that belong to the Big jump encounters. Terrain, colliders, and bots all see the same ones. */
 export function jumpsFromEncounters(encounters: Encounter[], seed: number, mode: ModeId, launch = false): Obstacle[] {
-  return encounters.filter((item) => item.kind === 'stunt').map((item) => jumpObstacle(item.startX + 3, seed, item.biome, mode, launch));
+  // Past the first stretch, Endless jumps throw the vehicle instead of rolling it over a hump. A driver who is still
+  // learning to ease off meets the gentle ones first.
+  const throws = (x: number) => launch || (mode === 'adventure' && x > LAUNCH_FROM);
+  return encounters.filter((item) => item.kind === 'stunt').map((item) => jumpObstacle(item.startX + 3, seed, item.biome, mode, throws(item.startX)));
 }
 
 /** Course obstacles for a chunk, without the ones a jump or its landing would collide with. */

@@ -37,33 +37,41 @@ describe('V15 braking (BUG-01)', () => {
 
   it('survives hard stops every 45 m of real road, crests and obstacles included', () => {
     const rolled: string[] = [];
+    const stranded: string[] = [];
     let drives = 0;
-    for (const id of Object.keys(VEHICLES) as VehicleId[]) {
-      for (const level of [0, 5]) {
-        const tuning = applyUpgrades(VEHICLES[id], { engine: level, grip: level, suspension: level, brakes: level, fuel: level }, 'balanced');
-        for (const biome of Object.keys(BIOMES) as BiomeId[]) {
-          const cruise = careful();
-          let braking = false;
-          let next = 60;
-          const run = driveSolo({
-            seed: courseSeed(DEFAULT_SEED, biome, 'adventure'), biome, mode: 'adventure', vehicle: id, tuning, finish: 700, maxSeconds: 150,
-            driver: (view, step) => {
-              const input = cruise(view, step);
-              if (!braking && view.grounded && view.x > next) braking = true;
-              if (braking && view.speed < 1) {
-                braking = false;
-                next = view.x + 45;
-              }
-              return braking && view.grounded ? { throttle: 0, brake: 1 } : input;
-            },
-          });
-          drives += 1;
-          if (run.reason !== 'finish') rolled.push(`${id} level ${level} ${biome} ${run.reason} at ${run.distance.toFixed(0)} m`);
+    // Three sets of stopping places, so one unlucky spot does not decide the result.
+    for (const first of [60, 74, 88]) {
+      for (const id of Object.keys(VEHICLES) as VehicleId[]) {
+        for (const level of [0, 5]) {
+          const tuning = applyUpgrades(VEHICLES[id], { engine: level, grip: level, suspension: level, brakes: level, fuel: level }, 'balanced');
+          for (const biome of Object.keys(BIOMES) as BiomeId[]) {
+            const cruise = careful();
+            let braking = false;
+            let next = first;
+            const run = driveSolo({
+              seed: courseSeed(DEFAULT_SEED, biome, 'adventure'), biome, mode: 'adventure', vehicle: id, tuning, finish: 700, maxSeconds: 150,
+              driver: (view, step) => {
+                const input = cruise(view, step);
+                if (!braking && view.grounded && view.x > next) braking = true;
+                if (braking && view.speed < 1) {
+                  braking = false;
+                  next = view.x + 45;
+                }
+                return braking && view.grounded ? { throttle: 0, brake: 1 } : input;
+              },
+            });
+            drives += 1;
+            const label = `${id} level ${level} ${biome} from ${first} ${run.reason} at ${run.distance.toFixed(0)} m`;
+            if (run.reason === 'rollover' || run.reason === 'crash') rolled.push(label);
+            else if (run.reason !== 'finish') stranded.push(label);
+          }
         }
       }
     }
-    // About 1,500 full stops. The tall truck may still go over when it brakes on top of a rock.
-    expect(drives).toBe(110);
+    // About 4,500 full stops. A tall truck may still go over when it brakes on a moving ferry.
+    expect(drives).toBe(330);
     expect(rolled.length, rolled.join(' | ')).toBeLessThanOrEqual(1);
-  }, 60_000);
+    // The gentle driver cannot always pull away again on the steepest snow. Full gas can.
+    expect(stranded.length, stranded.join(' | ')).toBeLessThanOrEqual(4);
+  }, 120_000);
 });

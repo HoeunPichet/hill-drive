@@ -51,10 +51,10 @@ class Ridge {
     this.mesh.renderOrder = -7 + layer;
   }
 
-  paint(biome: BiomeId, fog: THREE.Color, strength: number): void {
+  paint(biome: BiomeId, fog: THREE.Color, strength: number, light = 1): void {
     const position = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
     const color = this.mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
-    const peak = fog.clone().lerp(new THREE.Color(RIDGE_COLOR[biome]), strength);
+    const peak = fog.clone().lerp(new THREE.Color(RIDGE_COLOR[biome]).multiplyScalar(light), strength);
     for (let i = 0; i <= RING_SEGMENTS; i += 1) {
       const angle = (i / RING_SEGMENTS) * Math.PI * 2;
       const x = Math.cos(angle) * this.radius;
@@ -164,8 +164,10 @@ export class Backdrop {
     this.disc.material.color.setHex(night ? 0xe6edf8 : look.sunColor);
     this.disc.scale.setScalar(night ? 0.62 : 1);
     this.glow.material.color.setHex(look.sunColor);
-    this.far.paint(biome, fog, night ? 0.22 : 0.34);
-    this.near.paint(biome, fog, night ? 0.42 : 0.66);
+    // The ridges take no scene light, so night has to darken them, or desert hills stay orange under the stars.
+    const light = night ? 0.3 : 1;
+    this.far.paint(biome, fog, night ? 0.22 : 0.34, light);
+    this.near.paint(biome, fog, night ? 0.42 : 0.66, light);
   }
 
   /** Ridges turn slowly with travel. That reads as parallax without any geometry to stream. */

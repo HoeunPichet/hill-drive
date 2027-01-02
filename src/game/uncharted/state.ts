@@ -1,4 +1,6 @@
 import type { BiomeId, ModeId, SaveData, VehicleId } from '../../shared/types';
+import { defaultSpecials, parseSpecials } from '../specials/state';
+import type { SpecialsState } from '../specials/types';
 import type { WeatherId } from '../terrain/weather';
 
 export type GravityPreset = 'standard' | 'light' | 'heavy';
@@ -30,6 +32,9 @@ export interface UnchartedState {
   lab: LabConfig[];
   selectedLabId: string | null;
   labRecords: Record<string, LabRecord>;
+  /** Best result per contract: a time where the clock is the only measure, otherwise what the contract counts. */
+  contractBest: Record<string, number>;
+  specials: SpecialsState;
 }
 
 export const LAB_CONFIG_CAP = 8;
@@ -46,6 +51,8 @@ export function defaultUncharted(): UnchartedState {
     lab: [],
     selectedLabId: null,
     labRecords: {},
+    contractBest: {},
+    specials: defaultSpecials(),
   };
 }
 
@@ -71,6 +78,12 @@ export function parseUncharted(raw: unknown, unlockedBiomes: BiomeId[], parseLab
       labRecords[key.slice(0, 80)] = { bestDistance, bestTime };
     }
   }
+  const contractBest: Record<string, number> = {};
+  if (isRecord(raw.contractBest)) {
+    for (const [id, value] of Object.entries(raw.contractBest).slice(0, CONTRACT_CLEAR_CAP)) {
+      if (id.length <= 48 && typeof value === 'number' && Number.isFinite(value) && value > 0) contractBest[id] = value;
+    }
+  }
   const selectedLabId = typeof raw.selectedLabId === 'string' && lab.some((item) => item.id === raw.selectedLabId) ? raw.selectedLabId : null;
   return {
     contracts: asIds(raw.contracts, CONTRACT_CLEAR_CAP),
@@ -79,6 +92,8 @@ export function parseUncharted(raw: unknown, unlockedBiomes: BiomeId[], parseLab
     lab,
     selectedLabId,
     labRecords,
+    contractBest,
+    specials: parseSpecials(raw.specials),
   };
 }
 

@@ -60,9 +60,9 @@ const VEHICLE_IDS = Object.keys(VEHICLES) as VehicleId[];
 const QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
 const BIOME_IDS = Object.keys(BIOMES) as BiomeId[];
 const MODE_IDS: ModeId[] = ['adventure', 'challenge', 'time-trial', 'practice', 'race'];
-const PAINT_IDS: PaintId[] = ['stock', 'ember', 'tide', 'moss', 'sand', 'night', 'ridge', 'dusk', 'volt'];
+const PAINT_IDS: PaintId[] = ['stock', 'ember', 'tide', 'moss', 'sand', 'night', 'ridge', 'dusk', 'volt', 'drover', 'mirage', 'glacier', 'thorn', 'cinder', 'aurum'];
 const WHEEL_IDS: WheelStyleId[] = ['stock', 'rally', 'heavy', 'knobby'];
-const ACCESSORY_IDS: AccessoryId[] = ['none', 'rack', 'spare', 'banner'];
+const ACCESSORY_IDS: AccessoryId[] = ['none', 'rack', 'spare', 'banner', 'totem'];
 const HELMET_IDS: HelmetId[] = ['trail', 'ember', 'night'];
 const OUTFIT_IDS: OutfitId[] = ['ranger', 'rally', 'dusk'];
 const TIME_SETTINGS: TimeOfDaySetting[] = ['seeded', 'dawn', 'day', 'dusk', 'night'];
@@ -74,6 +74,7 @@ const CHALLENGE_IDS = new Set(CAREER_CHALLENGES.map((item) => item.id));
 export function defaultCosmetics(): CosmeticState {
   return {
     paint: 'stock',
+    vehiclePaints: {},
     wheels: 'stock',
     accessory: 'none',
     unlockedPaints: ['stock'],
@@ -284,10 +285,18 @@ function parseCosmetics(value: unknown): CosmeticState {
     : ['none' as AccessoryId];
   if (!unlockedAccessories.includes('none')) unlockedAccessories.unshift('none');
   const paint = parsePaintId(src.paint);
+  const vehiclePaints: CosmeticState['vehiclePaints'] = {};
+  if (isRecord(src.vehiclePaints)) {
+    for (const id of VEHICLE_IDS) {
+      const own = src.vehiclePaints[id] as PaintId;
+      if (PAINT_IDS.includes(own) && unlockedPaints.includes(own)) vehiclePaints[id] = own;
+    }
+  }
   const wheels = parseWheelId(src.wheels);
   const accessory = parseAccessoryId(src.accessory);
   return {
     paint: unlockedPaints.includes(paint) ? paint : 'stock',
+    vehiclePaints,
     wheels: unlockedWheels.includes(wheels) ? wheels : 'stock',
     accessory: unlockedAccessories.includes(accessory) ? accessory : 'none',
     unlockedPaints,
@@ -650,9 +659,9 @@ export function validateSave(raw: unknown): SaveData {
     headlights: Boolean(raw.headlights),
     trophies: Array.isArray(raw.trophies)
       ? raw.trophies
-          .filter((id): id is string => typeof id === 'string' && (id === 'summit-cup' || id.startsWith('mastery-')))
+          .filter((id): id is string => typeof id === 'string' && (id === 'summit-cup' || /^(mastery|boss|relics)-/.test(id)))
           .filter((id, index, arr) => arr.indexOf(id) === index)
-          .slice(0, 16)
+          .slice(0, 32)
       : [],
     joy: (() => {
       const joy = parseJoy(raw.joy);

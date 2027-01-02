@@ -181,14 +181,14 @@ describe('V12 vehicles and achievements', () => {
   it('does not award stunt or weather achievements from unrelated events', () => {
     const save = defaultSave();
     expect(evaluateAchievements(save, { cleanLandings: 1, distance: 40 })).not.toContain('air-time');
-    expect(evaluateAchievements(save, { airtime: 0.8, distance: 40 })).toContain('air-time');
+    expect(evaluateAchievements(save, { airtime: 4.2, distance: 40 })).toContain('air-time');
     expect(evaluateAchievements(save, { biome: 'jungle', distance: 20 })).not.toContain('mud-run');
-    expect(evaluateAchievements(save, { biome: 'jungle', distance: 90 })).toContain('mud-run');
-    expect(evaluateAchievements(save, { biome: 'countryside', distance: 90 })).not.toContain('weather-named');
-    expect(evaluateAchievements(save, { biome: 'countryside', distance: 90, weather: 'Clear' })).not.toContain('weather-named');
-    expect(evaluateAchievements(save, { biome: 'countryside', distance: 90, weather: 'Haze', weatherEffect: 'slightly heavier rolling' })).toContain('weather-named');
-    expect(evaluateAchievements(save, { finished: true, cleanLandings: 1, flips: 1 })).not.toContain('flawless-run');
-    expect(evaluateAchievements(save, { finished: true, cleanLandings: 1, flips: 0 })).toContain('flawless-run');
+    expect(evaluateAchievements(save, { biome: 'jungle', distance: 320, finished: true })).toContain('mud-run');
+    expect(evaluateAchievements(save, { biome: 'countryside', distance: 520 })).not.toContain('weather-named');
+    expect(evaluateAchievements(save, { biome: 'countryside', distance: 520, weather: 'Clear' })).not.toContain('weather-named');
+    expect(evaluateAchievements(save, { biome: 'countryside', distance: 520, weather: 'Haze', weatherEffect: 'slightly heavier rolling' })).toContain('weather-named');
+    expect(evaluateAchievements(save, { finished: true, cleanLandings: 3, flips: 1 })).not.toContain('flawless-run');
+    expect(evaluateAchievements(save, { finished: true, cleanLandings: 3, flips: 0 })).toContain('flawless-run');
     expect(evaluateAchievements(save, { vehicleId: 'dirt-bike', distance: 0 })).not.toContain('drive-bike');
     expect(evaluateAchievements(save, { vehicleId: 'dirt-bike', distance: 12 })).toContain('drive-bike');
   });

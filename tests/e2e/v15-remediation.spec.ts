@@ -60,9 +60,11 @@ test('the garage stage follows the vehicle, and the thumbnails follow the paint'
   await openWith(page, { currency: 9000, unlockedVehicles: ['ridge-runner', 'dirt-bike'], settings: { reducedMotion: true, tutorialSeen: true, mute: true } });
   await page.getByTestId('open-garage').click();
   const jeep = await stage(page, 'garage-preview');
-  const picture = page.locator('.sr-vehicle-chip img').first();
+  const own = page.locator('.sr-vehicle-chip img').first();
+  const picture = page.locator('.sr-vehicle-chip', { hasText: 'Ridge Dirt Bike' }).locator('img');
   await expect(picture).toBeVisible();
   const stock = await picture.getAttribute('src');
+  const other = await own.getAttribute('src');
   await page.locator('.sr-vehicle-chip', { hasText: 'Ridge Dirt Bike' }).click();
   const bike = await stage(page, 'garage-preview');
   expect(bike).not.toBe(jeep);
@@ -70,6 +72,8 @@ test('the garage stage follows the vehicle, and the thumbnails follow the paint'
   await page.getByRole('button', { name: /Ember/ }).first().click();
   expect(await stage(page, 'garage-preview')).not.toBe(bike);
   await expect.poll(() => picture.getAttribute('src'), { timeout: 15_000 }).not.toBe(stock);
+  // Paint belongs to one vehicle, so the jeep keeps its own.
+  expect(await own.getAttribute('src')).toBe(other);
 });
 
 test('the setup stage follows the chosen vehicle at once', async ({ page }) => {

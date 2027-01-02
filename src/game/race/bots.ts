@@ -102,14 +102,41 @@ export function decideBotRush(
   difficulty: RaceDifficulty,
   readySeconds: number,
   observation: Pick<BotObservation, 'grounded' | 'slope'> & Partial<Pick<BotObservation, 'height' | 'lookHeight'>>,
+  delay = BOT_RUSH_DELAY[difficulty],
 ): boolean {
-  const delay = BOT_RUSH_DELAY[difficulty];
   if (readySeconds < delay || !observation.grounded) return false;
   if (readySeconds > delay + BOT_RUSH_PATIENCE) return true;
   if (personality === 'aggressive') return observation.slope > 0.05;
   if (personality === 'risk') return observation.slope < -0.04;
   // Atlas waits for road that does not fall away, where the extra pull stays on the ground.
   return (observation.lookHeight ?? 0) - (observation.height ?? 0) > -0.4;
+}
+
+const PACE_START = 4;
+const PACE_RANGE = 14;
+/** How far a leading rival relaxes toward the level below. */
+const PACE_EASE = 0.6;
+
+/** -1 when a rival is far ahead of the player and takes it easy, 1 when it is far behind and drives its best. */
+export function racePace(lead: number): number {
+  return lead > 0 ? -clamp((lead - PACE_START) / PACE_RANGE, 0, 1) : clamp((-lead - PACE_START) / PACE_RANGE, 0, 1);
+}
+
+/**
+ * Rivals race the player and not the clock: one that falls behind concentrates and drives up to the skill of a Hard rival,
+ * and one with a long lead relaxes. Only the driving changes. Power, grip, fuel, and Rush stay the same as the player's.
+ */
+export function pacedProfile(profile: BotProfile, difficulty: RaceDifficulty, pace: number): BotProfile {
+  const toward = pace > 0 ? 'hard' : difficulty === 'hard' ? 'medium' : 'easy';
+  if (pace === 0 || toward === difficulty) return profile;
+  const share = pace > 0 ? pace : -pace * PACE_EASE;
+  const from = BOT_PROFILES[difficulty];
+  const to = BOT_PROFILES[toward];
+  const next = { ...profile };
+  for (const key of ['reaction', 'cruise', 'climb', 'airSkill', 'airThrottle', 'mistakeRate', 'recover'] as const) {
+    next[key] = clamp(profile[key] + (to[key] - from[key]) * share, 0, 1);
+  }
+  return next;
 }
 
 export function createBotMemory(): BotMemory {

@@ -5,7 +5,7 @@ import {
   COIN_VALUE,
   DISTANCE_COIN_RATE,
   FLIP_BONUS,
-  PAINTS,
+  PAINTS, paintFor,
   STUNT_CHAIN_BONUS,
   upgradeCost,
 } from '../../src/shared/config';
@@ -118,7 +118,7 @@ describe('modes, scoring and achievements', () => {
   it('does not let cosmetics change vehicle unlock rules', () => {
     const save = { ...defaultSave(), currency: PAINTS.ember.cost };
     const painted = buyPaint(save, 'ember');
-    expect(painted.cosmetics.paint).toBe('ember');
+    expect(paintFor(painted, painted.selectedVehicle)).toBe('ember');
     expect(painted.currency).toBe(0);
     expect(buyPaint(painted, 'ember').currency).toBe(0);
   });

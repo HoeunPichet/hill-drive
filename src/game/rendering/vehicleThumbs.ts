@@ -14,13 +14,13 @@ const CACHE_LIMIT = 44;
  * at the end. Returns false when it stopped early.
  */
 export async function vehicleThumbs(
-  paint: PaintId,
+  paintOf: (id: VehicleId) => PaintId,
   wheels: WheelStyleId,
   onReady: (id: VehicleId, url: string) => void,
   cancelled: () => boolean,
 ): Promise<boolean> {
   const ids = Object.keys(VEHICLES) as VehicleId[];
-  const keyOf = (id: VehicleId) => `${id}:${paint}:${wheels}`;
+  const keyOf = (id: VehicleId) => `${id}:${paintOf(id)}:${wheels}`;
   for (const id of ids) if (cache.has(keyOf(id))) onReady(id, cache.get(keyOf(id))!);
   const missing = ids.filter((id) => !cache.has(keyOf(id)));
   if (missing.length === 0) return true;
@@ -41,7 +41,7 @@ export async function vehicleThumbs(
   try {
     for (const id of missing) {
       if (cancelled()) return false;
-      const view = new VehicleView({ ...VEHICLES[id], color: paintColor(VEHICLES[id], paint) }, paint, wheels, 'medium', {});
+      const view = new VehicleView({ ...VEHICLES[id], color: paintColor(VEHICLES[id], paintOf(id)) }, paintOf(id), wheels, 'medium', {});
       view.group.rotation.y = 0.5;
       scene.add(view.group);
       box.setFromObject(view.group);

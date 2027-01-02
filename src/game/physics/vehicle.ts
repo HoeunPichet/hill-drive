@@ -1,5 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { VehicleTuning } from '../../shared/types';
+import { GRAVITY } from '../../shared/config';
 import { clamp } from '../../shared/math';
 import type { RapierModule } from './rapier';
 
@@ -11,6 +12,8 @@ export interface VehicleHandles {
   airTime: number;
   /** Share of the drive that goes to spinning wheels, 0 to 1. */
   slip: number;
+  /** Share of the weight on the rear axle, averaged over the last few steps. */
+  rearShare: number;
   /** Wheels that have broken loose and have not gripped again yet. */
   loose: boolean[];
   /** Seconds in free flight: no wheel and no part of the body touches anything. */
@@ -118,6 +121,14 @@ const TIP_MARGIN = 0.9;
  */
 const REAR_LOAD = 0.14;
 const REAR_LIFT_BRAKE = 0.1;
+/**
+ * Share of a new rear axle reading taken over per step. A stiff damper makes the load jump between the axles every step,
+ * and the raw reading took that for a lifted rear: two late suspension upgrades doubled the stopping distance.
+ */
+const REAR_LOAD_BLEND = 0.35;
+/** Wheelie: how firmly the front is held up, and how fast the swing dies down. */
+const WHEELIE_GAIN = 10;
+const WHEELIE_DAMPING = 9;
 /** Suspension gets stiffer over the last part of its travel, so a wheel does not sink into the road. */
 const BUMP_START = 0.55;
 const BUMP_GAIN = 2.6;
@@ -233,7 +244,7 @@ export function spawnVehicle(
 
   applyWheelTuning(controller, tuning, 1);
 
-  return { body, collider, controller, tuning, airTime: 0, slip: 0, loose: [], flight: 0, placed: false, world, fall: { x: 0, y: 0 } };
+  return { body, collider, controller, tuning, airTime: 0, slip: 0, rearShare: 0.5, loose: [], flight: 0, placed: false, world, fall: { x: 0, y: 0 } };
 }
 
 export function applyWheelTuning(
@@ -339,7 +350,8 @@ export function applyDrive(
     load += carried;
     if (i >= wheels / 2) rearLoad += carried;
   }
-  const rearHold = speed > 0 && load > 0 ? clamp(rearLoad / load / REAR_LOAD, REAR_LIFT_BRAKE, 1) : 1;
+  if (load > 0) vehicle.rearShare += (rearLoad / load - vehicle.rearShare) * REAR_LOAD_BLEND;
+  const rearHold = speed > 0 && load > 0 ? clamp(vehicle.rearShare / REAR_LOAD, REAR_LIFT_BRAKE, 1) : 1;
   const braking = Math.min(friction, tipLimit(tuning)) * rearHold;
   for (let i = 0; i < wheels; i += 1) {
     const bikeRear = tuning.wheelCount === 2 && i === 1;
@@ -410,9 +422,18 @@ export function applyDrive(
     }
     if (tuning.wheelCount === 2) {
       const assist = tuning.archetype === 'adventure-bike' ? 1.28 : 1.12;
-      // The balance assist aims for level, or for the bounded nose-up angle of an active wheelie.
-      const balance = clamp(-(pitch - (rush.wheelie ?? 0)) * 8.4 * assist - ang * 2.6 * assist, -12, 12);
-      body.applyTorqueImpulse({ x: 0, y: 0, z: balance * airTorque * dt * 0.72 }, true);
+      // The balance assist aims for level. An active wheelie holds a bounded nose-up angle over the road instead.
+      const lifting = rush.wheelie && throttle > 0.3 && engine > 0 && controller.wheelIsInContact(1);
+      if (lifting) {
+        // The balance torque alone is about a tenth of what the weight on the front wheel needs, so the wheel never left the road.
+        const nose = pitch - (roadAngle(vehicle) ?? 0);
+        const weight = tuning.mass * -GRAVITY * wheelLayout(tuning).wheelX;
+        const torque = clamp((rush.wheelie! - nose) * WHEELIE_GAIN, 0, 1.4) * weight - ang * WHEELIE_DAMPING * pitchInertia(tuning);
+        body.applyTorqueImpulse({ x: 0, y: 0, z: torque * dt }, true);
+      } else {
+        const balance = clamp(-pitch * 8.4 * assist - ang * 2.6 * assist, -12, 12);
+        body.applyTorqueImpulse({ x: 0, y: 0, z: balance * airTorque * dt * 0.72 }, true);
+      }
       if (pitch > 0.62) {
         const recover = clamp(-(pitch - 0.4) * 13.5 - Math.max(0, ang) * 3.4, -16, 0);
         body.applyTorqueImpulse({ x: 0, y: 0, z: recover * airTorque * dt }, true);

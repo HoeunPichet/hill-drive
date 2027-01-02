@@ -50,6 +50,8 @@ export interface RunState {
   peakAir: number;
   hardLandings: number;
   perfectLandings: number;
+  /** Perfect landings in a row. Any other real landing ends it. */
+  perfectStreak: number;
   cargo: number;
 }
 
@@ -94,6 +96,7 @@ export function createRun(
     peakAir: 0,
     hardLandings: 0,
     perfectLandings: 0,
+    perfectStreak: 0,
     cargo: 100,
   };
 }
@@ -105,6 +108,8 @@ export interface ContactStep {
   touchdown: Touchdown | null;
 }
 
+/** What the rules in `stepAir` ask for, in the words the player sees. */
+export const CLEAN_LANDING_HELP = 'A clean landing: a real jump, then every wheel down together with the nose along the slope. Tap Brake in the air to lower the nose, Gas to raise it.';
 /** Nose angle against the road that still counts as a clean landing. */
 const CLEAN_ANGLE = 0.3;
 const CLEAN_IMPACT = 10.2;
@@ -113,6 +118,7 @@ function noteTouchdown(run: RunState, clean: boolean, perfect: boolean): void {
   if (run.airTimer > run.peakAir) run.peakAir = run.airTimer;
   if (run.distance <= 4 || run.airTimer <= 0.28) return;
   if (clean && perfect) run.perfectLandings += 1;
+  run.perfectStreak = clean && perfect ? run.perfectStreak + 1 : 0;
   if (!clean) {
     run.hardLandings += 1;
     run.cargo = Math.max(0, run.cargo - 16);
@@ -189,7 +195,7 @@ function stepAir(
   const perfect = touchdown ? touchdown.perfect : impact < 4.2;
   if (clean) {
     run.cleanLandings += 1;
-    run.stuntLabel = perfect ? 'Perfect landing' : 'Clean landing';
+    run.stuntLabel = perfect ? (run.perfectStreak > 0 ? `Perfect landing x${run.perfectStreak + 1}` : 'Perfect landing') : 'Clean landing';
   } else if (touchdown && touchdown.lost > 0.05 && run.distance > 4) {
     run.stuntLabel = touchdown.angle > 0 ? 'Nose high' : 'Nose low';
     run.stuntTimer = 1.2;

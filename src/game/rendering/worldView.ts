@@ -1,3 +1,4 @@
+import { POWER_UPS } from '../specials/powerups';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CHUNK_LENGTH, CHUNK_SEGMENTS_X, QUALITY, SHOULDER_OUTER, TRACK_HALF_WIDTH, WATER_PLANE_LENGTH, WATER_PLANE_WIDTH } from '../../shared/config';
@@ -183,6 +184,14 @@ function makeFuelGeometry(): THREE.BufferGeometry {
   return mergeParts([body, cap, handle, stripe]);
 }
 
+/** What a mode puts on the course beside the terrain. Landing zones are only painted, and nothing here can be hit. */
+export type CourseMark =
+  | { kind: 'zone'; startX: number; endX: number }
+  | { kind: 'gate'; x: number; color: number; half: number }
+  | { kind: 'fork'; x: number }
+  | { kind: 'relic'; x: number; y: number }
+  | { kind: 'chest'; x: number };
+
 const EVENT_COLORS: Record<BiomeId, [number, number]> = {
   countryside: [0x8a5a30, 0x6a4322],
   desert: [0xe8c484, 0xc99a58],
@@ -190,6 +199,14 @@ const EVENT_COLORS: Record<BiomeId, [number, number]> = {
   jungle: [0x3a2814, 0x5a4020],
   volcanic: [0x2a2022, 0xc24a24],
 };
+
+/**
+ * A quality change moves the fog and nothing else. The colour belongs to the time of day: putting the daytime fog back
+ * made the far ground glow against a dusk or night sky.
+ */
+export function retuneFog(scene: THREE.Scene, quality: QualityPreset): void {
+  if (scene.fog instanceof THREE.Fog) scene.fog.far = QUALITY[quality].fogFar;
+}
 
 export class WorldView {
   readonly renderer: THREE.WebGLRenderer;
@@ -201,12 +218,17 @@ export class WorldView {
   private readonly pickupDummy = new THREE.Object3D();
   private coinInstances: THREE.InstancedMesh;
   private fuelInstances: THREE.InstancedMesh;
+  private itemInstances: THREE.InstancedMesh;
+  private cacheInstances: THREE.InstancedMesh;
+  private markGroup: THREE.Group | null = null;
+  private readonly pickupColor = new THREE.Color();
   private readonly terrainMat: THREE.MeshLambertMaterial;
   private readonly dirtMat: THREE.MeshLambertMaterial;
   private readonly coinGeo: THREE.BufferGeometry;
   private readonly coinMat: THREE.MeshLambertMaterial;
   private readonly fuelGeo: THREE.BufferGeometry;
   private readonly fuelMat: THREE.MeshLambertMaterial;
+  private readonly itemMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly trunkGeo: THREE.CylinderGeometry;
   private readonly leafGeo: THREE.ConeGeometry;
   private readonly rockGeo: THREE.DodecahedronGeometry;
@@ -272,9 +294,7 @@ export class WorldView {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene.background = new THREE.Color(def.fog);
-    // Only the distance changes. The colour belongs to the time of day, and resetting it to the daytime fog made the far
-    // ground glow against a dusk or night sky after every quality change.
-    if (this.scene.fog instanceof THREE.Fog) this.scene.fog.far = QUALITY[quality].fogFar;
+    this.scene.fog = new THREE.Fog(def.fog, 28, QUALITY[quality].fogFar);
 
     this.hemi = new THREE.HemisphereLight(def.skyBottom, def.dirt, 1.18);
     this.scene.add(this.hemi);
@@ -312,6 +332,14 @@ export class WorldView {
     this.coinInstances.frustumCulled = false;
     this.fuelInstances.frustumCulled = false;
     this.scene.add(this.coinInstances, this.fuelInstances);
+    this.itemInstances = new THREE.InstancedMesh(this.itemGeometry(), this.itemMat, 12);
+    this.cacheInstances = new THREE.InstancedMesh(this.chestGeometry(false), this.itemMat, 6);
+    for (const mesh of [this.itemInstances, this.cacheInstances]) {
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+    }
+    this.itemInstances.setColorAt(0, this.pickupColor.setHex(0xffffff));
     this.trunkGeo = new THREE.CylinderGeometry(0.12, 0.16, 1.1, 5);
     this.leafGeo = new THREE.ConeGeometry(0.7, 1.5, 6);
     this.rockGeo = new THREE.DodecahedronGeometry(0.45, 0);
@@ -358,7 +386,7 @@ export class WorldView {
     this.renderer.shadowMap.enabled = QUALITY[quality].shadows;
     this.sun.castShadow = QUALITY[quality].shadows;
     const def = BIOMES[this.biome];
-    this.scene.fog = new THREE.Fog(def.fog, 28, QUALITY[quality].fogFar);
+    retuneFog(this.scene, quality);
     const nextParticles = QUALITY[quality].particles;
     if (this.particles.capacity !== nextParticles) {
       this.scene.remove(this.particles.points);
@@ -451,6 +479,8 @@ export class WorldView {
   syncPickups(pickups: Pickup[], time: number): void {
     let coins = 0;
     let fuels = 0;
+    let items = 0;
+    let caches = 0;
     for (const pickup of pickups) {
       if (pickup.collected) continue;
       this.pickupDummy.position.set(pickup.x, pickup.y + Math.sin(time * 3 + pickup.x) * 0.12, pickup.z);
@@ -460,6 +490,18 @@ export class WorldView {
         this.ensurePickupCapacity('coin', coins + 1);
         this.coinInstances.setMatrixAt(coins, this.pickupDummy.matrix);
         coins += 1;
+      } else if (pickup.kind === 'item') {
+        if (items >= this.itemInstances.instanceMatrix.count) continue;
+        this.itemInstances.setMatrixAt(items, this.pickupDummy.matrix);
+        this.itemInstances.setColorAt(items, this.pickupColor.setHex(POWER_UPS[pickup.item ?? 'nitro'].color));
+        items += 1;
+      } else if (pickup.kind === 'cache') {
+        if (caches >= this.cacheInstances.instanceMatrix.count) continue;
+        this.pickupDummy.position.set(pickup.x, pickup.y - 0.32, -1.5);
+        this.pickupDummy.rotation.set(0, 0, 0);
+        this.pickupDummy.updateMatrix();
+        this.cacheInstances.setMatrixAt(caches, this.pickupDummy.matrix);
+        caches += 1;
       } else {
         this.ensurePickupCapacity('fuel', fuels + 1);
         this.fuelInstances.setMatrixAt(fuels, this.pickupDummy.matrix);
@@ -468,6 +510,13 @@ export class WorldView {
     }
     this.coinInstances.count = coins;
     this.fuelInstances.count = fuels;
+    this.itemInstances.count = items;
+    this.cacheInstances.count = caches;
+    if (items > 0) {
+      this.itemInstances.instanceMatrix.needsUpdate = true;
+      if (this.itemInstances.instanceColor) this.itemInstances.instanceColor.needsUpdate = true;
+    }
+    if (caches > 0) this.cacheInstances.instanceMatrix.needsUpdate = true;
     this.coinInstances.instanceMatrix.needsUpdate = true;
     this.fuelInstances.instanceMatrix.needsUpdate = true;
   }
@@ -661,7 +710,11 @@ export class WorldView {
     const instanced = new THREE.InstancedMesh(speck, this.coinMat, 1);
     instanced.setMatrixAt(0, new THREE.Matrix4());
     group.add(instanced);
-    for (const material of [this.eventMat, this.shoulderMat, this.terrainMat, this.logMat, this.puddleMat, this.waterMat]) {
+    const tinted = new THREE.InstancedMesh(speck, this.itemMat, 1);
+    tinted.setMatrixAt(0, new THREE.Matrix4());
+    tinted.setColorAt(0, new THREE.Color(0xffffff));
+    group.add(tinted);
+    for (const material of [this.itemMat, this.eventMat, this.shoulderMat, this.terrainMat, this.logMat, this.puddleMat, this.waterMat]) {
       group.add(new THREE.Mesh(speck, material));
     }
     group.traverse((obj) => {
@@ -672,6 +725,7 @@ export class WorldView {
     this.renderer.render(this.scene, camera);
     this.scene.remove(group);
     instanced.dispose();
+    tinted.dispose();
     speck.dispose();
   }
 
@@ -690,7 +744,13 @@ export class WorldView {
       this.releaseChunk(chunk);
     }
     this.chunks.clear();
-    this.scene.remove(this.coinInstances, this.fuelInstances);
+    this.scene.remove(this.coinInstances, this.fuelInstances, this.itemInstances, this.cacheInstances);
+    for (const mesh of [this.itemInstances, this.cacheInstances]) {
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    this.clearMarks();
+    this.itemMat.dispose();
     this.coinInstances.dispose();
     this.fuelInstances.dispose();
     this.clearObstacleViews();
@@ -1115,6 +1175,99 @@ export class WorldView {
     }
     this.goalGroup = group;
     this.scene.add(group);
+  }
+
+  setMarks(marks: CourseMark[], seed: number, biome: BiomeId, mode: ModeId): void {
+    this.clearMarks();
+    if (marks.length === 0) return;
+    const group = new THREE.Group();
+    const dark = new THREE.Color(0x14181a);
+    const light = new THREE.Color(0xf3ead7);
+    for (const mark of marks) {
+      const x = mark.kind === 'zone' ? mark.startX : mark.x;
+      const baseY = heightAt(x, seed, biome, mode);
+      const parts: THREE.BufferGeometry[] = [];
+      if (mark.kind === 'zone') {
+        const green = new THREE.Color(0x63c06a);
+        // Short planks follow the ground, so the painted landing never floats over a dip.
+        for (let dx = 0; dx < mark.endX - mark.startX; dx += 2) {
+          const dy = heightAt(x + dx, seed, biome, mode) - baseY + 0.07;
+          const edge = dx < 2 || dx + 2 >= mark.endX - mark.startX;
+          for (const z of [-TRACK_HALF_WIDTH + 0.25, TRACK_HALF_WIDTH - 0.25]) parts.push(this.coloredBox(1.5, 0.05, 0.4, dx, dy, z, green));
+          if (edge || (dx / 2) % 3 === 0) parts.push(this.coloredBox(0.5, 0.04, TRACK_HALF_WIDTH * 2 - 0.9, dx, dy, 0, edge ? light : green));
+        }
+      } else if (mark.kind === 'gate') {
+        const color = new THREE.Color(mark.color);
+        for (const z of [-mark.half, mark.half]) {
+          const low = z > 0;
+          parts.push(this.coloredBox(0.18, low ? 1.2 : 4.4, 0.18, 0, low ? 0.6 : 2.2, z, dark));
+          parts.push(this.coloredBox(0.3, 0.5, 0.3, 0, low ? 1.1 : 4.2, z, color));
+        }
+        parts.push(this.coloredBox(0.5, 0.05, mark.half * 2, 0, 0.07, 0, color));
+        parts.push(this.coloredBox(1.5, 0.75, 0.08, 0.85, 3.7, -mark.half, color));
+      } else if (mark.kind === 'fork') {
+        const z = -TRACK_HALF_WIDTH - 0.5;
+        parts.push(this.coloredBox(0.16, 4.4, 0.16, 0, 2.2, z, dark));
+        [0x5fbf72, 0xff7a2e, 0x4fb4e6].forEach((hex, i) => {
+          parts.push(this.coloredBox(1.7, 0.5, 0.1, 0.75, 4 - i * 0.68, z + 0.1, new THREE.Color(hex)));
+          parts.push(this.coloredBox(0.36, 0.3, 0.1, 1.75, 4 - i * 0.68, z + 0.1, light));
+        });
+      } else if (mark.kind === 'relic') {
+        const gem = new THREE.OctahedronGeometry(0.5, 0);
+        gem.translate(0, mark.y - baseY, 0);
+        const count = gem.getAttribute('position').count;
+        const gold = new THREE.Color(0xf0c43a);
+        const colors = new Float32Array(count * 3);
+        for (let i = 0; i < count; i += 1) gold.toArray(colors, i * 3);
+        gem.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        parts.push(gem);
+        parts.push(this.coloredBox(0.08, 0.08, 1.5, 0, mark.y - baseY, 0, light), this.coloredBox(1.5, 0.08, 0.08, 0, mark.y - baseY, 0, light));
+      } else {
+        const chest = this.chestGeometry(true);
+        chest.translate(0, 0.4, -1.5);
+        parts.push(chest);
+      }
+      const mesh = new THREE.Mesh(mergeParts(parts), this.eventMat);
+      mesh.position.set(x, baseY, 0);
+      group.add(mesh);
+    }
+    this.markGroup = group;
+    this.scene.add(group);
+  }
+
+  private clearMarks(): void {
+    if (!this.markGroup) return;
+    this.scene.remove(this.markGroup);
+    this.markGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+    });
+    this.markGroup = null;
+  }
+
+  /** A box in the colour of its item, held by a dark frame. */
+  private itemGeometry(): THREE.BufferGeometry {
+    const white = new THREE.Color(0xffffff);
+    const dark = new THREE.Color(0x24282b);
+    const parts = [this.coloredBox(0.62, 0.62, 0.62, 0, 0, 0, white)];
+    for (const a of [-0.31, 0.31]) {
+      for (const b of [-0.31, 0.31]) {
+        parts.push(this.coloredBox(0.74, 0.1, 0.1, 0, a, b, dark), this.coloredBox(0.1, 0.74, 0.1, a, 0, b, dark), this.coloredBox(0.1, 0.1, 0.74, a, b, 0, dark));
+      }
+    }
+    return mergeParts(parts);
+  }
+
+  private chestGeometry(open: boolean): THREE.BufferGeometry {
+    const wood = new THREE.Color(0x8a5a30);
+    const gold = new THREE.Color(0xf0c43a);
+    const parts = [
+      this.coloredBox(1.05, 0.5, 0.66, 0, 0, 0, wood),
+      this.coloredBox(0.12, 0.56, 0.72, -0.34, 0, 0, gold),
+      this.coloredBox(0.12, 0.56, 0.72, 0.34, 0, 0, gold),
+      open ? this.coloredBox(1.05, 0.5, 0.14, 0, 0.46, -0.34, wood) : this.coloredBox(1.1, 0.2, 0.72, 0, 0.34, 0, wood),
+      this.coloredBox(open ? 0.8 : 0.2, 0.16, open ? 0.46 : 0.76, 0, open ? 0.24 : 0.24, 0, gold),
+    ];
+    return mergeParts(parts);
   }
 
   private clearGoals(): void {

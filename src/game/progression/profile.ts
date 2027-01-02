@@ -58,17 +58,21 @@ export function bestInBiome(save: SaveData, biome: BiomeId): number {
 
 /**
  * The best shown before a run. `here` is the record this run can beat. Without one, the best of the same vehicle, mode,
- * and place on another course is named as such, so the screen never says "none" next to a full record list.
+ * and place on another course is named as such, so the screen never says "none" next to a full record list. `longer` is a
+ * longer Endless drive on a set course, such as the Career one, which Records lists next to this one.
  */
 export function bestBefore(
   save: SaveData,
   biome: BiomeId,
   mode: ModeId,
   vehicleId: VehicleId,
-): { record: ModeRecord; here: boolean } | null {
+): { record: ModeRecord; here: boolean; longer?: number } | null {
   const record = save.records[recordKey(biome, mode, vehicleId)];
-  if (record) return { record, here: true };
   const others = recordList(save).filter((row) => row.biome === biome && row.mode === mode && row.vehicleId === vehicleId);
+  if (record) {
+    const longest = mode === 'adventure' ? Math.max(0, ...others.filter((row) => row.courseSeed != null).map((row) => row.bestDistance)) : 0;
+    return longest > record.bestDistance + 0.5 ? { record, here: true, longer: longest } : { record, here: true };
+  }
   if (!others.length) return null;
   const timed = others.filter((row) => row.bestTime != null).sort((a, b) => a.bestTime! - b.bestTime!);
   const best = timed[0] ?? others.sort((a, b) => b.bestDistance - a.bestDistance)[0]!;

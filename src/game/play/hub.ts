@@ -42,6 +42,13 @@ export function resolveLastPlay(save: SaveData): LastPlay | null {
   return parsed;
 }
 
+/** Quick Play repeats the last mode and place in the vehicle the player has chosen since, not the one from that run. */
+export function quickPlayTarget(save: SaveData): LastPlay | null {
+  const last = resolveLastPlay(save);
+  if (!last) return null;
+  return { ...last, vehicleId: save.unlockedVehicles.includes(save.selectedVehicle) ? save.selectedVehicle : last.vehicleId };
+}
+
 export function canStartPlay(save: SaveData, mode: ModeId, biome: BiomeId, vehicleId: VehicleId, race?: RaceConfig | null): { ok: true } | { ok: false; error: string } {
   if (!PLAY_MODES.includes(mode)) return { ok: false, error: 'Choose a game mode.' };
   if (!save.unlockedBiomes.includes(biome)) return { ok: false, error: 'That environment is still locked.' };

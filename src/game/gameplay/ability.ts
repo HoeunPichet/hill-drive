@@ -129,7 +129,7 @@ export function abilityDriveMods(
     case 'haul':
       return { engine: 1.08, air: 1, grip: 1.14 };
     case 'wheelie':
-      return { engine: 1.06, air: 1.18, grip: 1, wheelie: 0.38 };
+      return { engine: 1.06, air: 1.18, grip: 1, wheelie: 0.27 };
     case 'stability':
     case 'surefoot':
       return { engine: 1.05, air: 1.08, grip: 1.08 };

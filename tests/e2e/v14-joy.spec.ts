@@ -58,7 +58,8 @@ const readSave = (page: Page) =>
 async function holdGasToResults(page: Page) {
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await page.keyboard.down('KeyD');
-  await expect(page.getByTestId('results-screen')).toBeVisible({ timeout: 90_000 });
+  // A tank of fuel with the gas held lasts 83 to 94 s, then the vehicle rolls to a stop.
+  await expect(page.getByTestId('results-screen')).toBeVisible({ timeout: 120_000 });
   await page.keyboard.up('KeyD');
 }
 

@@ -1,5 +1,7 @@
 import { VEHICLES } from '../../shared/config';
 import type { BiomeId, ModeId, SaveData, VehicleId } from '../../shared/types';
+import { specialsOf } from '../specials/state';
+import { BIOMES } from '../terrain/biomes';
 import { bestInBiome, recordList } from './profile';
 
 export type AchievementCategory =
@@ -70,6 +72,7 @@ function def(
   return { id, name, blurb, category, tier, target };
 }
 
+/** Ids are stored in saves, so a target may move but an id never goes away. An unlocked one stays unlocked. */
 export const ACHIEVEMENTS: AchievementDef[] = [
   def('first-ride', 'First Ride', 'Finish any run.', 'driving', 'bronze'),
   def('century', 'Century Ridge', 'Travel 100 m in one run.', 'driving', 'bronze', 100),
@@ -82,7 +85,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   def('ash-ridge', 'Ash Ridge', 'Unlock or drive Volcanic Ridge.', 'environments', 'silver'),
   def('garage-hand', 'Garage Hand', 'Buy any upgrade.', 'garage', 'bronze'),
   def('vehicle-mastery', 'Vehicle Mastery', 'Unlock every vehicle.', 'vehicles', 'legendary', Object.keys(VEHICLES).length),
-  def('vehicle-regular', 'Vehicle Regular', 'Complete 8 runs in one vehicle.', 'vehicles', 'silver', 8),
+  def('vehicle-regular', 'Vehicle Regular', 'Complete 20 runs in one vehicle.', 'vehicles', 'silver', 20),
   def('career-start', 'Career Start', 'Complete four career challenges.', 'career', 'bronze', 4),
   def('career-summit', 'Career Summit', 'Complete every career challenge.', 'career', 'legendary', 12),
 
@@ -94,21 +97,21 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   def('best-750', 'Three-Quarter Ridge', 'Set a personal best of 750 m.', 'driving', 'silver', 750),
   def('best-1500', 'Summit Approach', 'Set a personal best of 1,500 m.', 'driving', 'gold', 1500),
   def('runs-5', 'Five Starts', 'Settle five runs.', 'driving', 'bronze', 5),
-  def('runs-20', 'Ridge Regular', 'Settle twenty runs.', 'driving', 'silver', 20),
-  def('runs-50', 'Seasoned Driver', 'Settle fifty runs.', 'driving', 'gold', 50),
+  def('runs-20', 'Ridge Regular', 'Settle forty runs.', 'driving', 'silver', 40),
+  def('runs-50', 'Seasoned Driver', 'Settle 120 runs.', 'driving', 'gold', 120),
   def('challenge-finish', 'Challenge Closed', 'Finish a challenge course.', 'driving', 'silver'),
   def('time-trial-finish', 'Clock Beater', 'Finish a time trial.', 'driving', 'silver'),
   def('practice-mile', 'Practice Mile', 'Travel 400 m in Practice.', 'driving', 'bronze', 400),
-  def('coin-haul', 'Coin Haul', 'Collect 12 coins in one run.', 'driving', 'bronze', 12),
-  def('coin-rich', 'Ridge Purse', 'Collect 24 coins in one run.', 'driving', 'silver', 24),
+  def('coin-haul', 'Coin Haul', 'Collect 30 coins in one run.', 'driving', 'bronze', 30),
+  def('coin-rich', 'Ridge Purse', 'Collect 100 coins in one run.', 'driving', 'silver', 100),
   def('fuel-reserve', 'Reserve Tank', 'Finish a course with 20 fuel left.', 'driving', 'silver', 20),
 
   def('race-debut', 'Grid Debut', 'Settle a Bot Race.', 'racing', 'bronze'),
   def('race-finish', 'Checkered Ridge', 'Finish a Bot Race.', 'racing', 'bronze'),
   def('race-podium', 'Podium Dust', 'Finish a Bot Race in the top three.', 'racing', 'silver'),
   def('race-win', 'Grid Winner', 'Win a Bot Race.', 'racing', 'gold'),
-  def('race-wins-3', 'Triple Crown', 'Win three Bot Races.', 'racing', 'gold', 3),
-  def('race-wins-8', 'Ridge Champion', 'Win eight Bot Races.', 'racing', 'legendary', 8),
+  def('race-wins-3', 'Triple Crown', 'Win five Bot Races.', 'racing', 'gold', 5),
+  def('race-wins-8', 'Ridge Champion', 'Win twenty Bot Races.', 'racing', 'legendary', 20),
   def('race-easy-win', 'Easy Pace', 'Win an Easy Bot Race.', 'racing', 'bronze'),
   def('race-medium-win', 'Matched Pace', 'Win a Medium Bot Race.', 'racing', 'silver'),
   def('race-hard-win', 'Hard Mode Champion', 'Win a Hard Bot Race.', 'racing', 'gold'),
@@ -116,19 +119,19 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   def('race-5k', 'Five-Kilometer Grid', 'Finish a 5,000 m Bot Race.', 'racing', 'gold', 5000),
   def('race-clean', 'Clean Grid', 'Finish a Bot Race with no revival.', 'racing', 'gold'),
   def('race-comeback', 'One-Second Return', 'Finish a Bot Race after a revival.', 'racing', 'silver'),
-  def('race-field', 'Full Grid', 'Race against three opponents.', 'racing', 'bronze'),
-  def('race-races-5', 'Grid Regular', 'Settle five Bot Races.', 'racing', 'silver', 5),
+  def('race-field', 'Full Grid', 'Beat at least two of three opponents.', 'racing', 'bronze'),
+  def('race-races-5', 'Grid Regular', 'Settle fifteen Bot Races.', 'racing', 'silver', 15),
 
-  def('air-time', 'Hang Time', 'Stay airborne long enough to earn airtime bonus.', 'stunts', 'bronze'),
+  def('air-time', 'Hang Time', 'Spend four seconds in the air in one run.', 'stunts', 'bronze'),
   def('double-landing', 'Double Kiss', 'Land two clean jumps in one run.', 'stunts', 'silver', 2),
   def('triple-landing', 'Triple Kiss', 'Land three clean jumps in one run.', 'stunts', 'gold', 3),
   def('flip-double', 'Double Flip', 'Land two flips in one run.', 'stunts', 'gold', 2),
   def('stunt-chain', 'Linked Air', 'Complete a stunt chain.', 'stunts', 'silver'),
   def('stunt-chain-3', 'Chain Rider', 'Reach a three-link stunt chain.', 'stunts', 'gold', 3),
   def('best-flips-3', 'Flip Ledger', 'Record three flips as a personal best.', 'stunts', 'silver', 3),
-  def('best-landings-4', 'Landing Ledger', 'Record four clean landings as a personal best.', 'stunts', 'gold', 4),
-  def('flow-peak', 'Apex Flow', 'Reach a Flow peak of 40.', 'stunts', 'silver', 40),
-  def('flow-high', 'High Flow', 'Reach a Flow peak of 72.', 'stunts', 'gold', 72),
+  def('best-landings-4', 'Landing Ledger', 'Land twelve clean jumps in one run.', 'stunts', 'gold', 12),
+  def('flow-peak', 'Apex Flow', 'Reach a Flow peak of 65.', 'stunts', 'silver', 65),
+  def('flow-high', 'High Flow', 'Reach a Flow peak of 95.', 'stunts', 'gold', 95),
   def('air-and-land', 'Air Then Earth', 'Land a clean jump and a flip in the same run.', 'stunts', 'gold'),
   def('controlled-drop', 'Soft Hands', 'Land cleanly after a long drop.', 'stunts', 'silver'),
   def('chain-and-flip', 'Show Run', 'Flip and chain stunts in one run.', 'stunts', 'legendary'),
@@ -148,7 +151,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   def('drive-bike', 'Two-Wheel Master', 'Settle a run on a motorcycle.', 'vehicles', 'gold'),
   def('drive-modern', 'Modern Line', 'Settle a run in a modern vehicle.', 'vehicles', 'gold'),
   def('bike-kilometer', 'Dirt Kilometer', 'Travel 1,000 m on a motorcycle.', 'vehicles', 'legendary', 1000),
-  def('jeep-regular', 'Jeep Regular', 'Complete 8 runs in the Trail Jeep.', 'vehicles', 'silver', 8),
+  def('jeep-regular', 'Jeep Regular', 'Complete 40 runs in the Trail Jeep.', 'vehicles', 'silver', 40),
   def('class-collector', 'Class Collector', 'Own a trail vehicle, a motorcycle, and a modern vehicle.', 'vehicles', 'legendary', 3),
 
   def('country-500', 'Pasture Line', 'Reach 500 m on Countryside.', 'environments', 'silver', 500),
@@ -163,9 +166,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   def('all-biomes', 'Five Ridges', 'Unlock every environment.', 'environments', 'gold', 5),
   def('biome-tour', 'Biome Tour', 'Settle a run in every environment.', 'environments', 'legendary', 5),
   def('country-finish', 'Home Finish', 'Finish a Countryside course.', 'environments', 'bronze'),
-  def('weather-named', 'Named Weather', 'Drive a run whose HUD names the weather effect.', 'environments', 'bronze'),
-  def('mud-run', 'Mud Line', 'Settle a Jungle Trail run.', 'environments', 'bronze'),
-  def('ice-run', 'Ice Line', 'Settle a Snow Highlands run.', 'environments', 'bronze'),
+  def('weather-named', 'Named Weather', 'Drive 500 m in one run with a weather effect.', 'environments', 'bronze'),
+  def('mud-run', 'Mud Line', 'Finish a Jungle Trail course.', 'environments', 'bronze'),
+  def('ice-run', 'Ice Line', 'Finish a Snow Highlands course.', 'environments', 'bronze'),
 
   def('upgrade-engine', 'Tuned Motor', 'Buy an engine upgrade.', 'garage', 'bronze'),
   def('upgrade-grip', 'Fresh Rubber', 'Buy a grip upgrade.', 'garage', 'bronze'),
@@ -175,8 +178,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   def('upgrade-max', 'Maxed Part', 'Raise any upgrade to level 5.', 'garage', 'gold', 5),
   def('paint-shop', 'Paint Shop', 'Unlock a paint other than stock.', 'garage', 'silver'),
   def('wheel-shop', 'Wheel Shop', 'Unlock a wheel style other than stock.', 'garage', 'silver'),
-  def('coin-bank', 'Coin Bank', 'Hold 200 coins.', 'garage', 'silver', 200),
-  def('coin-vault', 'Coin Vault', 'Hold 500 coins.', 'garage', 'gold', 500),
+  def('coin-bank', 'Coin Bank', 'Hold 1,000 coins.', 'garage', 'silver', 1000),
+  def('coin-vault', 'Coin Vault', 'Hold 5,000 coins.', 'garage', 'gold', 5000),
   def('full-garage', 'Full Garage', 'Unlock every vehicle and one extra paint.', 'garage', 'legendary'),
 
   def('career-one', 'First Brief', 'Complete one career challenge.', 'career', 'bronze', 1),
@@ -190,12 +193,58 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   def('cup-trophy', 'Summit Cup', 'Win the Summit Cup.', 'career', 'legendary'),
   def('career-claimed', 'Paid Brief', 'Claim a career reward.', 'career', 'bronze'),
 
-  def('flawless-run', 'Flawless Run', 'Finish a course with a clean landing and no flip crash.', 'special', 'gold'),
-  def('gold-collector', 'Gold Collector', 'Unlock 25 achievements.', 'special', 'gold', 25),
-  def('silver-shelf', 'Silver Shelf', 'Unlock 50 achievements.', 'special', 'legendary', 50),
+  def('flawless-run', 'Flawless Run', 'Finish a timed course with three clean landings and no flip.', 'special', 'gold'),
+  def('gold-collector', 'Gold Collector', 'Unlock 40 achievements.', 'special', 'gold', 40),
+  def('silver-shelf', 'Silver Shelf', 'Unlock 80 achievements.', 'special', 'legendary', 80),
   def('night-headlights', 'Night Lamps', 'Drive with headlights enabled.', 'special', 'bronze'),
   def('ghost-line', 'Ghost Line', 'Save a personal-best ghost.', 'special', 'silver'),
+
+  def('boss-first', 'Gate Opened', 'Beat Drover in a Boss Race.', 'racing', 'bronze'),
+  def('boss-all', 'Name on the Summit', 'Beat all five bosses.', 'racing', 'legendary', 5),
+  def('boss-stars', 'Nothing to Prove', 'Earn 12 boss stars.', 'racing', 'gold', 12),
+  def('elimination-win', 'Last One Standing', 'Win an Elimination Race.', 'racing', 'silver'),
+  def('elimination-streak', 'Hard to Shake', 'Win three Elimination Races in a row.', 'racing', 'gold', 3),
+  def('stunt-gold', 'Crowd on Its Feet', 'Earn a gold medal in a Stunt Arena.', 'stunts', 'gold'),
+  def('cargo-three', 'Steady Hands', 'Deliver three cargo jobs.', 'driving', 'silver', 3),
+  def('cargo-top', 'Not a Scratch', 'Deliver a cargo job with grade S.', 'driving', 'gold'),
+  def('relic-first', 'Something Shiny', 'Find a relic.', 'special', 'bronze'),
+  def('relic-set', 'Full Cabinet', 'Find every relic of one environment.', 'special', 'gold', 5),
+  def('arcade-kilometer', 'Borrowed Time', 'Reach 1,000 m in an Arcade Run.', 'driving', 'gold', 1000),
 ];
+
+/** Progress of the achievements that the special modes count, from their own records. */
+function specialProgress(save: SaveData, id: string): number | null {
+  const state = specialsOf(save);
+  const bosses = Object.values(state.bosses);
+  const jobs = Object.values(state.cargo);
+  const streaks = Object.values(state.elimination);
+  switch (id) {
+    case 'boss-first':
+      return state.bosses.drover?.wins ? 1 : 0;
+    case 'boss-all':
+      return bosses.filter((item) => item.wins > 0).length;
+    case 'boss-stars':
+      return bosses.reduce((sum, item) => sum + item.stars, 0);
+    case 'elimination-win':
+      return streaks.some((item) => item.wins > 0) ? 1 : 0;
+    case 'elimination-streak':
+      return Math.max(0, ...streaks.map((item) => item.bestStreak));
+    case 'stunt-gold':
+      return Object.values(state.stunt).some((item) => item.medal === 'gold') ? 1 : 0;
+    case 'cargo-three':
+      return jobs.length;
+    case 'cargo-top':
+      return jobs.some((item) => item.grade === 'S') ? 1 : 0;
+    case 'relic-first':
+      return state.relics.length > 0 ? 1 : 0;
+    case 'relic-set':
+      return Math.max(0, ...(Object.keys(BIOMES) as BiomeId[]).map((biome) => state.relics.filter((item) => item.startsWith(`relic-${biome}-`)).length));
+    case 'arcade-kilometer':
+      return Math.max(0, ...Object.values(state.arcade));
+    default:
+      return null;
+  }
+}
 
 export function unlockAchievements(current: string[], candidates: string[]): { next: string[]; gained: string[] } {
   const set = new Set(current);
@@ -259,6 +308,8 @@ function longestRaceFinish(save: SaveData): number {
 }
 
 export function achievementProgress(save: SaveData, item: AchievementDef, ctx: AchievementContext = {}): number {
+  const special = specialProgress(save, item.id);
+  if (special != null) return special;
   switch (item.id) {
     case 'century':
     case 'ridge-walker':
@@ -359,7 +410,7 @@ export function evaluateAchievements(save: SaveData, ctx: AchievementContext = {
   if (save.unlockedVehicles.length >= Object.keys(VEHICLES).length) candidates.push('vehicle-mastery');
   if (save.career.completed.length >= 4) candidates.push('career-start');
   if (save.career.completed.length >= 12) candidates.push('career-summit');
-  if (Object.values(save.mastery).some((entry) => entry.runs >= 8)) candidates.push('vehicle-regular');
+  if (Object.values(save.mastery).some((entry) => entry.runs >= 20)) candidates.push('vehicle-regular');
 
   if (distance >= 500 || save.bestDistance >= 500) candidates.push('ridge-walker');
   if (distance >= 1000 || save.bestDistance >= 1000) candidates.push('first-kilometer');
@@ -369,21 +420,21 @@ export function evaluateAchievements(save: SaveData, ctx: AchievementContext = {
   if (save.bestDistance >= 750) candidates.push('best-750');
   if (save.bestDistance >= 1500) candidates.push('best-1500');
   if (save.stats.totalRuns >= 5) candidates.push('runs-5');
-  if (save.stats.totalRuns >= 20) candidates.push('runs-20');
-  if (save.stats.totalRuns >= 50) candidates.push('runs-50');
+  if (save.stats.totalRuns >= 40) candidates.push('runs-20');
+  if (save.stats.totalRuns >= 120) candidates.push('runs-50');
   if (ctx.mode === 'challenge' && finished) candidates.push('challenge-finish');
   if (ctx.mode === 'time-trial' && finished) candidates.push('time-trial-finish');
   if (ctx.mode === 'practice' && distance >= 400) candidates.push('practice-mile');
-  if ((ctx.coinsCollected ?? 0) >= 12) candidates.push('coin-haul');
-  if ((ctx.coinsCollected ?? 0) >= 24) candidates.push('coin-rich');
+  if ((ctx.coinsCollected ?? 0) >= 30) candidates.push('coin-haul');
+  if ((ctx.coinsCollected ?? 0) >= 100) candidates.push('coin-rich');
   if (finished && (ctx.fuelLeft ?? 0) >= 20) candidates.push('fuel-reserve');
 
   if (save.raceStats.races >= 1) candidates.push('race-debut');
   if (ctx.mode === 'race' && finished) candidates.push('race-finish');
   if (ctx.mode === 'race' && (ctx.racePlace ?? 99) <= 3 && finished) candidates.push('race-podium');
   if (ctx.raceWon || save.raceStats.wins >= 1) candidates.push('race-win');
-  if (save.raceStats.wins >= 3) candidates.push('race-wins-3');
-  if (save.raceStats.wins >= 8) candidates.push('race-wins-8');
+  if (save.raceStats.wins >= 5) candidates.push('race-wins-3');
+  if (save.raceStats.wins >= 20) candidates.push('race-wins-8');
   if (ctx.raceWon && ctx.raceDifficulty === 'easy') candidates.push('race-easy-win');
   if (ctx.raceWon && ctx.raceDifficulty === 'medium') candidates.push('race-medium-win');
   if (ctx.raceWon && ctx.raceDifficulty === 'hard') candidates.push('race-hard-win');
@@ -391,8 +442,8 @@ export function evaluateAchievements(save: SaveData, ctx: AchievementContext = {
   if (ctx.mode === 'race' && finished && (ctx.raceDistance ?? 0) >= 5000) candidates.push('race-5k');
   if (ctx.mode === 'race' && finished && (ctx.revivals ?? 1) === 0) candidates.push('race-clean');
   if (ctx.mode === 'race' && finished && (ctx.revivals ?? 0) > 0) candidates.push('race-comeback');
-  if (save.raceStats.races >= 1) candidates.push('race-field');
-  if (save.raceStats.races >= 5) candidates.push('race-races-5');
+  if (ctx.mode === 'race' && finished && (ctx.racePlace ?? 99) <= 2 && save.raceConfig.opponents >= 3) candidates.push('race-field');
+  if (save.raceStats.races >= 15) candidates.push('race-races-5');
 
   if (landings >= 2 || save.stats.bestCleanLandings >= 2) candidates.push('double-landing');
   if (landings >= 3 || save.stats.bestCleanLandings >= 3) candidates.push('triple-landing');
@@ -401,12 +452,12 @@ export function evaluateAchievements(save: SaveData, ctx: AchievementContext = {
   if (chains >= 1 || save.stats.bestStuntChains >= 1) candidates.push('stunt-chain');
   if (chains >= 3 || save.stats.bestStuntChains >= 3) candidates.push('stunt-chain-3');
   if (save.stats.bestFlips >= 3) candidates.push('best-flips-3');
-  if (save.stats.bestCleanLandings >= 4) candidates.push('best-landings-4');
+  if (save.stats.bestCleanLandings >= 12) candidates.push('best-landings-4');
   if (landings > 0 && flips > 0) candidates.push('air-and-land');
   if (landings > 0 && (ctx.airtime ?? 0) >= 0.7) candidates.push('controlled-drop');
   if (flips > 0 && chains > 0) candidates.push('chain-and-flip');
   if (flips > 0 && (ctx.airtime ?? 0) >= 0.45) candidates.push('flip-air');
-  if ((ctx.airtime ?? 0) >= 0.55) candidates.push('air-time');
+  if ((ctx.airtime ?? 0) >= 4) candidates.push('air-time');
 
   if (save.unlockedVehicles.includes('summit-buggy')) candidates.push('own-buggy');
   if (save.unlockedVehicles.includes('peak-hauler')) candidates.push('own-crawler');
@@ -421,7 +472,7 @@ export function evaluateAchievements(save: SaveData, ctx: AchievementContext = {
   if (vehicle?.vehicleClass === 'bike' && (distance > 0 || finished)) candidates.push('drive-bike');
   if (vehicle?.vehicleClass === 'modern' && (distance > 0 || finished)) candidates.push('drive-modern');
   if (vehicle?.vehicleClass === 'bike' && distance >= 1000) candidates.push('bike-kilometer');
-  if (masteryRuns(save, 'ridge-runner') >= 8) candidates.push('jeep-regular');
+  if (masteryRuns(save, 'ridge-runner') >= 40) candidates.push('jeep-regular');
   if (ownedClassCount(save) >= 3) candidates.push('class-collector');
 
   if (biome === 'countryside' && distance >= 500) candidates.push('country-500');
@@ -435,11 +486,11 @@ export function evaluateAchievements(save: SaveData, ctx: AchievementContext = {
   if (biome === 'volcanic' && distance >= 1000) candidates.push('volcanic-king');
   if (save.unlockedBiomes.length >= 5) candidates.push('all-biomes');
   if (biome === 'countryside' && finished) candidates.push('country-finish');
-  if (biome === 'jungle' && (distance >= 80 || finished)) candidates.push('mud-run');
-  if (biome === 'snow' && (distance >= 80 || finished)) candidates.push('ice-run');
-  if (biome && distance >= 80 && Boolean(ctx.weatherEffect)) candidates.push('weather-named');
-  if (Math.max(save.stats.bestFlow, ctx.flowPeak ?? 0) >= 40) candidates.push('flow-peak');
-  if (Math.max(save.stats.bestFlow, ctx.flowPeak ?? 0) >= 72) candidates.push('flow-high');
+  if (biome === 'jungle' && finished) candidates.push('mud-run');
+  if (biome === 'snow' && finished) candidates.push('ice-run');
+  if (biome && distance >= 500 && Boolean(ctx.weatherEffect)) candidates.push('weather-named');
+  if (Math.max(save.stats.bestFlow, ctx.flowPeak ?? 0) >= 65) candidates.push('flow-peak');
+  if (Math.max(save.stats.bestFlow, ctx.flowPeak ?? 0) >= 95) candidates.push('flow-high');
 
   if (save.upgrades.engine > 0) candidates.push('upgrade-engine', 'garage-hand');
   if (save.upgrades.grip > 0) candidates.push('upgrade-grip', 'garage-hand');
@@ -449,8 +500,8 @@ export function evaluateAchievements(save: SaveData, ctx: AchievementContext = {
   if (Object.values(save.upgrades).some((level) => level >= 5)) candidates.push('upgrade-max');
   if (save.cosmetics.unlockedPaints.some((id) => id !== 'stock')) candidates.push('paint-shop');
   if (save.cosmetics.unlockedWheels.some((id) => id !== 'stock')) candidates.push('wheel-shop');
-  if (save.currency >= 200) candidates.push('coin-bank');
-  if (save.currency >= 500) candidates.push('coin-vault');
+  if (save.currency >= 1000) candidates.push('coin-bank');
+  if (save.currency >= 5000) candidates.push('coin-vault');
   if (save.unlockedVehicles.length >= Object.keys(VEHICLES).length && save.cosmetics.unlockedPaints.length > 1) {
     candidates.push('full-garage');
   }
@@ -466,11 +517,12 @@ export function evaluateAchievements(save: SaveData, ctx: AchievementContext = {
   if (save.championship.trophyAwarded) candidates.push('cup-trophy');
   if (save.career.claimed.length > 0) candidates.push('career-claimed');
 
-  if (finished && landings > 0 && flips === 0) candidates.push('flawless-run');
+  if (finished && ctx.mode !== 'race' && landings >= 3 && flips === 0) candidates.push('flawless-run');
+  for (const item of ACHIEVEMENTS) if ((specialProgress(save, item.id) ?? 0) >= item.target) candidates.push(item.id);
   if (save.headlights) candidates.push('night-headlights');
   if (Object.keys(save.ghosts).length > 0) candidates.push('ghost-line');
-  if (save.achievements.length >= 25) candidates.push('gold-collector');
-  if (save.achievements.length >= 50) candidates.push('silver-shelf');
+  if (save.achievements.length >= 40) candidates.push('gold-collector');
+  if (save.achievements.length >= 80) candidates.push('silver-shelf');
 
   const uniqueBiomes = new Set(
     Object.keys(save.records)

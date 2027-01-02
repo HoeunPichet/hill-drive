@@ -42,7 +42,6 @@ export function makeLabConfig(input: Partial<LabConfig> & { biome: BiomeId; mode
   const seed = clampCustomSeed(wanted);
   const weather = WEATHER_IDS.has(input.weather as LabWeather) ? (input.weather as LabWeather) : 'seeded';
   const gravity = GRAVITY_IDS.has(input.gravity as GravityPreset) ? (input.gravity as GravityPreset) : 'standard';
-  if (input.powerUps) return { ok: false, error: 'Arcade power-ups are not available in this build.' };
   let distance = labDistanceFor(input.mode, Number(input.distance) || 0);
   if (input.mode === 'time-trial' && Number(input.distance) >= RACE_MIN_DISTANCE) {
     const checked = validateRaceDistance(Number(input.distance));
@@ -50,7 +49,7 @@ export function makeLabConfig(input: Partial<LabConfig> & { biome: BiomeId; mode
     distance = checked.distance;
   }
   const draft: LabConfig = {
-    id: `lab-${input.biome}-${input.mode}-${seed}-${weather}-${gravity}-${input.hazards === false ? 'calm' : 'hazards'}-${distance}`,
+    id: `lab-${input.biome}-${input.mode}-${seed}-${weather}-${gravity}-${input.hazards === false ? 'calm' : 'hazards'}-${distance}${input.powerUps ? '-items' : ''}`,
     name: input.name?.trim().slice(0, 28) || `Lab ${BIOMES[input.biome].name} ${seed}`,
     biome: input.biome,
     mode: input.mode,
@@ -59,7 +58,7 @@ export function makeLabConfig(input: Partial<LabConfig> & { biome: BiomeId; mode
     weather,
     gravity,
     hazards: input.hazards !== false,
-    powerUps: false,
+    powerUps: Boolean(input.powerUps),
   };
   if (!labCourseOk(draft)) return { ok: false, error: 'That seed failed terrain validation. Try another seed.' };
   return { ok: true, config: draft };
@@ -102,7 +101,7 @@ export function labRecordKey(config: LabConfig, vehicleId: string): string {
 }
 
 export function labIsStandardPhysics(config: LabConfig): boolean {
-  return config.gravity === 'standard' && config.weather === 'seeded' && config.hazards;
+  return config.gravity === 'standard' && config.weather === 'seeded' && config.hazards && !config.powerUps;
 }
 
 /** Lab runs keep their own records and pay a small first-clear purse only. */

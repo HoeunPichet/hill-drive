@@ -71,10 +71,10 @@ export const JUMP_LENGTH = 13.5;
 export const JUMP_RISE = 1.5;
 
 /** Solid jump with a run-down on the far side, so a slow vehicle can also drive over it. Placed by the encounter director. */
-export function jumpObstacle(startX: number, seed: number, biome: BiomeId, mode: ModeId, launch = false): Obstacle {
-  const hx = JUMP_LENGTH * 0.5;
+export function jumpObstacle(startX: number, seed: number, biome: BiomeId, mode: ModeId, launch = false, length = JUMP_LENGTH): Obstacle {
+  const hx = length * 0.5;
   const startY = heightAt(startX, seed, biome, mode);
-  const endY = heightAt(startX + JUMP_LENGTH, seed, biome, mode);
+  const endY = heightAt(startX + length, seed, biome, mode);
   return {
     id: `j-${Math.round(startX)}`,
     kind: 'jump',
@@ -354,6 +354,14 @@ export function obstacleIsFair(obstacle: Obstacle, seed: number, biome: BiomeId,
     local <= Math.min(OBSTACLE_LIMITS.maxPlacementSlope, envelope.maxGrade) &&
     chordError <= OBSTACLE_LIMITS.maxChordError
   );
+}
+
+/** Speed in m/s a monster truck needs to flatten what other vehicles climb over. */
+const CRUSH_SPEED = 6;
+
+/** A log or rock right under the front wheels of a moving monster truck. */
+export function crushable(obstacle: Obstacle, x: number, speed: number): boolean {
+  return (obstacle.kind === 'log' || obstacle.kind === 'rock') && speed > CRUSH_SPEED && obstacle.x - x > 0.4 && obstacle.x - x < 2.6;
 }
 
 export function obstacleSignature(obstacle: Obstacle): string {

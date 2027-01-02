@@ -30,15 +30,15 @@ export const RACE_DIFFICULTIES: RaceDifficulty[] = ['easy', 'medium', 'hard'];
 export const RACE_DIFFICULTY_COPY: Record<RaceDifficulty, { name: string; blurb: string }> = {
   easy: {
     name: 'Easy',
-    blurb: 'Slower reactions, cautious climbs, and more driving mistakes.',
+    blurb: 'Rivals stay close enough to race, but ease off as soon as they lead.',
   },
   medium: {
     name: 'Medium',
-    blurb: 'Balanced pace, competent landings, and occasional errors.',
+    blurb: 'Rivals answer you: they push when you lead, and relax when they are far ahead.',
   },
   hard: {
     name: 'Hard',
-    blurb: 'Fast reactions and precise terrain reading. Still beatable.',
+    blurb: 'Full gas alone usually finishes last. Press Rush with the wheels down and match the slope when you land.',
   },
 };
 

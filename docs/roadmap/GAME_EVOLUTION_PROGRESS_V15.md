@@ -6,11 +6,25 @@ Implementation is not verification. Passing tests is not proof that the game is 
 
 Specification: [`GAME_EVOLUTION_PLAN_V15.md`](./GAME_EVOLUTION_PLAN_V15.md).
 
-GitHub tracking: milestone `V15 Project Uncharted`. Epic `#107`. Phase issues `#108`–`#115`. QA Round 1 issues `#116`–`#121`. Issue `#12` stays open until physical device, gamepad, and 60 Hz checks are actually run.
+GitHub tracking: milestone `V15 Project Uncharted`. Epic `#107`. Phase issues `#108`–`#115`. QA issues `#116`–`#122`. Issue `#12` stays open until physical device, gamepad, and 60 Hz checks are actually run.
 
-**V15 is not complete.** The first V15 build is committed. An independent browser review on 2027-01-02 rated it "needs significant improvement", and the remediation below is committed locally, not pushed or released. Sections from Phase A on describe the first build, so some of their numbers are out of date.
+**V15 is not complete.** The first V15 build is committed. An independent browser review on 2027-01-02 rated it "needs significant improvement", and the fixes for it are on GitHub `main` as `c949697`. Round 2 then rated it "ready with minor improvements". The fixes for Round 2 are local and wait for the owner. Sections from Phase A on describe the first build, so some of their numbers are out of date.
 
-## Remediation after QA Round 1 — IMPLEMENTED, awaiting Round 2
+## Final remediation after QA Round 2 — IMPLEMENTED
+
+Full result: [`FINAL_ACCEPTANCE_REPORT.md`](../testing/v15/FINAL_ACCEPTANCE_REPORT.md). Report: [`CHROME_QA_ROUND_2.md`](../testing/v15/CHROME_QA_ROUND_2.md).
+
+| Area | Result |
+| --- | --- |
+| Round 2 findings | N-01 to N-05, BUG-07, and BUG-10 fixed. BUG-15 and UX-06 verified |
+| Found on the way | Late suspension upgrades doubled the stopping distance. Adaptive graphics stayed on Low on a capped screen. Both fixed |
+| Economy | First vehicle after 12 to 20 simulated minutes. Repeats pay half |
+| 32 FPS | A blank page on that computer is as slow. Most likely its Remote Desktop screen |
+| Checks | 370 unit tests and 64 browser tests pass |
+| Mandatory, built | Boss, Elimination, Stunt Arena, Cargo Delivery, Treasure, route forks, power-ups (`#81`, `#110`). See the last section |
+| Deferred | Highlight playback |
+
+## Remediation after QA Round 1 — VERIFIED by Round 2, except BUG-07, BUG-10, and UX-10
 
 Report: [`CHROME_QA_ROUND_1.md`](../testing/v15/CHROME_QA_ROUND_1.md). Findings one by one: [`V15_REMEDIATION_TRACKER.md`](../testing/v15/V15_REMEDIATION_TRACKER.md). Causes, measurements, and limits: [`CODE_AUDIT_ROUND_1.md`](../testing/v15/CODE_AUDIT_ROUND_1.md).
 
@@ -24,7 +38,7 @@ Report: [`CHROME_QA_ROUND_1.md`](../testing/v15/CHROME_QA_ROUND_1.md). Findings 
 
 Two things a returning player will notice: ghosts from before are dropped because the crests changed, and vehicles cost about ten times as much.
 
-Still needed before V15 can be called complete: an independent Round 2, and a decision on the V13 modes in `#81`. Device checks stay in `#12`.
+Still needed before V15 can be called complete: release of the Round 2 fixes, and a decision on the V13 modes in `#81`. Device checks stay in `#12`.
 
 ## Creative decisions
 
@@ -146,5 +160,22 @@ Vite still warns that some chunks exceed 900 kB. The Game chunk stays dynamicall
 - P2 highlight playback deferred.
 - Motorcycle browser sample is one countryside Hill Challenge, not the unit seed 63352.
 - One Bot Race finished without a revival, so the one-second revival path was not re-broken in this session; unit tests still cover it.
-- V13 modes and arcade power-ups remain unimplemented.
+- V13 modes and arcade power-ups: built on 2027-01-02, see Mandatory features below.
 - Carry-over issues from earlier versions remain open, including V14 `#96`–`#106`.
+
+## Mandatory features — IMPLEMENTED 2027-01-02
+
+Boss Race, Elimination Race, Stunt Arena, Cargo Delivery, Treasure Expedition, route forks, and arcade power-ups, plus paint per vehicle, best result per contract, and trophies in the garage. Rules and balance: [SPECIAL_MODES.md](../testing/v15/SPECIAL_MODES.md). Results: [FINAL_ACCEPTANCE_REPORT.md](../testing/v15/FINAL_ACCEPTANCE_REPORT.md).
+
+| Check | Result |
+| --- | --- |
+| `pnpm check` | 0 errors, 0 warnings |
+| `pnpm test` | 378 passed |
+| `pnpm build` | Passed. `index` 433 kB, CSS 71 kB, Game chunk 4,469 kB |
+| `pnpm test:e2e` | 64 passed |
+
+## Play quality — IMPLEMENTED 2027-01-02
+
+The owner made enjoyment the main design goal. Rivals race the player and talk, Endless has earlier and bigger jumps and goals that skill can clear, and speed, landings, wrecks, and engines have their own feedback. Measurements before and after: [PLAY_QUALITY.md](../testing/v15/PLAY_QUALITY.md). Whether it is fun still needs people. Larger ideas: [FUTURE_IDEAS.md](./FUTURE_IDEAS.md).
+
+The gates and open list further up describe 2027-01-01. Highlight playback stays deferred. V15 is not marked complete: release, human playtests, and device checks (`#12`) are open.

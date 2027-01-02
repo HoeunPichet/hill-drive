@@ -6,7 +6,7 @@
   import UiButton from '../ui/UiButton.svelte';
   import { VEHICLES } from '../../shared/config';
   import type { SaveData, VehicleId } from '../../shared/types';
-  import { contractEligible, releasedContracts, type ContractDef, type ContractGoal } from '../../game/uncharted/contracts';
+  import { contractBestLabel, contractEligible, releasedContracts, type ContractDef, type ContractGoal } from '../../game/uncharted/contracts';
   import { BIOMES } from '../../game/terrain/biomes';
   import { MODES } from '../../game/modes/modes';
 
@@ -49,6 +49,7 @@
             <h3>{contract.title}</h3>
             <p class="text-sm">{contract.instructions}</p>
             {#if contract.vehicleId}<p class="text-sm">Vehicle: {VEHICLES[contract.vehicleId].name}</p>{/if}
+            {#if contractBestLabel(save, contract)}<p class="sr-special-best" data-testid={`contract-best-${contract.id}`}>Best {contractBestLabel(save, contract)}</p>{/if}
             <p class="sr-contract-pay"><Icon name="coin" size={17} /> <strong class="sr-num">{contract.coins}</strong> {cleared.has(contract.id) ? 'paid' : 'once'}</p>
           </div>
           <UiButton

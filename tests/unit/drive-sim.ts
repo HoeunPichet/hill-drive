@@ -35,6 +35,7 @@ import { applyPickupRewards, createRun, finalizeRun, noteAirVelocity, updateRunP
 import { collectNearby, pickupsForChunk, type Pickup } from '../../src/game/gameplay/pickups';
 import { updateFlow } from '../../src/game/gameplay/flow';
 import { awardRushGoal, createRush, rushAirScale, rushEnabledForMode, rushEngineScale, rushSpeedCap, rushTopScale, updateRush } from '../../src/game/gameplay/rush';
+import { abilityDriveMods, createAbility, updateAbility } from '../../src/game/gameplay/ability';
 import { addFuel } from '../../src/game/gameplay/fuel';
 import type { ScoreBreakdown } from '../../src/game/gameplay/economy';
 
@@ -113,6 +114,10 @@ export function driveSolo(options: {
   fixedCourse?: boolean;
   gravity?: number;
   startFuelRatio?: number;
+  /** Rush charge on the start line. */
+  startRush?: number;
+  /** Presses the vehicle's ability whenever it is charged and the wheels are down. */
+  useAbility?: boolean;
   skipFuel?: boolean;
   weather?: 'gust' | 'haze';
   maxSeconds?: number;
@@ -170,7 +175,8 @@ export function driveSolo(options: {
   const vehicle = spawnVehicle(RAPIER, world, tuning, 6, ground(6) + 1.35 + (tuning.archetype === 'monster' ? 0.2 : tuning.wheelCount === 2 ? 0.18 : 0));
   const run = createRun('solo-sim', seed, tuning.fuelCapacity, biome, mode, finish);
   if (options.startFuelRatio) run.fuel.fuel = run.fuel.capacity * options.startFuelRatio;
-  const rush = createRush(rushEnabledForMode(mode));
+  const rush = createRush(rushEnabledForMode(mode), options.startRush);
+  const ability = createAbility(options.vehicle, Boolean(options.useAbility));
   const goals = createGoalTracker();
   let cleared = 0;
   let attempted = 0;
@@ -217,8 +223,9 @@ export function driveSolo(options: {
     options.onStep?.(view, input);
     throttle = damp(throttle, input.throttle, 15, DT);
     brake = damp(brake, input.brake, 18, DT);
+    const mods = abilityDriveMods(ability, slopeAt(pose.x, seed, 0.5, biome, mode), isGrounded(vehicle));
     applyDrive(vehicle, throttle, brake, DT, grip, surface.rolling * weather.rollingMul, {
-      engine: rushEngineScale(rush), top: rushTopScale(rush), air: rushAirScale(rush), fuelled: run.fuel.fuel > 0,
+      engine: rushEngineScale(rush) * mods.engine, top: rushTopScale(rush), air: rushAirScale(rush) * mods.air, grip: mods.grip, wheelie: mods.wheelie, fuelled: run.fuel.fuel > 0,
     });
     sim += DT;
     for (const ferry of ferries) stepFerryBody(ferry.body, ferry.obstacle, sim);
@@ -255,6 +262,7 @@ export function driveSolo(options: {
       dt: DT, distance: run.distance, speed, grounded, throttle, cleanLandings: run.cleanLandings, flips: run.flips,
       landedAirTime: grounded ? airBefore : 0, activate: Boolean(input.rush) && rush.ready, paused: false,
     });
+    updateAbility(ability, { dt: DT, distance: run.distance, speed, throttle, activate: grounded, paused: false });
     const outcome = stepGoals(goals, encounters, { dt: DT, x: next.x, speed, maxSpeed: tuning.maxSpeed, throttle, cleanLandings: run.cleanLandings, slip: wheelspin(vehicle) });
     if (outcome) {
       attempted += 1;

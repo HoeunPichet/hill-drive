@@ -8,6 +8,10 @@ export interface CameraFeel {
 
 /** Screens narrower than this, such as a phone or tablet held upright, get the wider framing. */
 const NARROW_ASPECT = 1.2;
+/** Degrees the view widens at top speed. */
+const FOV_SPEED = 7;
+/** Metres back for each metre of a jump above the ride height. */
+const JUMP_BACK = 0.9;
 
 export class FollowCamera {
   readonly camera: THREE.PerspectiveCamera;
@@ -19,6 +23,9 @@ export class FollowCamera {
   private camZ = 10.4;
   private raceView = false;
   private lift = 0;
+  private fov = 50;
+  private pace = 0;
+  private height = 0;
   private feel: CameraFeel = { shake: true, reducedMotion: false };
 
   constructor(aspect: number) {
@@ -43,7 +50,8 @@ export class FollowCamera {
     if (lift > 0) this.camera.setViewOffset(aspect * 1000, 1000, 0, lift * 1000, aspect * 1000, 1000);
     else this.camera.clearViewOffset();
     const portrait = aspect < NARROW_ASPECT;
-    this.camera.fov = portrait ? 70 : 50;
+    this.fov = portrait ? 70 : 50;
+    this.camera.fov = this.fov;
     this.camZ = portrait ? (this.raceView ? 21.4 : 16.2) : this.raceView ? 16.8 : 12.8;
     this.camera.updateProjectionMatrix();
   }
@@ -55,6 +63,8 @@ export class FollowCamera {
     this.camX = x - (portrait ? (this.raceView ? 7.4 : 3.4) : this.raceView ? 10.4 : 5.8);
     this.camY = Math.max(y + (this.raceView ? 5.35 : 3.15), floorY + 2.6);
     this.shake = 0;
+    this.pace = 0;
+    this.height = 0;
     this.camera.position.set(this.camX, this.camY, this.camZ);
     this.camera.lookAt(this.lookX, this.lookY, 0);
   }
@@ -84,7 +94,11 @@ export class FollowCamera {
       : ((portrait ? 2.4 : 5.6) + Math.max(0, vx) * (portrait ? 0.27 : 0.38)) * lookScale;
   }
 
-  update(x: number, y: number, vx: number, dt: number, aheadY = y, floorY = Number.NEGATIVE_INFINITY): void {
+  /**
+   * `pace` is the share of the top speed, above 1 during Rush. The view widens with it, so fast looks fast, and steps back
+   * from a high jump so the height shows. Reduced motion keeps both still.
+   */
+  update(x: number, y: number, vx: number, dt: number, aheadY = y, floorY = Number.NEGATIVE_INFINITY, pace = 0): void {
     const portrait = this.camera.aspect < NARROW_ASPECT;
     const lookAhead = this.lookAheadFor(vx);
     const follow = this.feel.reducedMotion ? 7.2 : 4.6;
@@ -102,7 +116,15 @@ export class FollowCamera {
     this.shake = Math.max(0, this.shake - dt * 1.8);
     const ox = this.shake * Math.sin(performance.now() * 0.04) * 0.35;
     const oy = this.shake * Math.cos(performance.now() * 0.05) * 0.28;
-    this.camera.position.set(this.camX + ox, Math.max(this.camY + oy, floorY + 2.4), this.camZ);
+    const still = this.feel.reducedMotion;
+    this.pace = damp(this.pace, still ? 0 : Math.min(1.35, Math.max(0, pace)), 2.6, dt);
+    this.height = damp(this.height, still || !Number.isFinite(floorY) ? 0 : Math.min(3, Math.max(0, y - floorY - 1.4)), 5, dt);
+    const fov = this.fov + FOV_SPEED * this.pace * this.pace;
+    if (Math.abs(fov - this.camera.fov) > 0.02) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.position.set(this.camX + ox, Math.max(this.camY + oy, floorY + 2.4), this.camZ + this.height * JUMP_BACK);
     this.camera.lookAt(this.lookX, this.lookY, 0);
   }
 }

@@ -32,17 +32,21 @@ const KIND_CAP: Record<MomentKind, number> = {
   'clean-landing': 1,
 };
 
+/** Metres between two close calls, so one obstacle counts once. */
+const MISS_GAP = 60;
+
 export interface MomentTracker {
   moments: LegendaryMoment[];
   lastLandingX: number;
   lastOvertakeX: number;
   lastChain: number;
+  lastMissX: number;
   bestAir: number;
   recovered: boolean;
 }
 
 export function createMomentTracker(): MomentTracker {
-  return { moments: [], lastLandingX: 0, lastOvertakeX: Number.NEGATIVE_INFINITY, lastChain: 0, bestAir: 0, recovered: false };
+  return { moments: [], lastLandingX: 0, lastOvertakeX: Number.NEGATIVE_INFINITY, lastChain: 0, lastMissX: Number.NEGATIVE_INFINITY, bestAir: 0, recovered: false };
 }
 
 /** Adds a moment. When its kind is full, the newest one takes the place of the oldest, which was the smaller feat. */
@@ -96,9 +100,10 @@ export function noteGoalStreak(tracker: MomentTracker, streak: number, distance:
   return noteMoment(tracker, 'goal-streak', `${streak} goals in a row`, distance);
 }
 
-export function noteNearMiss(tracker: MomentTracker, distance: number): LegendaryMoment | null {
-  if (tracker.moments.some((item) => item.kind === 'near-miss')) return null;
-  return noteMoment(tracker, 'near-miss', 'Near miss', distance);
+export function noteNearMiss(tracker: MomentTracker, distance: number, label = 'Near miss'): LegendaryMoment | null {
+  if (distance < tracker.lastMissX + MISS_GAP) return null;
+  tracker.lastMissX = distance;
+  return noteMoment(tracker, 'near-miss', label, distance);
 }
 
 export function notePerfectLanding(tracker: MomentTracker, distance: number): LegendaryMoment | null {

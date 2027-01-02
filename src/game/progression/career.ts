@@ -1,5 +1,12 @@
 import type { CareerChallenge, Medal, ModeId, SaveData } from '../../shared/types';
 
+/** Rush on the start line of a timed career course. They end before the meter could fill from driving alone. */
+export const CAREER_START_RUSH = 70;
+
+export function careerStartRush(challenge: CareerChallenge | null): number {
+  return challenge && (challenge.objective === 'finish' || challenge.objective === 'time') ? CAREER_START_RUSH : 0;
+}
+
 export const CAREER_CHALLENGES: CareerChallenge[] = [
   {
     id: 'intro-ridge',
@@ -65,7 +72,7 @@ export const CAREER_CHALLENGES: CareerChallenge[] = [
     target: 180,
     bronze: 19,
     silver: 14.5,
-    gold: 12.9,
+    gold: 12.7,
     reward: 80,
     requires: 'intro-clock',
   },
@@ -82,7 +89,7 @@ export const CAREER_CHALLENGES: CareerChallenge[] = [
     target: 240,
     bronze: 24,
     silver: 18.5,
-    gold: 16.4,
+    gold: 16.1,
     reward: 96,
     requires: 'intro-dunes',
   },
@@ -99,7 +106,7 @@ export const CAREER_CHALLENGES: CareerChallenge[] = [
     target: 240,
     bronze: 25,
     silver: 19,
-    gold: 17,
+    gold: 16.9,
     reward: 104,
     requires: 'mid-snow',
   },
@@ -133,7 +140,7 @@ export const CAREER_CHALLENGES: CareerChallenge[] = [
     target: 34,
     bronze: 26,
     silver: 20,
-    gold: 17.5,
+    gold: 16.9,
     reward: 100,
     requires: 'mid-landings',
   },
@@ -150,7 +157,7 @@ export const CAREER_CHALLENGES: CareerChallenge[] = [
     target: 280,
     bronze: 27,
     silver: 20.5,
-    gold: 18,
+    gold: 17.8,
     reward: 128,
     requires: 'mid-desert-time',
   },
@@ -201,7 +208,7 @@ export const CAREER_CHALLENGES: CareerChallenge[] = [
     target: 46,
     bronze: 31,
     silver: 23.5,
-    gold: 20.9,
+    gold: 20.3,
     reward: 144,
     requires: 'adv-fuel',
   },

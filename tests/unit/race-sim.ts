@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { CHUNK_LENGTH, VEHICLES } from '../../src/shared/config';
-import type { BiomeId, VehicleId } from '../../src/shared/types';
+import type { BiomeId, VehicleId, VehicleTuning } from '../../src/shared/types';
 import {
   applyDrive,
   clampVehicleSpeed,
@@ -51,15 +51,23 @@ export function driveCourse(options: {
   distance: number;
   lookAhead: number;
   driver: Driver;
+  /** Upgraded tuning. Stock without it. */
+  tuning?: VehicleTuning;
   /** Full race rules: the course jumps, encounter goals, and a Rush meter pressed when this returns true. */
   rush?: (view: BotObservation, readySeconds: number) => boolean;
   /** Put the logs, rocks, ramps, and moving ferries of the course on the road. */
   obstacles?: boolean;
+  gravity?: number;
+  /** Charge of the Rush meter at the start. */
+  startRush?: number;
+  /** Goals of a boss duel. */
+  strict?: boolean;
   /** Called after each step, for tests that follow one place on the course. */
   onStep?: (x: number, speed: number, time: number) => void;
 }): { time: number; finished: boolean; revivals: number; rushes: number; goals: GoalOutcome[]; landings: number } {
   const { seed, biome, distance, lookAhead, driver } = options;
-  const world = new RAPIER.World({ x: 0, y: -18, z: 0 });
+  const tuning = options.tuning ?? VEHICLES[options.vehicle];
+  const world = new RAPIER.World({ x: 0, y: options.gravity ?? -18, z: 0 });
   world.timestep = DT;
   const bodies = new Map<number, RAPIER.RigidBody>();
   const sync = (x: number) => {
@@ -81,7 +89,7 @@ export function driveCourse(options: {
       }
     }
   };
-  const encounters = options.rush ? encountersForCourse(seed, biome, 'race', { distance }) : [];
+  const encounters = options.rush ? encountersForCourse(seed, biome, 'race', { distance, strict: options.strict }) : [];
   for (const jump of jumpsFromEncounters(encounters, seed, 'race')) spawnObstacleBody(RAPIER, world, jump);
   const ferries: { body: RAPIER.RigidBody; obstacle: Obstacle }[] = [];
   if (options.obstacles) {
@@ -96,13 +104,13 @@ export function driveCourse(options: {
   }
   const tracker = createGoalTracker();
   const goals: GoalOutcome[] = [];
-  const meter = createRush(Boolean(options.rush));
+  const meter = createRush(Boolean(options.rush), options.startRush);
   const run = createRun('sim', seed, 9999, biome, 'race', distance);
   let readySeconds = 0;
   let flying = 0;
   const ground = (x: number) => heightAt(x, seed, biome, 'race');
   sync(6);
-  const vehicle = spawnVehicle(RAPIER, world, VEHICLES[options.vehicle], 6, ground(6) + 1.35);
+  const vehicle = spawnVehicle(RAPIER, world, tuning, 6, ground(6) + 1.35);
   const revival = createRevivalState();
   let maxX = 6;
   let input = { throttle: 0, brake: 0 };
@@ -113,7 +121,7 @@ export function driveCourse(options: {
     sync(pose.x);
     if (tickRevival(revival, DT)) {
       const x = safeRespawnX(maxX - 6, seed, biome, 'race');
-      resetVehicle(vehicle, x, safeRespawnY(x, seed, biome, 'race', false, VEHICLES[options.vehicle].vehicleClass === 'bike'));
+      resetVehicle(vehicle, x, safeRespawnY(x, seed, biome, 'race', false, tuning.vehicleClass === 'bike'));
       constrainPlanar(vehicle);
       completeRevival(revival);
       clearAirState(run);
@@ -138,7 +146,7 @@ export function driveCourse(options: {
     world.step();
     const touchdown = settleTouchdown(vehicle);
     constrainPlanar(vehicle);
-    clampVehicleSpeed(vehicle, rushSpeedCap(VEHICLES[options.vehicle].maxSpeed + 3.2, meter));
+    clampVehicleSpeed(vehicle, rushSpeedCap(tuning.maxSpeed + 3.2, meter));
     const next = readPose(vehicle);
     if (options.rush) {
       const speed = travelSpeed(vehicle);
@@ -147,14 +155,14 @@ export function driveCourse(options: {
       const grounded = isGrounded(vehicle);
       const landedAirTime = grounded ? flying : 0;
       flying = grounded ? 0 : flying + DT;
-      updateRaceRunProgress(run, next.x, pitchFromPose(next), upYFromPose(next), speed, grounded, input.throttle, DT, 0, groundedCount(vehicle), vy, true, VEHICLES[options.vehicle].wheelCount === 2 ? 1 : 2, { flying: isFlying(vehicle) && !revival.active, touchdown }, wheelspin(vehicle));
+      updateRaceRunProgress(run, next.x, pitchFromPose(next), upYFromPose(next), speed, grounded, input.throttle, DT, 0, groundedCount(vehicle), vy, true, tuning.wheelCount === 2 ? 1 : 2, { flying: isFlying(vehicle) && !revival.active, touchdown }, wheelspin(vehicle));
       readySeconds = meter.ready ? readySeconds + DT : 0;
       updateRush(meter, {
         dt: DT, distance: run.distance, speed, grounded, throttle: input.throttle, cleanLandings: run.cleanLandings, flips: run.flips,
         landedAirTime, activate: !revival.active && meter.ready && options.rush(view, readySeconds), paused: false,
       });
       const outcome = stepGoals(tracker, encounters, {
-        dt: DT, x: next.x, speed, maxSpeed: VEHICLES[options.vehicle].maxSpeed, throttle: input.throttle, cleanLandings: run.cleanLandings, slip: wheelspin(vehicle),
+        dt: DT, x: next.x, speed, maxSpeed: tuning.maxSpeed, throttle: input.throttle, cleanLandings: run.cleanLandings, slip: wheelspin(vehicle),
       });
       if (outcome) {
         goals.push(outcome);

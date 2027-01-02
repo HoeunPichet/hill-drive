@@ -94,7 +94,7 @@ export const CONTRACTS: ContractDef[] = [
     id: 'perfect-driver',
     title: 'Perfect Driver',
     blurb: 'Clean landings, then the gate.',
-    instructions: 'Finish with at least three clean landings.',
+    instructions: 'Finish with at least three clean landings. Jump, then put every wheel down together with the nose along the slope. Tap Brake in the air to lower the nose.',
     mode: 'challenge',
     biome: 'countryside',
     seed: 15047,
@@ -291,18 +291,41 @@ export function contractRunCounts(def: ContractDef, proof: ContractProof): boole
   return contractProgress(def, proof).cleared;
 }
 
+/** Contracts that ask for nothing but the gate are ranked by time. The others by the thing they count. */
+function rankedByTime(def: ContractDef): boolean {
+  return def.goal === 'finish' || def.goal === 'weather' || def.goal === 'stock' || def.goal === 'night';
+}
+
+export function contractBestLabel(save: SaveData, def: ContractDef): string | null {
+  const best = unchartedOf(save).contractBest[def.id];
+  if (best == null) return null;
+  if (rankedByTime(def)) return `${best.toFixed(1)} s`;
+  if (def.goal === 'leap') return `${best.toFixed(2)} s jump`;
+  const unit = { fuel: 'fuel left', landings: 'clean landings', cargo: 'cargo', coins: 'coins', survive: 'm' }[def.goal as 'fuel'];
+  return `${Math.floor(best)} ${unit}`;
+}
+
+function withBest(save: SaveData, def: ContractDef, proof: ContractProof): SaveData {
+  const state = unchartedOf(save);
+  const value = rankedByTime(def) ? proof.elapsed : contractProgress(def, proof).have;
+  const before = state.contractBest[def.id];
+  if (!(value > 0) || (before != null && (rankedByTime(def) ? value >= before : value <= before))) return save;
+  return { ...save, uncharted: { ...state, contractBest: { ...state.contractBest, [def.id]: value } } };
+}
+
 /** Pays a contract once. A later matching run cannot farm the purse. */
 export function settleContract(save: SaveData, def: ContractDef, proof: ContractProof): { save: SaveData; cleared: boolean; coins: number } {
-  const state = unchartedOf(save);
-  const already = state.contracts.includes(def.id);
+  const already = unchartedOf(save).contracts.includes(def.id);
   const cleared = contractRunCounts(def, proof);
   if (!cleared) return { save, cleared: false, coins: 0 };
-  if (already) return { save, cleared: true, coins: 0 };
+  const ranked = withBest(save, def, proof);
+  if (already) return { save: ranked, cleared: true, coins: 0 };
+  const state = unchartedOf(ranked);
   const coins = Math.min(CONTRACT_COIN_CAP, Math.max(0, def.coins));
   return {
     save: {
-      ...save,
-      currency: save.currency + coins,
+      ...ranked,
+      currency: ranked.currency + coins,
       uncharted: { ...state, contracts: [...state.contracts, def.id].slice(-32) },
     },
     cleared: true,

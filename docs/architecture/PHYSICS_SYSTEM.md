@@ -13,7 +13,7 @@ Physics uses `@dimforge/rapier3d-compat` 0.21. The installed API was checked aga
 
 `src/game/physics/vehicle.ts` spawns a dynamic chassis with:
 
-- translation locked on Z
+- translation locked on Z. In steered runs the place across the road is set by the steering layer
 - rotation locked on X and Y
 - `constrainPlanar()` reapplied after every physics step so a leaked Rapier lock cannot leave the chassis rolled, yawed, or drifted off Z
 - CCD enabled
@@ -37,6 +37,33 @@ Cars use a box chassis. Motorcycles use a hull with a shorter nose and a cut low
 | `monster-truck` | Crag Hauler | More travel and clearance, higher rollover risk |
 
 Upgrades scale engine, tires/grip, suspension, brakes, and fuel. Tuning presets apply bounded multipliers and do not replace upgrade levels. Cosmetic paint and wheels do not change physics.
+
+## Steering and contact (V16)
+
+Races, Endless Adventure, Time Trial, Practice, Cargo, Treasure, expeditions, and the festival are steered. Hill Challenge, the career, own courses, the Academy, and the Stunt Arena are not: they are Classic Hill Climb, with the old track, keys, and physics. `isSteered()` in `modes/modes.ts` decides.
+
+The engine still owns X, Y, and pitch, with the body locked to its plane. Steering adds a second, small state for each vehicle and never frees the locks. Terrain height stays a function of x alone, so colliders, envelopes, and course checks are unchanged, and the ground mesh is only wider. A free 3D body was rejected: it would need new terrain, new checks for every course, and new tuning for 11 vehicles, and it would end the hill-climb handling.
+
+| Module | Job |
+| --- | --- |
+| `terrain/corridor.ts` | Where the road lies, how wide it is, and where obstacles and boulders stand on it. A pure function of seed, biome, and x |
+| `physics/steering.ts` | Place, sideways speed, nose angle, roll, and balance of one vehicle, with values for each kind of vehicle |
+| `physics/contact.ts` | Contact between racers and with boulders, and the slipstream |
+| `physics/steered.ts` | Joins both to the rigid body: one step before the engine, one after it |
+| `race/lines.ts` | How a rival picks its line. It gets a wheel to turn and nothing else |
+
+Order in a step: pedals, `steerStep()`, engine step, `contactStep()`, which also replaces `constrainPlanar()`.
+
+- The largest steering angle falls with speed. Sideways grip depends on surface, weather, and verge. In the air 16% of it is left.
+- Contact is solved as turned boxes with an impulse by mass, so momentum is kept. Below 2.2 m/s it only pushes. What a vehicle feels is its own change of speed, divided by its steadiness: first it is unsettled, then it spins for 0.85 s, and after a far heavier blow it rolls and is revived.
+- Nobody gains speed from contact that the other did not lose, and there is no reward for it.
+- After a revival a racer cannot be touched for 1.4 s, and longer if it is still inside somebody. Racers that stay nose to tail for 1.1 s pass through each other for 0.7 s. Finished and reviving racers are protected.
+- `freeLine()` brings a racer back beside others and not in front of a boulder.
+- The slipstream gives at most 12% engine and 5.5% top speed, by the same rule for the player and rivals.
+- The edge of the ground is a soft bank that turns a vehicle back.
+- Side roads are narrow: 2.9 m to each side, no boulders, no verge.
+
+Solo and race steps stay separate paths (`stepPhysics()` and `stepRacePhysics()`), and both call the same steering functions.
 
 ## Surfaces
 

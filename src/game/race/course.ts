@@ -68,13 +68,6 @@ export function describeRaceCourse(
   };
 }
 
-export function laneObstacleSignature(course: RaceCourseDescriptor, laneZ: number): string {
-  return course.obstacles
-    .filter((obstacle) => Math.abs(laneZ - obstacle.z) <= obstacle.hz + 0.05)
-    .map((obstacle) => obstacleSignature(obstacle))
-    .join('|');
-}
-
 export function raceObstacleSpansTrack(obstacle: Obstacle): boolean {
   return obstacle.hz + 0.05 >= TRACK_HALF_WIDTH;
 }

@@ -1,7 +1,7 @@
 import type { BiomeId, HelmetId, ModeId, PaintId, SaveData, VehicleId, WheelStyleId } from '../../shared/types';
 import { STARTER_BIOME, STARTER_MODE, STARTER_VEHICLE } from '../../shared/config';
 
-export type EncounterKind = 'scenic' | 'technical' | 'stunt' | 'shortcut' | 'rival' | 'hazard';
+export type EncounterKind = 'scenic' | 'technical' | 'stunt' | 'shortcut' | 'rival' | 'hazard' | 'chase' | 'courier' | 'glide';
 export type MomentKind = 'clean-landing' | 'recovery' | 'overtake' | 'close-finish' | 'stunt-combo' | 'big-air' | 'goal-streak' | 'near-miss' | 'perfect-landing' | 'spectacular-jump';
 export type FestivalLength = 'short' | 'medium' | 'long';
 export type ExpeditionRouteId = 'safe' | 'bold' | 'explore';
@@ -22,6 +22,9 @@ export interface RivalStory {
   streak: number;
   lastLine: string;
 }
+
+/** Clears of four weeks with four activities a day. */
+export const FESTIVAL_CLEAR_LIMIT = 120;
 
 export interface FestivalClear {
   activityId: string;
@@ -101,7 +104,7 @@ export function rideAgainTarget(save: SaveData): { mode: ModeId; biome: BiomeId;
   return recommendedFirstRide();
 }
 
-const ENCOUNTER_KINDS: EncounterKind[] = ['scenic', 'technical', 'stunt', 'shortcut', 'rival', 'hazard'];
+const ENCOUNTER_KINDS: EncounterKind[] = ['scenic', 'technical', 'stunt', 'shortcut', 'rival', 'hazard', 'chase', 'courier', 'glide'];
 const MOMENT_KINDS: MomentKind[] = ['clean-landing', 'recovery', 'overtake', 'close-finish', 'stunt-combo', 'big-air', 'goal-streak', 'near-miss', 'perfect-landing', 'spectacular-jump'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -156,7 +159,7 @@ export function parseJoy(raw: unknown): JoyState {
             dateKey: typeof item.dateKey === 'string' ? item.dateKey : '',
           }))
           .filter((item) => item.activityId && /^\d{4}-\d{2}-\d{2}$/.test(item.dateKey))
-          .slice(-48)
+          .slice(-FESTIVAL_CLEAR_LIMIT)
       : [],
     festivalReplayDate: typeof raw.festivalReplayDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.festivalReplayDate) ? raw.festivalReplayDate : null,
     rivals,

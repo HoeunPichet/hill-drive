@@ -37,6 +37,7 @@ export function interpolateGhost(samples: GhostSample[], time: number): GhostSam
         x: prev.x + (next.x - prev.x) * t,
         y: prev.y + (next.y - prev.y) * t,
         pitch: prev.pitch + (next.pitch - prev.pitch) * t,
+        ...(prev.z == null || next.z == null ? {} : { z: prev.z + (next.z - prev.z) * t }),
       };
     }
   }

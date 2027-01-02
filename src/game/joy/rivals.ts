@@ -72,7 +72,7 @@ export function rivalStoryLine(id: string, story: RivalStory, won: boolean, clos
 }
 
 /** Seconds between the player and a rival, or null when either one did not finish. */
-function finishGap(player: RaceStandingResult | undefined, rival: RaceStandingResult): number | null {
+export function finishGap(player: RaceStandingResult | undefined, rival: RaceStandingResult): number | null {
   if (!player?.finished || !rival.finished || player.finishTime == null || rival.finishTime == null) return null;
   return Math.abs(rival.finishTime - player.finishTime);
 }

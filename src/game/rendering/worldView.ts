@@ -1,6 +1,11 @@
+import type { SecretShape } from '../legends/secrets';
+import { secretParts } from './secretView';
+import { besideSoil, besideY, besideZ, sideRoadGeometry } from './sideRoadView';
+import { onSideRoad, roadHeightAt, SIDE_HALF_WIDTH, SIDE_Z, sideRoadShare, sideRoadZ, type SideRoad, type SideRoadKind } from '../terrain/sideRoad';
 import { POWER_UPS } from '../specials/powerups';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { corridorAt, WIDE_HALF, type Boulder } from '../terrain/corridor';
 import { CHUNK_LENGTH, CHUNK_SEGMENTS_X, QUALITY, SHOULDER_OUTER, TRACK_HALF_WIDTH, WATER_PLANE_LENGTH, WATER_PLANE_WIDTH } from '../../shared/config';
 import type { BiomeId, ModeId, QualityPreset, TimeOfDay } from '../../shared/types';
 import { atmosphereFor } from './atmosphere';
@@ -190,8 +195,12 @@ export type CourseMark =
   | { kind: 'zone'; startX: number; endX: number }
   | { kind: 'gate'; x: number; color: number; half: number }
   | { kind: 'fork'; x: number }
-  | { kind: 'relic'; x: number; y: number }
-  | { kind: 'chest'; x: number };
+  | { kind: 'relic'; x: number; y: number; z?: number }
+  | { kind: 'chest'; x: number }
+  /** A place on a side road. */
+  | { kind: 'secret'; x: number; shape: SecretShape; road: SideRoad }
+  /** The longest drive so far. */
+  | { kind: 'flag'; x: number };
 
 const EVENT_COLORS: Record<BiomeId, [number, number]> = {
   countryside: [0x8a5a30, 0x6a4322],
@@ -209,7 +218,16 @@ export function retuneFog(scene: THREE.Scene, quality: QualityPreset): void {
   if (scene.fog instanceof THREE.Fog) scene.fog.far = QUALITY[quality].fogFar;
 }
 
+/** Tufts beside each 24 m of road, on the camera side. They share the draw call of the road posts. */
+const NEAR_TUFTS = 9;
+
+const STRAIGHT = { center: 0, half: TRACK_HALF_WIDTH };
+const MAX_STONES = 16;
+
 export class WorldView {
+  private front: THREE.InstancedMesh | null = null;
+  private readonly staleExtras = new Set<number>();
+  private readonly sideRoads = new Map<SideRoad, THREE.Mesh>();
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly sun: THREE.DirectionalLight;
@@ -281,6 +299,10 @@ export class WorldView {
   /** True until the next frame has drawn every material that can first appear mid-run. */
   private coldShaders = true;
   private colliderMat: THREE.MeshBasicMaterial;
+
+  private wide = false;
+  private stones: THREE.InstancedMesh | null = null;
+  private marker: THREE.Mesh<THREE.ConeGeometry, THREE.MeshBasicMaterial> | null = null;
 
   constructor(canvas: HTMLCanvasElement, quality: QualityPreset, biome: BiomeId = 'countryside') {
     this.quality = quality;
@@ -427,7 +449,65 @@ export class WorldView {
     this.clearCourse();
   }
 
+  /** The wide, bending road of a steered run. */
+  setWide(wide: boolean): void {
+    if (this.wide === wide) return;
+    this.wide = wide;
+    this.clearCourse();
+  }
+
+  /** Middle and half width of the road at a place. The narrow track is the same everywhere. */
+  private roadAt(x: number, seed: number, biome: BiomeId): { center: number; half: number } {
+    return this.wide ? corridorAt(x, seed, biome) : STRAIGHT;
+  }
+
+  /** Metres everything beside the road moves out on the wide road. */
+  private get out(): number {
+    return this.wide ? WIDE_HALF - TRACK_HALF_WIDTH : 0;
+  }
+
+  /** Big stones on the road, drawn in one call. */
+  syncStones(stones: readonly Boulder[], seed: number, biome: BiomeId, mode: ModeId): void {
+    if (stones.length === 0 && !this.stones) return;
+    if (!this.stones) {
+      this.stones = new THREE.InstancedMesh(this.rockGeo, this.rockMat, MAX_STONES);
+      this.stones.frustumCulled = false;
+      this.stones.castShadow = true;
+      this.scene.add(this.stones);
+    }
+    this.stones.count = Math.min(MAX_STONES, stones.length);
+    const dummy = this.pickupDummy;
+    for (let i = 0; i < this.stones.count; i += 1) {
+      const stone = stones[i]!;
+      const size = stone.radius / 0.45;
+      dummy.position.set(stone.x, heightAt(stone.x, seed, biome, mode) + stone.radius * 0.45, stone.z);
+      dummy.rotation.set(0, stone.x, 0);
+      dummy.scale.set(size, size * 1.15, size);
+      dummy.updateMatrix();
+      this.stones.setMatrixAt(i, dummy.matrix);
+    }
+    dummy.scale.setScalar(1);
+    this.stones.instanceMatrix.needsUpdate = true;
+  }
+
+  /** A small arrow over the player in a field of vehicles that look alike. */
+  syncMarker(at: { x: number; y: number; z: number } | null, time: number): void {
+    if (!at) {
+      if (this.marker) this.marker.visible = false;
+      return;
+    }
+    if (!this.marker) {
+      const arrow = new THREE.ConeGeometry(0.2, 0.34, 4);
+      arrow.rotateX(Math.PI);
+      this.marker = new THREE.Mesh(arrow, new THREE.MeshBasicMaterial({ color: 0xffd75a }));
+      this.scene.add(this.marker);
+    }
+    this.marker.visible = true;
+    this.marker.position.set(at.x, at.y + 2.05 + (this.calm ? 0 : Math.sin(time * 4) * 0.06), at.z);
+  }
+
   clearCourse(): void {
+    this.setSideRoads([]);
     for (const chunk of this.chunks.values()) this.releaseChunk(chunk);
     this.chunks.clear();
     this.clearObstacleViews();
@@ -474,7 +554,7 @@ export class WorldView {
     }
     for (const index of active) {
       if (this.chunks.has(index)) continue;
-      const data = buildChunkMesh(index, seed, biome, mode);
+      const data = buildChunkMesh(index, seed, biome, mode, null, this.wide);
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
       geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
@@ -512,7 +592,7 @@ export class WorldView {
         items += 1;
       } else if (pickup.kind === 'cache') {
         if (caches >= this.cacheInstances.instanceMatrix.count) continue;
-        this.pickupDummy.position.set(pickup.x, pickup.y - 0.32, -1.5);
+        this.pickupDummy.position.set(pickup.x, pickup.y - 0.32, pickup.z - 1.5);
         this.pickupDummy.rotation.set(0, 0, 0);
         this.pickupDummy.updateMatrix();
         this.cacheInstances.setMatrixAt(caches, this.pickupDummy.matrix);
@@ -571,6 +651,7 @@ export class WorldView {
           mesh = rock;
         }
         mesh.userData.signature = obstacleSignature(obstacle);
+        mesh.position.z = obstacle.viewZ ?? obstacle.z;
         this.scene.add(mesh);
         this.obstacleMeshes.set(obstacle.id, mesh);
       }
@@ -603,6 +684,8 @@ export class WorldView {
     }
     if (distance == null) return;
     const x = distance + 6;
+    const lane = this.roadAt(x, seed, biome);
+    if (this.wide) halfWidth = lane.half;
     const y = heightAt(x, seed, biome, mode);
     const group = new THREE.Group();
     const post = new THREE.Color(0xf3ead7);
@@ -624,7 +707,7 @@ export class WorldView {
     for (const part of parts) part.dispose();
     const mesh = new THREE.Mesh(geometry ?? new THREE.BoxGeometry(0.16, 2.4, 0.16), new THREE.MeshLambertMaterial({ vertexColors: true }));
     group.add(mesh);
-    group.position.set(x, y, 0);
+    group.position.set(x, y, lane.center);
     this.finishGate = group;
     this.scene.add(group);
   }
@@ -638,10 +721,10 @@ export class WorldView {
     if (this.ghost) this.ghost.visible = true;
   }
 
-  syncGhost(x: number, y: number, pitch: number, wheelCount = 4): void {
+  syncGhost(x: number, y: number, pitch: number, wheelCount = 4, z = 0): void {
     this.setGhost(true, wheelCount);
     if (!this.ghost) return;
-    this.ghost.position.set(x, y, 1.15);
+    this.ghost.position.set(x, y, this.wide ? z : 1.15);
     this.ghost.rotation.z = pitch;
   }
 
@@ -695,14 +778,17 @@ export class WorldView {
     this.scene.add(group);
   }
 
-  followSun(x: number, y: number): void {
-    this.sun.position.set(x - 18, y + 24, 16);
-    this.sun.target.position.set(x + 6, y, 0);
+  followSun(x: number, y: number, z = 0): void {
+    this.sun.position.set(x - 18, y + 24, 16 + z);
+    this.sun.target.position.set(x + 6, y, z);
+    this.speedLines.mesh.position.z = z;
     this.sun.target.updateMatrixWorld();
     if (this.water) {
       let minY = heightAt(x, this.chunkSeed, this.biome, this.mode);
       for (let dx = -16; dx <= 40; dx += 4) {
         minY = Math.min(minY, heightAt(x + dx, this.chunkSeed, this.biome, this.mode));
+        // The old road lies lower than the trail. Water stays below it as well, or it would be driven under water.
+        for (const road of this.sideRoads.keys()) if (onSideRoad(road, x + dx)) minY = Math.min(minY, roadHeightAt(x + dx, this.chunkSeed, this.biome, this.mode, road));
       }
       this.water.position.set(x + 10, minY - 1.35, 0);
     }
@@ -755,6 +841,11 @@ export class WorldView {
   }
 
   dispose(): void {
+    this.setSideRoads([]);
+    this.front?.dispose();
+    this.stones?.dispose();
+    this.marker?.geometry.dispose();
+    this.marker?.material.dispose();
     for (const chunk of this.chunks.values()) {
       this.releaseChunk(chunk);
     }
@@ -997,8 +1088,9 @@ export class WorldView {
     else this.fuelInstances = next;
   }
 
-  private rebuildChunkExtras(): void {
+  private rebuildChunkExtras(only: (index: number) => boolean = () => true): void {
     for (const chunk of this.chunks.values()) {
+      if (!only(chunk.index)) continue;
       this.scene.remove(chunk.extras);
       this.disposeExtras(chunk.extras);
       const extras = this.buildDecorations(chunk.index, this.chunkSeed, this.biome, this.mode);
@@ -1029,6 +1121,7 @@ export class WorldView {
         [6.4, 0.12, 0.08, 0, 0.1],
         [SHOULDER_OUTER, 0.9, 0.3, 0.2, 0],
         [26, 4.5, 0.8, 0.7, 0],
+        [48, 10, 1.4, 1, 0],
       ],
       [
         [-TRACK_HALF_WIDTH, 0, 0, 0, 0.55],
@@ -1048,13 +1141,17 @@ export class WorldView {
         const smooth =
           (y + heightAt(Math.max(0, x - 9), seed, biome, mode) + heightAt(x + 9, seed, biome, mode) +
             heightAt(Math.max(0, x - 18), seed, biome, mode) + heightAt(x + 18, seed, biome, mode)) / 5;
-        for (const [z, drop, noise, blend, soil] of side) {
+        const beside = this.roadBeside(side === rows[0] ? 'old' : 'ridge', x);
+        for (const [row0, drop, noise, blend, soil0] of side) {
+          const z = (beside ? besideZ(row0, beside.share) : row0) + Math.sign(row0) * this.out;
+          const soil = beside ? Math.max(soil0, besideSoil(row0) * beside.share) : soil0;
           // Neighbouring columns share a noise value in pairs, which leaves broad facets instead of spikes.
           const pair = Math.floor(column / 3);
           const step = (column % 3) / 3;
-          const row = Math.round(z * 10);
+          const row = Math.round(row0 * 10);
           const wobble = (hash2(pair, row + seed) * (1 - step) + hash2(pair + 1, row + seed) * step - 0.5) * 2;
-          positions.push(x, y + (smooth - y) * blend - drop + wobble * noise, z);
+          const plain = y + (smooth - y) * blend - drop + wobble * noise;
+          positions.push(x, beside ? besideY(row0, plain, beside.y + wobble * noise * 0.5, beside.share) : plain, z);
           const shade = 0.84 + hash2(column, row + 7) * 0.24;
           colors.push(
             (grass[0] * (1 - soil) + dirt.r * soil) * shade,
@@ -1078,7 +1175,7 @@ export class WorldView {
       const base = positions.length / 3;
       const y = heightAt(0, seed, biome, mode);
       for (const x of [-84, 0]) {
-        for (const z of [-TRACK_HALF_WIDTH, TRACK_HALF_WIDTH]) {
+        for (const z of [-TRACK_HALF_WIDTH - this.out, TRACK_HALF_WIDTH + this.out]) {
           positions.push(x, y, z);
           colors.push(dirt.r * 0.5 + grass[0] * 0.5, dirt.g * 0.5 + grass[1] * 0.5, dirt.b * 0.5 + grass[2] * 0.5);
         }
@@ -1121,8 +1218,11 @@ export class WorldView {
       const near = i % 3 !== 2;
       if (near && this.calm) continue;
       const depth = hash2(chunkIndex * 43 + i, seed + 821);
-      const z = near ? 5 + depth * 4.2 : -(4.9 + depth * 3);
-      const y = heightAt(x, seed, biome, mode) - (near ? 0.1 + Math.max(0, z - 6.4) * 0.17 : 0.1);
+      const lane = this.wide ? corridorAt(x, seed, biome) : null;
+      // On the wide road they fill the verges, where nobody wants to drive.
+      const z = lane ? lane.center + (near ? 1 : -1) * (lane.half + 0.5 + depth * 4.4) : near ? 5 + depth * 4.2 : -(4.9 + depth * 3);
+      if (this.roadBeside(near ? 'old' : 'ridge', x)) continue;
+      const y = heightAt(x, seed, biome, mode) - (near ? 0.1 + Math.max(0, z - 6.4 - this.out) * 0.17 : 0.1);
       const size = 0.75 + hash2(chunkIndex * 47 + i, seed + 823) * 0.75;
       const high = (rocky ? 0.34 : biome === 'snow' ? 0.42 : 0.6) * size;
       const wide = (rocky ? 0.32 : 0.09) * size;
@@ -1137,7 +1237,9 @@ export class WorldView {
     for (let i = 0; i < scuffs; i += 1) {
       const pick = hash2(chunkIndex * 53 + i, seed + 827);
       const x = start + ((i + pick) / scuffs) * (CHUNK_LENGTH - 1.6);
-      const z = 1.1 + hash2(chunkIndex * 59 + i, seed + 829) * 2.7;
+      const across = hash2(chunkIndex * 59 + i, seed + 829);
+      const lane = this.wide ? corridorAt(x, seed, biome) : null;
+      const z = lane ? lane.center + (across * 2 - 1) * (lane.half - 0.6) : 1.1 + across * 2.7;
       const long = 0.5 + pick;
       const wide = 0.05 + pick * 0.1;
       const a = heightAt(x, seed, biome, mode) + 0.025;
@@ -1150,7 +1252,7 @@ export class WorldView {
 
   /** Painted marker posts along both edges. They show speed and where the drivable track ends. */
   private buildPosts(chunkIndex: number, seed: number, biome: BiomeId, mode: ModeId): THREE.InstancedMesh {
-    const posts = new THREE.InstancedMesh(this.postGeo, this.postMat, 8);
+    const posts = new THREE.InstancedMesh(this.postGeo, this.postMat, 8 + NEAR_TUFTS);
     const dummy = new THREE.Object3D();
     const amber = new THREE.Color(0xe8b423);
     const white = new THREE.Color(0xf3ead4);
@@ -1158,11 +1260,28 @@ export class WorldView {
       const x = chunkIndex * CHUNK_LENGTH + 3 + i * 6;
       const y = heightAt(x, seed, biome, mode) + 0.26;
       for (const side of [0, 1]) {
-        dummy.position.set(x, y, side ? TRACK_HALF_WIDTH + 0.25 : -TRACK_HALF_WIDTH - 0.25);
+        const lane = this.roadAt(x, seed, biome);
+        dummy.position.set(x, y, lane.center + (side ? lane.half + 0.25 : -lane.half - 0.25));
         dummy.updateMatrix();
         posts.setMatrixAt(i * 2 + side, dummy.matrix);
         posts.setColorAt(i * 2 + side, i % 2 ? white : amber);
       }
+    }
+    // Low growth between the camera and the road. It is the closest thing in the picture, so it goes by the fastest.
+    const grass = BIOMES[biome].grass;
+    for (let i = 0; i < NEAR_TUFTS; i += 1) {
+      const roll = hash2(chunkIndex * 31 + i, seed + 404);
+      const x = chunkIndex * CHUNK_LENGTH + ((i + roll * 0.8) * CHUNK_LENGTH) / NEAR_TUFTS;
+      const beside = this.roadBeside('old', x);
+      // The camera of the wide road sits where these would stand.
+      const size = this.wide || (beside && beside.share > 0.05) ? 0 : 0.55 + roll * 0.7;
+      dummy.position.set(x, heightAt(x, seed, biome, mode) - 0.45, 6.9 + hash2(i, chunkIndex + seed) * 1.7);
+      dummy.rotation.set(0.1, roll * 3, (roll - 0.5) * 0.5);
+      dummy.scale.set(size * 5, size, size * 5);
+      dummy.updateMatrix();
+      posts.setMatrixAt(8 + i, dummy.matrix);
+      const shade = 0.55 + roll * 0.35;
+      posts.setColorAt(8 + i, white.setRGB(grass[0] * shade, grass[1] * shade, grass[2] * shade));
     }
     return posts;
   }
@@ -1181,8 +1300,10 @@ export class WorldView {
       for (let x = event.startX; x < event.endX; x += 1) {
         const y0 = heightAt(x, seed, biome, mode) + 0.025;
         const y1 = heightAt(x + 1, seed, biome, mode) + 0.025;
-        const z = TRACK_HALF_WIDTH;
-        positions.push(x, y0, -z, x, y0, z, x + 1, y1, -z, x + 1, y1, -z, x, y0, z, x + 1, y1, z);
+        const a = this.roadAt(x, seed, biome);
+        const b = this.roadAt(x + 1, seed, biome);
+        const [al, ar, bl, br] = [a.center - a.half, a.center + a.half, b.center - b.half, b.center + b.half];
+        positions.push(x, y0, al, x, y0, ar, x + 1, y1, bl, x + 1, y1, bl, x, y0, ar, x + 1, y1, br);
         const tone = base.clone().lerp(accent, biome === 'countryside' ? Math.round(x) % 2 : hash2(Math.round(x), seed));
         for (let i = 0; i < 6; i += 1) colors.push(tone.r, tone.g, tone.b);
       }
@@ -1195,7 +1316,8 @@ export class WorldView {
       const boardX = event.startX - 5;
       const boardY = heightAt(boardX, seed, biome, mode);
       const parts: THREE.BufferGeometry[] = [];
-      for (const z of [-TRACK_HALF_WIDTH - 0.6, TRACK_HALF_WIDTH + 0.6]) {
+      const boardLane = this.roadAt(boardX, seed, biome);
+      for (const z of [boardLane.center - boardLane.half - 0.6, boardLane.center + boardLane.half + 0.6]) {
         parts.push(this.coloredBox(0.12, 1.1, 0.12, 0, 0.55, z, dark));
         for (let i = 0; i < 4; i += 1) parts.push(this.coloredBox(0.08, 0.5, 0.27, 0, 1.3, z - 0.41 + i * 0.27, i % 2 ? dark : amber));
       }
@@ -1210,43 +1332,88 @@ export class WorldView {
   }
 
   /** A gate, a painted road edge, and a roadside sign for every goal. Hazards already have their own boards. */
-  setGoals(encounters: Encounter[], seed: number, biome: BiomeId, mode: ModeId): void {
-    this.clearGoals();
-    const group = new THREE.Group();
+  setGoals(encounters: Encounter[], seed: number, biome: BiomeId, mode: ModeId, road: SideRoad | null = null): void {
+    // A new course starts from nothing. At a fork only the goals that came or went are built, so picking a road costs no frame.
+    if (!road) this.clearGoals();
+    const group = this.goalGroup ?? new THREE.Group();
+    const wanted = new Set<object>(encounters);
+    for (const item of [...group.children]) {
+      if (wanted.has(item.userData.goal as object)) continue;
+      group.remove(item);
+      if (item instanceof THREE.Mesh && item.geometry !== this.goalSignGeo) item.geometry.dispose();
+    }
+    const built = new Set(group.children.map((item) => item.userData.goal as object));
     const dark = new THREE.Color(0x14181a);
     for (const encounter of encounters) {
-      if (encounter.kind === 'hazard') continue;
+      if (encounter.kind === 'hazard' || built.has(encounter)) continue;
       const color = new THREE.Color(GOAL_COLORS[encounter.kind]);
-      const baseY = heightAt(encounter.startX, seed, biome, mode);
+      const lane = sideRoadZ(road, encounter.startX + 8);
+      const edges = (x: number) => (lane === 0 ? this.roadAt(x, seed, biome) : { center: 0, half: SIDE_HALF_WIDTH });
+      const baseY = roadHeightAt(encounter.startX, seed, biome, mode, road);
       const parts: THREE.BufferGeometry[] = [];
       for (const gateX of [encounter.startX, encounter.endX]) {
         const dx = gateX - encounter.startX;
-        const dy = heightAt(gateX, seed, biome, mode) - baseY;
-        const half = TRACK_HALF_WIDTH + 0.3;
-        for (const z of [-half, half]) {
-          parts.push(this.coloredBox(0.16, z < 0 ? 4.2 : 1.1, 0.16, dx, dy + (z < 0 ? 2.1 : 0.55), z, dark));
-          parts.push(this.coloredBox(0.22, 0.4, 0.22, dx, dy + (z < 0 ? 4 : 1), z, color));
+        const dy = roadHeightAt(gateX, seed, biome, mode, road) - baseY;
+        const place = edges(gateX);
+        const half = place.half + 0.3;
+        for (const side of [-half, half]) {
+          const z = place.center + side;
+          parts.push(this.coloredBox(0.16, side < 0 ? 4.2 : 1.1, 0.16, dx, dy + (side < 0 ? 2.1 : 0.55), z, dark));
+          parts.push(this.coloredBox(0.22, 0.4, 0.22, dx, dy + (side < 0 ? 4 : 1), z, color));
         }
-        parts.push(this.coloredBox(0.34, 0.03, half * 2, dx, dy + 0.05, 0, color));
+        parts.push(this.coloredBox(0.34, 0.03, half * 2, dx, dy + 0.05, place.center, color));
       }
       const length = encounter.endX - encounter.startX;
-      const jump = encounter.kind === 'stunt' ? 18 : 0;
+      const jump = encounter.kind === 'stunt' || encounter.kind === 'glide' ? 18 : 0;
       for (let dx = 2 + jump; dx < length - 1; dx += 3) {
-        const dy = heightAt(encounter.startX + dx, seed, biome, mode) - baseY;
-        for (const z of [-TRACK_HALF_WIDTH + 0.2, TRACK_HALF_WIDTH - 0.2]) parts.push(this.coloredBox(1.4, 0.03, 0.22, dx, dy + 0.06, z, color));
+        const dy = roadHeightAt(encounter.startX + dx, seed, biome, mode, road) - baseY;
+        const place = edges(encounter.startX + dx);
+        for (const z of [place.center - place.half + 0.2, place.center + place.half - 0.2]) parts.push(this.coloredBox(1.4, 0.03, 0.22, dx, dy + 0.06, z, color));
       }
       const mesh = new THREE.Mesh(mergeParts(parts), this.eventMat);
-      mesh.position.set(encounter.startX, baseY, 0);
+      mesh.position.set(encounter.startX, baseY, lane);
+      mesh.userData.goal = encounter;
       group.add(mesh);
 
       const material = this.goalSigns.get(encounter.kind) ?? makeGoalSign(encounter.kind);
       this.goalSigns.set(encounter.kind, material);
       const sign = new THREE.Mesh(this.goalSignGeo, material);
-      sign.position.set(encounter.startX + 1.9, baseY + 3.5, -TRACK_HALF_WIDTH - 0.3);
+      const signLane = edges(encounter.startX);
+      sign.position.set(encounter.startX + 1.9, baseY + 3.5, lane + signLane.center - signLane.half - 0.3);
+      sign.userData.goal = encounter;
       group.add(sign);
     }
     this.goalGroup = group;
     this.scene.add(group);
+  }
+
+  /** Loose rocks that tumble down the road behind the vehicle during a chase. */
+  syncFront(x: number | null, seed: number, biome: BiomeId, mode: ModeId, time: number): void {
+    if (x == null) {
+      if (this.front) this.front.visible = false;
+      return;
+    }
+    if (!this.front) {
+      this.front = new THREE.InstancedMesh(this.rockGeo, this.rockMat, 14);
+      this.front.frustumCulled = false;
+      this.scene.add(this.front);
+    }
+    this.front.visible = true;
+    const lane = this.roadAt(Math.max(0, x), seed, biome);
+    const span = Math.min(lane.half, 6) * 0.86;
+    for (let i = 0; i < this.front.count; i += 1) {
+      const pick = hash2(i, 71);
+      const at = x - pick * 7;
+      const size = 0.9 + hash2(i, 73) * 1.6;
+      const hop = this.calm ? 0 : Math.abs(Math.sin(time * (3.2 + pick * 2) + i)) * (0.5 + pick);
+      this.pickupDummy.position.set(at, heightAt(Math.max(0, at), seed, biome, mode) + size * 0.35 + hop, lane.center + (hash2(i, 79) * 2 - 1) * span);
+      this.pickupDummy.rotation.set(0, i, this.calm ? 0 : -time * (4 + pick * 3));
+      this.pickupDummy.scale.setScalar(size);
+      this.pickupDummy.updateMatrix();
+      this.front.setMatrixAt(i, this.pickupDummy.matrix);
+    }
+    this.pickupDummy.scale.setScalar(1);
+    this.front.instanceMatrix.needsUpdate = true;
   }
 
   setMarks(marks: CourseMark[], seed: number, biome: BiomeId, mode: ModeId): void {
@@ -1257,28 +1424,37 @@ export class WorldView {
     const light = new THREE.Color(0xf3ead7);
     for (const mark of marks) {
       const x = mark.kind === 'zone' ? mark.startX : mark.x;
-      const baseY = heightAt(x, seed, biome, mode);
+      const road = mark.kind === 'secret' ? mark.road : null;
+      const baseY = roadHeightAt(x, seed, biome, mode, road);
+      const lane = this.roadAt(x, seed, biome);
       const parts: THREE.BufferGeometry[] = [];
-      if (mark.kind === 'zone') {
+      if (mark.kind === 'secret') parts.push(...secretParts(mark.shape, mark.road, biome, (...box) => this.coloredBox(...box)));
+      else if (mark.kind === 'flag') {
+        const z = -lane.half - 0.4;
+        parts.push(this.coloredBox(0.12, 5, 0.12, 0, 2.5, z, light), this.coloredBox(1.5, 0.8, 0.06, 0.8, 4.5, z, new THREE.Color(0xf0c43a)), this.coloredBox(0.3, 0.03, lane.half * 2, 0, 0.06, 0, new THREE.Color(0xf0c43a)));
+      } else if (mark.kind === 'zone') {
         const green = new THREE.Color(0x63c06a);
         // Short planks follow the ground, so the painted landing never floats over a dip.
         for (let dx = 0; dx < mark.endX - mark.startX; dx += 2) {
           const dy = heightAt(x + dx, seed, biome, mode) - baseY + 0.07;
           const edge = dx < 2 || dx + 2 >= mark.endX - mark.startX;
-          for (const z of [-TRACK_HALF_WIDTH + 0.25, TRACK_HALF_WIDTH - 0.25]) parts.push(this.coloredBox(1.5, 0.05, 0.4, dx, dy, z, green));
-          if (edge || (dx / 2) % 3 === 0) parts.push(this.coloredBox(0.5, 0.04, TRACK_HALF_WIDTH * 2 - 0.9, dx, dy, 0, edge ? light : green));
+          const at = this.roadAt(x + dx, seed, biome);
+          const shift = at.center - lane.center;
+          for (const z of [shift - at.half + 0.25, shift + at.half - 0.25]) parts.push(this.coloredBox(1.5, 0.05, 0.4, dx, dy, z, green));
+          if (edge || (dx / 2) % 3 === 0) parts.push(this.coloredBox(0.5, 0.04, at.half * 2 - 0.9, dx, dy, shift, edge ? light : green));
         }
       } else if (mark.kind === 'gate') {
         const color = new THREE.Color(mark.color);
-        for (const z of [-mark.half, mark.half]) {
+        const half = this.wide ? lane.half + 0.3 : mark.half;
+        for (const z of [-half, half]) {
           const low = z > 0;
           parts.push(this.coloredBox(0.18, low ? 1.2 : 4.4, 0.18, 0, low ? 0.6 : 2.2, z, dark));
           parts.push(this.coloredBox(0.3, 0.5, 0.3, 0, low ? 1.1 : 4.2, z, color));
         }
-        parts.push(this.coloredBox(0.5, 0.05, mark.half * 2, 0, 0.07, 0, color));
-        parts.push(this.coloredBox(1.5, 0.75, 0.08, 0.85, 3.7, -mark.half, color));
+        parts.push(this.coloredBox(0.5, 0.05, half * 2, 0, 0.07, 0, color));
+        parts.push(this.coloredBox(1.5, 0.75, 0.08, 0.85, 3.7, -half, color));
       } else if (mark.kind === 'fork') {
-        const z = -TRACK_HALF_WIDTH - 0.5;
+        const z = -lane.half - 0.5;
         parts.push(this.coloredBox(0.16, 4.4, 0.16, 0, 2.2, z, dark));
         [0x5fbf72, 0xff7a2e, 0x4fb4e6].forEach((hex, i) => {
           parts.push(this.coloredBox(1.7, 0.5, 0.1, 0.75, 4 - i * 0.68, z + 0.1, new THREE.Color(hex)));
@@ -1300,11 +1476,50 @@ export class WorldView {
         parts.push(chest);
       }
       const mesh = new THREE.Mesh(mergeParts(parts), this.eventMat);
-      mesh.position.set(x, baseY, 0);
+      mesh.position.set(x, baseY, road ? sideRoadZ(road, x) : mark.kind === 'relic' && mark.z != null ? mark.z : lane.center);
       group.add(mesh);
     }
     this.markGroup = group;
     this.scene.add(group);
+  }
+
+  /** Draws the roads beside the trail. The ground around them is part of the shoulder, which rises or sinks to meet them. */
+  setSideRoads(roads: SideRoad[]): void {
+    const keep = new Set(roads);
+    const moved: SideRoad[] = [];
+    for (const [road, mesh] of this.sideRoads) {
+      if (keep.has(road)) continue;
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+      this.sideRoads.delete(road);
+      moved.push(road);
+    }
+    for (const road of roads) {
+      if (this.sideRoads.has(road)) continue;
+      const mesh = new THREE.Mesh(sideRoadGeometry(road, this.biome, this.chunkSeed), this.shoulderMat);
+      mesh.receiveShadow = QUALITY[this.quality].shadows;
+      this.sideRoads.set(road, mesh);
+      this.scene.add(mesh);
+      moved.push(road);
+    }
+    for (const index of this.chunks.keys()) {
+      if (moved.some((road) => (index + 1) * CHUNK_LENGTH > road.startX && index * CHUNK_LENGTH < road.endX)) this.staleExtras.add(index);
+    }
+  }
+
+  /** Dresses one waiting chunk in each frame. All of them at once took long enough to be felt. */
+  refreshExtras(): void {
+    const index = this.staleExtras.values().next().value;
+    if (index == null) return;
+    this.staleExtras.delete(index);
+    this.rebuildChunkExtras((item) => item === index);
+  }
+
+  private roadBeside(kind: SideRoadKind, x: number): { y: number; share: number } | null {
+    for (const road of this.sideRoads.keys()) {
+      if (road.kind === kind && onSideRoad(road, x)) return { y: roadHeightAt(x, this.chunkSeed, this.biome, this.mode, road), share: sideRoadShare(road, x) };
+    }
+    return null;
   }
 
   private clearMarks(): void {
@@ -1370,12 +1585,12 @@ export class WorldView {
       const rocks = new THREE.InstancedMesh(this.rockGeo, this.rockMat, count);
       for (let i = 0; i < count; i += 1) {
         const x = start + 2 + hash2(chunkIndex * 9 + i, seed + 60) * 20;
-        const near = i % 4 === 3;
+        const near = !this.wide && i % 4 === 3;
         const spread = hash2(chunkIndex + i, seed + 62);
-        const z = near ? 6.2 + spread * 1.4 : -(5.9 + spread * spread * 22);
-        const y = heightAt(x, seed, biome, mode) - Math.max(0, -z - 11) * 0.05;
-        const scale = near ? 0.35 + spread * 0.3 : 0.8 + hash2(i + chunkIndex, seed + 63) * (1 + spread * 2);
-        dummy.position.set(x, y + 0.25 * scale, z);
+        const z = near ? 6.2 + spread * 1.4 : this.standZ(i, 5.9 + spread * spread * 22);
+        const y = this.scenery(x, z, heightAt(x, seed, biome, mode) - Math.max(0, Math.abs(z) - this.out - 11) * 0.05);
+        const scale = y == null ? 0 : near ? 0.35 + spread * 0.3 : 0.8 + hash2(i + chunkIndex, seed + 63) * (1 + spread * 2);
+        dummy.position.set(x, (y ?? 0) + 0.25 * scale, z);
         dummy.scale.setScalar(scale);
         dummy.rotation.set(0, hash2(i, seed) * 2, 0);
         dummy.updateMatrix();
@@ -1391,17 +1606,17 @@ export class WorldView {
     for (let i = 0; i < count; i += 1) {
       const x = start + 2 + hash2(chunkIndex * 9 + i, seed + 60) * 20;
       // Trees stand on the far side only. In front of the camera they used to hide the vehicle.
-      const near = i % 5 === 4;
+      const near = !this.wide && i % 5 === 4;
       const spread = hash2(chunkIndex + i, seed + 62);
-      const z = near ? 6.2 + spread * 1.4 : -(6.3 + spread * spread * 24);
-      const y = heightAt(x, seed, biome, mode) - Math.max(0, -z - 11) * 0.06;
-      const scale = near ? 0.28 + spread * 0.16 : 0.25 + spread * 0.7 + (biome === 'snow' ? 0.95 : biome === 'jungle' ? 1.15 : 0.8) + hash2(i + chunkIndex, seed + 63) * 0.5;
-      dummy.position.set(x, y + 0.55 * scale, z);
+      const z = near ? 6.2 + spread * 1.4 : this.standZ(i, 6.3 + spread * spread * 24);
+      const y = this.scenery(x, z, heightAt(x, seed, biome, mode) - Math.max(0, Math.abs(z) - this.out - 11) * 0.06);
+      const scale = y == null ? 0 : near ? 0.28 + spread * 0.16 : 0.25 + spread * 0.7 + (biome === 'snow' ? 0.95 : biome === 'jungle' ? 1.15 : 0.8) + hash2(i + chunkIndex, seed + 63) * 0.5;
+      dummy.position.set(x, (y ?? 0) + 0.55 * scale, z);
       dummy.scale.set(scale, biome === 'snow' || biome === 'jungle' ? scale * 1.25 : scale, scale);
       dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
-      dummy.position.y = y + 1.55 * scale;
+      dummy.position.y = (y ?? 0) + 1.55 * scale;
       dummy.updateMatrix();
       leaves.setMatrixAt(i, dummy.matrix);
     }
@@ -1412,12 +1627,27 @@ export class WorldView {
     return group;
   }
 
+  /** Trees and stones stand on the far side. The view along the wide road also has room for some on the near side, far out. */
+  private standZ(i: number, away: number): number {
+    if (!this.wide) return -away;
+    return i % 3 === 1 ? away + this.out + 9 : -(away + this.out);
+  }
+
+  /** Height of the ground a tree or stone stands on, or null where a side road takes its place. */
+  private scenery(x: number, z: number, plain: number): number | null {
+    const beside = this.roadBeside(z > 0 ? 'old' : 'ridge', x);
+    if (!beside) return plain;
+    if (z > 0 || z > SIDE_Z.ridge - this.out - SIDE_HALF_WIDTH - 1.6) return null;
+    return plain + (beside.y - 0.9 - plain) * beside.share * Math.max(0, Math.min(1, (36 + this.out + z) / 16));
+  }
+
   private addLandmark(group: THREE.Group, chunkIndex: number, seed: number, biome: BiomeId, mode: ModeId): void {
     if (QUALITY[this.quality].decorations < 0.5) return;
     if (hash2(chunkIndex, seed + 90) < 0.62) return;
     const x = chunkIndex * 24 + 8 + hash2(chunkIndex, seed + 91) * 8;
-    const z = -9.4 - hash2(chunkIndex, seed + 92) * 3;
+    const z = -9.4 - this.out - hash2(chunkIndex, seed + 92) * 3;
     const y = heightAt(x, seed, biome, mode);
+    if (this.roadBeside('ridge', x)) return;
     const kind = Math.floor(hash2(chunkIndex, seed + 93) * 4);
     if (kind === 0 || biome === 'countryside' || biome === 'snow') {
       const cabin = new THREE.Mesh(this.landmarkCabin, this.landmarkMat);

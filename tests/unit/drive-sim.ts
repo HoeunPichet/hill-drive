@@ -22,7 +22,7 @@ import {
 } from '../../src/game/physics/vehicle';
 import { spawnObstacleBody, stepFerryBody } from '../../src/game/physics/obstacleBody';
 import { BIOMES } from '../../src/game/terrain/biomes';
-import { heightAt, slopeAt } from '../../src/game/terrain/height';
+import { buildSideRoad, onSideRoad, roadHeightAt } from '../../src/game/terrain/sideRoad';
 import { buildChunkMesh } from '../../src/game/terrain/mesh';
 import { obstacleIsFair, type Obstacle } from '../../src/game/terrain/obstacles';
 import { boundedGrip, surfaceProfile } from '../../src/game/terrain/surfaces';
@@ -30,14 +30,15 @@ import { weatherAt } from '../../src/game/terrain/weather';
 import { eventGripScale } from '../../src/game/events/director';
 import { medalForTime, medalTimes, MODES } from '../../src/game/modes/modes';
 import { courseObstacles, encountersForCourse, hazardEventsFromEncounters, jumpsFromEncounters } from '../../src/game/joy/director';
-import { createGoalTracker, stepGoals, ENCOUNTER_RUSH } from '../../src/game/joy/goals';
+import { createGoalTracker, goalPace, stepGoals, ENCOUNTER_RUSH } from '../../src/game/joy/goals';
 import { applyPickupRewards, createRun, finalizeRun, noteAirVelocity, updateRunProgress } from '../../src/game/gameplay/run';
 import { collectNearby, pickupsForChunk, type Pickup } from '../../src/game/gameplay/pickups';
 import { updateFlow } from '../../src/game/gameplay/flow';
 import { awardRushGoal, createRush, rushAirScale, rushEnabledForMode, rushEngineScale, rushSpeedCap, rushTopScale, updateRush } from '../../src/game/gameplay/rush';
 import { abilityDriveMods, createAbility, updateAbility } from '../../src/game/gameplay/ability';
 import { addFuel } from '../../src/game/gameplay/fuel';
-import { buildRoute, forkAt, onRoute, openCaches, routePay, ROUTE_RISKY_GRIP } from '../../src/game/uncharted/routes';
+import { buildRoute, forkAt, FORK_LENGTH, onRoute, openCaches, routePay, ROUTE_RISKY_GRIP, ROUTE_ROADS } from '../../src/game/uncharted/routes';
+import type { RidgeTheme } from '../../src/game/joy/themes';
 import type { RouteChoice } from '../../src/game/uncharted/state';
 import type { ScoreBreakdown } from '../../src/game/gameplay/economy';
 
@@ -97,6 +98,8 @@ export interface SoloResult {
   perfects: number;
   peakAir: number;
   cargo: number;
+  /** Goals by kind. */
+  kinds: Record<string, { cleared: number; seen: number }>;
   touchdowns: (Touchdown & { x: number; speed: number })[];
   /** What each fork paid and cost, for a run with a `route`. */
   routes: { coins: number; seconds: number; held: boolean; passed: boolean }[];
@@ -127,6 +130,7 @@ export function driveSolo(options: {
   maxSeconds?: number;
   /** Picks the same answer at every fork of an Endless run. */
   route?: RouteChoice;
+  theme?: RidgeTheme;
   onStep?: (view: SoloView, input: SoloInput) => void;
 }): SoloResult {
   const { seed, biome, mode, driver } = options;
@@ -134,11 +138,18 @@ export function driveSolo(options: {
   const finish = options.finish === undefined ? MODES[mode].finishDistance : options.finish;
   const world = new RAPIER.World({ x: 0, y: options.gravity ?? -18, z: 0 });
   world.timestep = DT;
-  const ground = (x: number) => heightAt(x, seed, biome, mode);
-  const encounters = encountersForCourse(seed, biome, mode, { distance: finish, fixedCourse: options.fixedCourse, allowJumps: options.allowJumps });
-  const courseJumps = jumpsFromEncounters(encounters, seed, mode, Boolean(options.allowJumps));
+  const roads = options.route && ROUTE_ROADS[options.route]
+    ? [0, 1, 2].map((i) => buildSideRoad(ROUTE_ROADS[options.route!]!, forkAt(i), forkAt(i) + FORK_LENGTH, seed, biome, mode)) : [];
+  const roadOn = (x: number) => roads.find((road) => onSideRoad(road, x)) ?? null;
+  const offTrail = (x: number) => roads.some((road) => x > road.startX + 12 && x < road.endX - 8);
+  const ground = (x: number) => roadHeightAt(x, seed, biome, mode, roadOn(x));
+  const allEncounters = encountersForCourse(seed, biome, mode, { distance: finish, fixedCourse: options.fixedCourse, allowJumps: options.allowJumps, theme: options.theme });
+  const encounters = allEncounters.filter((item) => roads.every((road) => item.endX <= road.startX || item.startX >= road.endX));
+  const courseJumps = jumpsFromEncounters(allEncounters, seed, mode, Boolean(options.allowJumps)).filter((jump) => !offTrail(jump.x));
   const taken = [...encounters, ...courseJumps.map((jump) => ({ startX: jump.x - jump.hx, endX: jump.x + jump.hx }))];
-  const routes = options.route ? [0, 1, 2].map((i) => buildRoute(options.route!, forkAt(i), seed, biome, mode, taken)) : [];
+  const routes = options.route ? [0, 1, 2].map((i) => buildRoute(options.route!, forkAt(i), seed, biome, mode, taken, roads[i] ?? null)) : [];
+  encounters.push(...routes.flatMap((item) => item.goals));
+  encounters.sort((a, b) => a.startX - b.startX);
   const jumps = [...courseJumps, ...routes.flatMap((item) => item.ramps)];
   const routeCoins = routes.map(() => ({ coins: 0, seconds: 0, hard: 0, held: false, passed: false }));
   for (const jump of jumps) spawnObstacleBody(RAPIER, world, jump);
@@ -152,7 +163,7 @@ export function driveSolo(options: {
     const center = Math.floor(x / CHUNK_LENGTH);
     for (let i = Math.max(0, center - 1); i <= center + 3; i += 1) {
       if (chunks.has(i)) continue;
-      const mesh = buildChunkMesh(i, seed, biome, mode);
+      const mesh = buildChunkMesh(i, seed, biome, mode, roads.find((road) => (i + 1) * CHUNK_LENGTH > road.startX && i * CHUNK_LENGTH < road.endX) ?? null);
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
       world.createCollider(
         RAPIER.ColliderDesc.trimesh(mesh.colliderVertices, mesh.colliderIndices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(1.05 * BIOMES[biome].grip),
@@ -160,6 +171,7 @@ export function driveSolo(options: {
       );
       const extra: RAPIER.RigidBody[] = [];
       for (const obstacle of courseObstacles(i, seed, biome, mode, jumps)) {
+        if (offTrail(obstacle.x) && obstacle.kind !== 'jump') continue;
         if (!obstacle.solid || obstacle.kind === 'jump' || !obstacleIsFair(obstacle, seed, biome, mode)) continue;
         if (options.route === 'safe' && routes.some((item) => onRoute(item, obstacle.x))) continue;
         const made = spawnObstacleBody(RAPIER, world, obstacle);
@@ -168,7 +180,7 @@ export function driveSolo(options: {
         if (obstacle.kind === 'ferry') ferries.push({ body: made, obstacle, chunk: i });
       }
       chunks.set(i, { body, extra });
-      const found = pickupsForChunk(i, seed, biome, mode);
+      const found = pickupsForChunk(i, seed, biome, mode).filter((item) => !offTrail(item.x));
       coinsOffered += found.filter((item) => item.kind === 'coin').length;
       pickups.push(...(options.skipFuel ? found.filter((item) => item.kind !== 'fuel') : found));
       for (const item of routes) pickups.push(...item.pickups.filter((pickup) => pickup.kind !== 'cache' && Math.floor(pickup.x / CHUNK_LENGTH) === i));
@@ -190,6 +202,7 @@ export function driveSolo(options: {
   const rush = createRush(rushEnabledForMode(mode), options.startRush);
   const ability = createAbility(options.vehicle, Boolean(options.useAbility));
   const goals = createGoalTracker();
+  const kinds: SoloResult['kinds'] = {};
   let cleared = 0;
   let attempted = 0;
   let throttle = 0;
@@ -227,7 +240,7 @@ export function driveSolo(options: {
       fuelRatio: run.fuel.fuel / run.fuel.capacity,
       rushReady: rush.ready,
       height: ground,
-      slope: (x) => slopeAt(x, seed, 0.5, biome, mode),
+      slope: (x) => (ground(x + 0.5) - ground(x - 0.5)),
       goal: nextGoal ? { kind: nextGoal.kind, startX: nextGoal.startX, endX: nextGoal.endX, targetRatio: nextGoal.targetRatio } : null,
       obstacles,
     };
@@ -235,7 +248,7 @@ export function driveSolo(options: {
     options.onStep?.(view, input);
     throttle = damp(throttle, input.throttle, 15, DT);
     brake = damp(brake, input.brake, 18, DT);
-    const mods = abilityDriveMods(ability, slopeAt(pose.x, seed, 0.5, biome, mode), isGrounded(vehicle));
+    const mods = abilityDriveMods(ability, (ground(pose.x + 0.5) - ground(pose.x - 0.5)), isGrounded(vehicle));
     applyDrive(vehicle, throttle, brake, DT, grip, surface.rolling * weather.rollingMul, {
       engine: rushEngineScale(rush) * mods.engine, top: rushTopScale(rush), air: rushAirScale(rush) * mods.air, grip: mods.grip, wheelie: mods.wheelie, fuelled: run.fuel.fuel > 0,
     });
@@ -260,6 +273,7 @@ export function driveSolo(options: {
       stuck = 0;
     }
     const vy = vehicle.body.linvel().y;
+    run.road = roadOn(next.x);
     noteAirVelocity(run, vy);
     const got = collectNearby(pickups, next.x, next.y, run.collectedIds);
     const at = routes.findIndex((item) => onRoute(item, next.x));
@@ -284,8 +298,11 @@ export function driveSolo(options: {
       landedAirTime: grounded ? airBefore : 0, activate: Boolean(input.rush) && rush.ready, paused: false,
     });
     updateAbility(ability, { dt: DT, distance: run.distance, speed, throttle, activate: grounded, paused: false });
-    const outcome = stepGoals(goals, encounters, { dt: DT, x: next.x, speed, maxSpeed: tuning.maxSpeed, throttle, cleanLandings: run.cleanLandings, slip: wheelspin(vehicle) });
+    const outcome = stepGoals(goals, encounters, { dt: DT, x: next.x, speed, maxSpeed: goalPace(tuning), throttle, cleanLandings: run.cleanLandings, slip: wheelspin(vehicle), hardLandings: run.hardLandings, air: run.airborne ? run.airTimer : 0 });
     if (outcome) {
+      const kind = (kinds[outcome.encounter.kind] ??= { cleared: 0, seen: 0 });
+      kind.seen += 1;
+      if (outcome.cleared) kind.cleared += 1;
       attempted += 1;
       if (outcome.cleared) {
         cleared += 1;
@@ -308,7 +325,7 @@ export function driveSolo(options: {
   return {
     time: run.elapsed, distance: run.distance, reason: run.reason ?? 'timeout', score, fuelLeft: run.fuel.fuel, flowPeak: run.flow.peak,
     cleanLandings: run.cleanLandings, hardLandings: run.hardLandings, flips: run.flips, goals: cleared, goalsSeen: attempted, rushes: rush.activations,
-    spinShare: spin / Math.max(1, step), airShare: air / Math.max(1, step), topShare: fast / Math.max(1, step), coins: run.coins, coinsOffered, scrubs, perfects, peakAir: run.peakAir, cargo: run.cargo, touchdowns, routes: routeCoins,
+    spinShare: spin / Math.max(1, step), airShare: air / Math.max(1, step), topShare: fast / Math.max(1, step), coins: run.coins, coinsOffered, scrubs, perfects, peakAir: run.peakAir, cargo: run.cargo, touchdowns, routes: routeCoins, kinds,
   };
 }
 

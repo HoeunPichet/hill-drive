@@ -127,11 +127,11 @@ describe('modes, scoring and achievements', () => {
 describe('input mapping', () => {
   it('honors layout remapping and simultaneous pedals', () => {
     const standard = resolveDriveInput(['KeyD', 'KeyA'], 'standard', false, false, 0, 0);
-    expect(standard).toEqual({ throttle: 1, brake: 1, rush: false, ability: false });
+    expect(standard).toEqual({ throttle: 1, brake: 1, rush: false, ability: false, steer: 0 });
     const arrows = resolveDriveInput(['KeyD'], 'arrows', false, false, 0, 0);
     expect(arrows.throttle).toBe(0);
     const touch = resolveDriveInput([], 'standard', true, true, 0, 0);
-    expect(touch).toEqual({ throttle: 1, brake: 1, rush: false, ability: false });
+    expect(touch).toEqual({ throttle: 1, brake: 1, rush: false, ability: false, steer: 0 });
     const ability = resolveDriveInput(['KeyQ'], 'standard', false, false, 0, 0);
     expect(ability.ability).toBe(true);
     const rush = resolveDriveInput(['KeyE'], 'standard', false, false, 0, 0);

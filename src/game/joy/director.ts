@@ -7,6 +7,7 @@ import { jumpObstacle, obstaclesForChunk, JUMP_LENGTH, type Obstacle } from '../
 import { CHUNK_LENGTH } from '../../shared/config';
 import { hash2 } from '../terrain/rng';
 import type { EncounterKind } from './state';
+import type { RidgeTheme } from './themes';
 
 export interface Encounter {
   id: string;
@@ -21,6 +22,8 @@ export interface Encounter {
   /** Speed goals are a share of the vehicle's own top speed, so every vehicle gets the same test. */
   targetRatio: number;
   coins: number;
+  /** Seconds one flight has to last. Only long jumps ask for it. */
+  seconds?: number;
 }
 
 const WARN_DISTANCE = 42;
@@ -78,7 +81,35 @@ const RULES: Record<Exclude<EncounterKind, 'hazard'>, KindRule> = {
     strictRatio: 1,
     coins: 28,
   },
+  chase: {
+    name: 'Outrun it',
+    warning: 'Something is coming down behind you. Keep moving.',
+    length: 120,
+    targetRatio: 0.8,
+    coins: 30,
+  },
+  courier: {
+    name: 'Fragile parcel',
+    warning: 'Fragile parcel ahead. Be quick, but land softly.',
+    length: 92,
+    targetRatio: 0.7,
+    coins: 30,
+  },
+  glide: {
+    name: 'Long jump',
+    warning: 'Long jump ahead. Hit the lip at full speed.',
+    length: JUMP_LENGTH + 46,
+    targetRatio: 0,
+    coins: 26,
+  },
 };
+
+/** Seconds in the air for a long jump. */
+export const GLIDE_SECONDS = 0.5;
+/** Metres between the front and the vehicle when a chase starts. */
+export const CHASE_LEAD = 24;
+/** Goals that put a ramp on the road. */
+const RAMP_KINDS: readonly EncounterKind[] = ['stunt', 'glide'];
 
 /** A floor that only stops the zone from being crawled. The test is keeping the wheels from spinning. */
 export const HAZARD_TARGET = 0.35;
@@ -91,6 +122,8 @@ export interface EncounterOptions {
   fixedCourse?: boolean;
   /** Contracts, mastery trials, Summit Lab, and the driving academy may add jumps so air and landing goals stay possible. */
   allowJumps?: boolean;
+  /** Mix of goals on a free ridge. Left out, every kind is as likely as the next, as on all fixed courses. */
+  theme?: RidgeTheme;
   /** Boss duels: speed goals ask for more. */
   strict?: boolean;
 }
@@ -116,7 +149,9 @@ export function encountersForCourse(seed: number, biome: BiomeId, mode: ModeId, 
     mode === 'race'
       ? ['technical', 'shortcut', 'stunt']
       : mode === 'adventure'
-        ? ['technical', 'shortcut', 'stunt', 'scenic', 'rival', 'hazard']
+        ? options.theme
+          ? ['technical', 'shortcut', 'stunt', 'scenic', 'rival', 'hazard', 'chase', 'courier', 'glide']
+          : ['technical', 'shortcut', 'stunt', 'scenic', 'rival', 'hazard']
         : options.allowJumps
           ? ['technical', 'shortcut', 'stunt']
           : ['technical', 'shortcut'];
@@ -140,19 +175,24 @@ export function encountersForCourse(seed: number, biome: BiomeId, mode: ModeId, 
       hazardPassed = true;
     }
     const fitting = kinds
-      .filter((kind) => kind !== 'stunt' || jumps)
+      .filter((kind) => !RAMP_KINDS.includes(kind) || jumps)
+      // A long jump needs a ramp that throws, and a chase needs room to get going.
+      .filter((kind) => kind !== 'glide' || x > LAUNCH_FROM)
+      .filter((kind) => kind !== 'chase' || x > 200)
       .filter((kind) => kind !== 'hazard' || (jumps && x > 500))
       .map((kind) => ({ kind, x: siteFor(kind, Math.max(x, freeFrom), x + band - 24, seed, biome, mode) }))
       .filter((item): item is { kind: EncounterKind; x: number } => item.x != null)
       .filter((item) => item.x + lengthOf(item.kind) <= end)
       .filter((item) => item.x - 10 > first.endX || item.x + lengthOf(item.kind) + 10 < first.startX);
     if (fitting.length === 0) continue;
-    const fresh = fitting.filter((item) => !history.slice(-2).includes(item.kind));
+    const fresh = fitting.filter((item) => !history.slice(options.theme ? -1 : -2).includes(item.kind));
     const pool = fresh.length > 0 ? fresh : fitting;
     const roll = hash2(index + 7, seed + 611);
     // Ground that is even enough for a jump is rare, so a jump gets first call on it most of the time.
-    const jump = roll < (mode === 'adventure' ? 0.75 : 0.5) ? pool.find((item) => item.kind === 'stunt') : undefined;
-    const picked = jump ?? pool[Math.floor(roll * pool.length)]!;
+    const share = options.theme?.jumps ?? (mode === 'adventure' ? 0.75 : 0.5);
+    const ramps = roll < share ? pool.filter((item) => RAMP_KINDS.includes(item.kind)) : [];
+    const jump = ramps.length > 1 ? weighted(ramps, hash2(index + 31, seed + 613), options.theme) : ramps[0];
+    const picked = jump ?? (options.theme ? weighted(pool, hash2(index + 19, seed + 617), options.theme) : pool[Math.floor(roll * pool.length)]!);
     encounters.push(
       picked.kind === 'hazard'
         ? hazardEncounter({ ...first, id: `${biome}-event-${Math.round(picked.x)}`, startX: picked.x, endX: picked.x + 28, warnX: picked.x - WARN_DISTANCE }, biome)
@@ -172,6 +212,16 @@ export function encountersForCourse(seed: number, biome: BiomeId, mode: ModeId, 
   }
 
   return encounters.filter((item) => item.endX <= end).sort((a, b) => a.startX - b.startX);
+}
+
+function weighted<T extends { kind: EncounterKind }>(pool: T[], roll: number, theme?: RidgeTheme): T {
+  const weight = (item: T) => theme?.weights[item.kind] ?? 1;
+  let left = roll * pool.reduce((sum, item) => sum + weight(item), 0);
+  for (const item of pool) {
+    left -= weight(item);
+    if (left < 0) return item;
+  }
+  return pool[pool.length - 1]!;
 }
 
 /** Short challenge courses sometimes miss a natural jump window. Air goals still need one ramp. */
@@ -212,7 +262,7 @@ function hazardEncounter(event: CourseEvent, biome: BiomeId): Encounter {
   };
 }
 
-function goalEncounter(biome: BiomeId, kind: Exclude<EncounterKind, 'hazard'>, x: number, strict = false): Encounter {
+export function goalEncounter(biome: BiomeId, kind: Exclude<EncounterKind, 'hazard'>, x: number, strict = false): Encounter {
   const rule = RULES[kind];
   return {
     id: `${biome}-${kind}-${Math.round(x)}`,
@@ -226,6 +276,7 @@ function goalEncounter(biome: BiomeId, kind: Exclude<EncounterKind, 'hazard'>, x
     gripScale: 1,
     targetRatio: strict ? (rule.strictRatio ?? rule.targetRatio) : rule.targetRatio,
     coins: rule.coins,
+    ...(kind === 'glide' ? { seconds: GLIDE_SECONDS } : {}),
   };
 }
 
@@ -238,11 +289,13 @@ function siteFor(kind: EncounterKind, from: number, to: number, seed: number, bi
     let score = 0;
     if (kind === 'technical') score = grade(x, 26) - 0.1;
     else if (kind === 'shortcut') score = -grade(x, 26) - 0.1;
-    else if (kind === 'stunt') score = jumpScore(x, seed, biome, mode);
+    else if (RAMP_KINDS.includes(kind)) score = jumpScore(x, seed, biome, mode);
     else if (kind === 'scenic') {
       const mean = grade(x, 34);
       score = mean > 0.01 || mean < -0.14 ? 0 : 0.2 - roughness(x, 34, seed, biome, mode);
-    } else if (kind === 'rival') score = 0.13 - Math.abs(grade(x, 64));
+    } else if (kind === 'chase') score = 0.1 - Math.abs(grade(x, 120));
+    else if (kind === 'courier') score = Math.min(0.2, roughness(x, 92, seed, biome, mode)) - Math.abs(grade(x, 92)) * 0.5;
+    else if (kind === 'rival') score = 0.13 - Math.abs(grade(x, 64));
     else score = 0.16 - roughness(x - 4, 40, seed, biome, mode);
     if (score > bestScore) {
       best = x;
@@ -277,7 +330,7 @@ export function jumpsFromEncounters(encounters: Encounter[], seed: number, mode:
   // Past the first stretch, Endless jumps throw the vehicle instead of rolling it over a hump. A driver who is still
   // learning to ease off meets the gentle ones first.
   const throws = (x: number) => launch || (mode === 'adventure' && x > LAUNCH_FROM);
-  return encounters.filter((item) => item.kind === 'stunt').map((item) => jumpObstacle(item.startX + 3, seed, item.biome, mode, throws(item.startX)));
+  return encounters.filter((item) => RAMP_KINDS.includes(item.kind)).map((item) => jumpObstacle(item.startX + 3, seed, item.biome, mode, throws(item.startX)));
 }
 
 /** Course obstacles for a chunk, without the ones a jump or its landing would collide with. */

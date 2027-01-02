@@ -18,7 +18,8 @@ export function raceAward(config: RaceConfig, place: number, playerFinished: boo
   const base = 80 + Math.floor(config.distance / 100) * 12;
   const difficulty = DIFFICULTY_MUL[config.difficulty];
   if (!playerFinished) return Math.max(8, Math.floor(base * difficulty * 0.22));
-  const placeMul = place === 1 ? 1.65 : place === 2 ? 1.22 : place === 3 ? 0.92 : 0.64;
+  // Second place out of two is last place, and pays like it.
+  const placeMul = place === 1 ? 1.65 : place === fieldSize ? 0.64 : place === 2 ? 1.22 : place === 3 ? 0.92 : 0.64;
   const fieldMul = 0.88 + fieldSize * 0.04;
   return Math.max(12, Math.floor(base * difficulty * placeMul * fieldMul));
 }

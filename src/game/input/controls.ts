@@ -6,6 +6,10 @@ export interface ControlBindings {
   snapshot: () => InputState;
   clear: () => void;
   setTouch: (throttle: boolean, brake: boolean) => void;
+  /** Left and right buttons: -1, 0, or 1. */
+  setTouchSteer: (steer: number) => void;
+  /** Whether this run is steered. It decides what the left and right keys do. */
+  setSteered: (steered: boolean) => void;
   setTouchRush: (held: boolean) => void;
   consumeRush: () => boolean;
   setTouchAbility: (held: boolean) => void;
@@ -20,10 +24,23 @@ export interface ControlBindings {
   restoreHeld: () => void;
 }
 
-export function keysForLayout(layout: ControlLayout): { gas: Set<string>; brake: Set<string> } {
-  const def = CONTROL_LAYOUTS[layout];
-  return { gas: new Set(def.gas), brake: new Set(def.brake) };
+export interface DriveKeys {
+  gas: Set<string>;
+  brake: Set<string>;
+  left: Set<string>;
+  right: Set<string>;
 }
+
+const NO_KEYS: string[] = [];
+
+/** Steered runs use up and down for the pedals and left and right for the wheel. Classic Hill Climb keeps both pairs as pedals. */
+export function keysForLayout(layout: ControlLayout, steered = false): DriveKeys {
+  const def = CONTROL_LAYOUTS[layout];
+  const use = steered ? def.steered : { gas: def.gas, brake: def.brake, left: NO_KEYS, right: NO_KEYS };
+  return { gas: new Set(use.gas), brake: new Set(use.brake), left: new Set(use.left), right: new Set(use.right) };
+}
+
+const NOT_STEERED = { steered: false, touch: 0, gamepad: 0 };
 
 export function resolveDriveInput(
   keys: Iterable<string>,
@@ -34,21 +51,27 @@ export function resolveDriveInput(
   gamepadBrake: number,
   rushHeld = false,
   abilityHeld = false,
+  steering: { steered: boolean; touch: number; gamepad: number } = NOT_STEERED,
+  mapping: DriveKeys = keysForLayout(layout, steering.steered),
 ): InputState {
-  const mapping = keysForLayout(layout);
   let throttle = touchThrottle ? 1 : 0;
   let brake = touchBrake ? 1 : 0;
   let rush = rushHeld;
   let ability = abilityHeld;
+  let left = 0;
+  let right = 0;
   for (const code of keys) {
     if (mapping.gas.has(code)) throttle = 1;
     if (mapping.brake.has(code)) brake = 1;
+    if (mapping.left.has(code)) left = 1;
+    if (mapping.right.has(code)) right = 1;
     if (code === 'KeyE' || code === 'ShiftLeft' || code === 'ShiftRight') rush = true;
     if (code === 'KeyQ') ability = true;
   }
   throttle = Math.max(throttle, gamepadThrottle);
   brake = Math.max(brake, gamepadBrake);
-  return { throttle, brake, rush, ability };
+  const steer = steering.steered ? Math.max(-1, Math.min(1, right - left + steering.touch + steering.gamepad)) : 0;
+  return { throttle, brake, rush, ability, steer };
 }
 
 function applyDeadzone(value: number, zone = 0.18): number {
@@ -65,6 +88,8 @@ export function createControls(
   const keys = new Set<string>();
   const held = new Set<string>();
   let currentLayout = layout;
+  const steering = { steered: false, touch: 0, gamepad: 0 };
+  let mapping = keysForLayout(layout);
   let touchThrottle = false;
   let touchBrake = false;
   let gamepadThrottle = 0;
@@ -90,6 +115,8 @@ export function createControls(
     abilityTapped = false;
     itemTapped = false;
     gamepadItem = false;
+    steering.touch = 0;
+    steering.gamepad = 0;
     touchThrottle = false;
     touchBrake = false;
     gamepadThrottle = 0;
@@ -122,10 +149,11 @@ export function createControls(
       onRestart();
       return;
     }
-    const mapping = keysForLayout(currentLayout);
     if (
       mapping.gas.has(event.code) ||
       mapping.brake.has(event.code) ||
+      mapping.left.has(event.code) ||
+      mapping.right.has(event.code) ||
       event.code === 'KeyE' ||
       event.code === 'KeyQ' ||
       event.code === 'KeyF' ||
@@ -173,12 +201,22 @@ export function createControls(
         gamepadBrake,
         touchRush || gamepadRush,
         touchAbility || gamepadAbility,
+        steering,
+        mapping,
       );
     },
     clear,
     setTouch(throttle, brake) {
       touchThrottle = throttle;
       touchBrake = brake;
+    },
+    setTouchSteer(steer) {
+      steering.touch = steer;
+    },
+    setSteered(steered) {
+      if (steering.steered === steered) return;
+      steering.steered = steered;
+      mapping = keysForLayout(currentLayout, steered);
     },
     setTouchRush(held) {
       if (held) rushTapped = true;
@@ -224,6 +262,7 @@ export function createControls(
     setLayout(next) {
       if (next === currentLayout) return;
       currentLayout = next;
+      mapping = keysForLayout(next, steering.steered);
       keys.clear();
       held.clear();
     },
@@ -237,6 +276,7 @@ export function createControls(
         gamepadRush = false;
         gamepadAbility = false;
         gamepadItem = false;
+        steering.gamepad = 0;
         pauseLatch = false;
         return;
       }
@@ -246,6 +286,8 @@ export function createControls(
       const b = pad.buttons[1]?.pressed ? 1 : 0;
       gamepadThrottle = Math.max(applyDeadzone(rt), a);
       gamepadBrake = Math.max(applyDeadzone(lt), b);
+      const stick = pad.axes[0] ?? 0;
+      steering.gamepad = Math.sign(stick) * applyDeadzone(stick, 0.14);
       gamepadRush = Boolean(pad.buttons[2]?.pressed);
       gamepadAbility = Boolean(pad.buttons[3]?.pressed);
       gamepadItem = Boolean(pad.buttons[4]?.pressed);

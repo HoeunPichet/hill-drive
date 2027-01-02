@@ -144,7 +144,7 @@ function cargoRules(id: string): SoloRules | null {
 function treasureRules(save: SaveData, biome: BiomeId): SoloRules | null {
   if (!TREASURE_BIOMES.includes(biome)) return null;
   const course = treasureCourse(save, biome);
-  const state = createTreasure(course);
+  const state = createTreasure(course, save.legends.tool === 'detector' ? 80 : undefined);
   return {
     kind: 'treasure', id: biome, biome, mode: TREASURE_MODE, seed: course.seed, finish: TREASURE_DISTANCE, ramps: course.ramps,
     fuel: TREASURE_FUEL, burnsFuel: true, powerUps: false, pickups: false, obstacles: true, goals: false, drive: PLAIN,

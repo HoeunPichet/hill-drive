@@ -6,7 +6,7 @@ export const OVERTAKE_MIN_DISTANCE = 60;
 const OVERTAKE_GAP = 40;
 
 /** Higher ranks stay when a run has more moments than the card can hold. */
-const MOMENT_RANK: Record<MomentKind, number> = {
+export const MOMENT_RANK: Record<MomentKind, number> = {
   'close-finish': 6,
   'goal-streak': 5,
   recovery: 4,

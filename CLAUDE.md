@@ -34,9 +34,9 @@ pnpm exec playwright install chromium                   # once, if the browser i
 
 **UI and simulation are separate.** `src/app/App.svelte` holds every screen, the navigation state, and the live `SaveData`. `src/game/core/Game.ts` orchestrates a run: loop, Rapier world, renderer, input, and audio. Nothing in `src/game` imports from `src/app`. The app calls methods on `Game` (`applySave`, `restart`, `beginRace`, `pause`, `dispose`), and `Game` answers through the `GameEvents` callbacks in `src/shared/types.ts`. HUD snapshots arrive at 8 Hz, so per-frame state must not go through Svelte. `Game` and the garage preview are dynamic imports; a static import of either from the app would pull the engine into the menu bundle.
 
-**There are two physics step paths.** `Game.stepPhysics()` handles solo modes and hands over to `stepRacePhysics()` for Bot Race, which drives the player and bots through `driveActor()`. A driving or scoring change in one does not reach the other.
+**There are two physics step paths.** `Game.stepPhysics()` handles solo modes and hands over to `stepRacePhysics()` for Bot Race, which drives the player and bots through `driveActor()`. A driving or scoring change in one does not reach the other. Both use `physics/steered.ts` for steering and contact when `isSteered()` says so.
 
-**Terrain is a pure function of seed, biome, and mode.** `heightAt()` in `src/game/terrain/height.ts` is the single source for meshes, colliders, obstacles, pickups, bots, and crash checks. Limits come from `envelopes.ts`, which derives them from vehicle tuning in `src/shared/config.ts`, so changing a vehicle's stats can change the terrain. Envelope tier is looked up by matching the career challenge seed. `director.ts` and `validate.ts` check courses, and race seeds must pass `raceCourseOk()` in `race/seed.ts`.
+**Terrain is a pure function of seed, biome, and mode.** Where the wide road lies across the ground comes from `corridorAt()` in `terrain/corridor.ts`, which never changes the height. `heightAt()` in `src/game/terrain/height.ts` is the single source for meshes, colliders, obstacles, pickups, bots, and crash checks. Limits come from `envelopes.ts`, which derives them from vehicle tuning in `src/shared/config.ts`, so changing a vehicle's stats can change the terrain. Envelope tier is looked up by matching the career challenge seed. `director.ts` and `validate.ts` check courses, and race seeds must pass `raceCourseOk()` in `race/seed.ts`.
 
 **Versions in code are authoritative.** `GENERATOR_VERSION` (`terrain/biomes.ts`) is part of record and ghost keys: bumping it starts new records and discards stored ghosts. `SAVE_VERSION`, `GHOST_VERSION`, and `SCORING_VERSION` are in `src/shared/config.ts`.
 
@@ -46,7 +46,7 @@ pnpm exec playwright install chromium                   # once, if the browser i
 
 ## Debugging
 
-`?debug=1` exposes `window.__SR` (live run state), `__SR_DROP()` (drops the vehicle below the terrain), and `__SR_RUSH()` (fills the Rush meter). `?perf=1` shows the performance overlay in production builds.
+`?debug=1` (add `&clean=1` to hide the lines and the box) exposes `window.__SR` (live run state), `__SR_DROP()` (drops the vehicle below the terrain), and `__SR_RUSH()` (fills the Rush meter). `?perf=1` shows the performance overlay in production builds.
 
 ## Documentation
 

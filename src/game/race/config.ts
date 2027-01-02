@@ -19,7 +19,7 @@ export const RACE_FAST_FORWARD_MS = 9;
 export const RACE_POST_FINISH_WAIT = 28;
 export const RACE_POST_FINISH_HARD_CAP = 46;
 export const RACE_CLOSE_FINISH_METERS = 28;
-export const RACE_PLAYER_LANE_Z = 0;
+export const RACE_PLAYER_LANE_Z = 1.5;
 export const RACE_START_X = 6;
 export const RACE_STUCK_SECONDS = 2.8;
 export const RACE_FUEL_FLOOR = 24;
@@ -43,9 +43,9 @@ export const RACE_DIFFICULTY_COPY: Record<RaceDifficulty, { name: string; blurb:
 };
 
 export const BOT_ROSTER = [
-  { id: 'bot-1', name: 'Blaze', mark: 'B', paint: 'ember' as const, personality: 'aggressive' as const, laneZ: 1.65 },
-  { id: 'bot-2', name: 'Atlas', mark: 'A', paint: 'tide' as const, personality: 'consistent' as const, laneZ: 2.45 },
-  { id: 'bot-3', name: 'Maverick', mark: 'M', paint: 'sand' as const, personality: 'risk' as const, laneZ: 3.15 },
+  { id: 'bot-1', name: 'Blaze', mark: 'B', paint: 'ember' as const, personality: 'aggressive' as const, laneZ: -1.5 },
+  { id: 'bot-2', name: 'Atlas', mark: 'A', paint: 'tide' as const, personality: 'consistent' as const, laneZ: 4.5 },
+  { id: 'bot-3', name: 'Maverick', mark: 'M', paint: 'sand' as const, personality: 'risk' as const, laneZ: -4.5 },
 ] as const;
 
 export function defaultRaceConfig(): RaceConfig {

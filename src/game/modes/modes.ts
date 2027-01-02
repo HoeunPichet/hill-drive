@@ -13,7 +13,7 @@ export const MODES: Record<ModeId, ModeDefinition> = {
   challenge: {
     id: 'challenge',
     name: 'Hill Challenge',
-    blurb: 'Reach the finish gate on a short seeded course.',
+    blurb: 'Classic Hill Climb: gas and brake only, one line to the gate.',
     finishDistance: 320,
     goldTime: 22.5,
     silverTime: 23.9,
@@ -72,6 +72,17 @@ const VEHICLE_PACE: Record<VehicleId, number> = {
 };
 const SILVER_SHARE = 1.06;
 const BRONZE_SHARE = 1.28;
+
+/**
+ * Which runs have a steering wheel and the wide road. Hill Challenge, the career, own courses, the Academy, and the Stunt
+ * Arena are Classic Hill Climb: one line, gas and brake, the medals and records they always had.
+ */
+export function isSteered(mode: ModeId, run: { career?: boolean; custom?: boolean; academy?: boolean; special?: string | null } = {}): boolean {
+  if (mode === 'race') return true;
+  // Cargo borrows the Hill Challenge course, so the activity is asked before the mode.
+  if (run.special) return run.special !== 'stunt';
+  return mode !== 'challenge' && !run.career && !run.custom && !run.academy && run.special !== 'stunt';
+}
 
 export interface MedalTimes {
   gold: number;

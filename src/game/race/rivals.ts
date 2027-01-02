@@ -22,7 +22,7 @@ export const NAMED_RIVALS: NamedRival[] = [
     paint: 'ember',
     personality: 'aggressive',
     blurb: 'Late braking and hard climbs. Still uses the same machine.',
-    laneZ: 1.65,
+    laneZ: -1.5,
     color: '#d4532a',
   },
   {
@@ -32,7 +32,7 @@ export const NAMED_RIVALS: NamedRival[] = [
     paint: 'tide',
     personality: 'consistent',
     blurb: 'Steady pace and fewer mistakes. Never gets a hidden boost.',
-    laneZ: 2.45,
+    laneZ: 4.5,
     color: '#2f7f9a',
   },
   {
@@ -42,7 +42,7 @@ export const NAMED_RIVALS: NamedRival[] = [
     paint: 'sand',
     personality: 'risk',
     blurb: 'Takes the drop sooner and pays for it with more errors.',
-    laneZ: 3.15,
+    laneZ: -4.5,
     color: '#c4a15a',
   },
 ];

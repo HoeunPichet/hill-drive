@@ -35,8 +35,12 @@ This folder is the source of truth for specifications, architecture, testing, an
 | [roadmap/GAME_EVOLUTION_PROGRESS_V13.md](./roadmap/GAME_EVOLUTION_PROGRESS_V13.md) | V13 phase tracker, verification evidence, and known issues. |
 | [roadmap/GAME_EVOLUTION_PLAN_V14.md](./roadmap/GAME_EVOLUTION_PLAN_V14.md) | V14 Project Joy specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V14.md](./roadmap/GAME_EVOLUTION_PROGRESS_V14.md) | V14 phase tracker, verification evidence, and known issues. |
-| [roadmap/GAME_EVOLUTION_PLAN_V15.md](./roadmap/GAME_EVOLUTION_PLAN_V15.md) | Current V15 Project Uncharted specification. |
+| [roadmap/GAME_EVOLUTION_PLAN_V15.md](./roadmap/GAME_EVOLUTION_PLAN_V15.md) | V15 Project Uncharted specification. |
 | [roadmap/GAME_EVOLUTION_PROGRESS_V15.md](./roadmap/GAME_EVOLUTION_PROGRESS_V15.md) | V15 phase tracker, verification evidence, and known issues. |
+| [roadmap/GAME_EVOLUTION_PLAN_V16.md](./roadmap/GAME_EVOLUTION_PLAN_V16.md) | Current V16 Project Legends specification. |
+| [roadmap/GAME_EVOLUTION_PROGRESS_V16.md](./roadmap/GAME_EVOLUTION_PROGRESS_V16.md) | V16 system status, fixes, scope limits, and what is still needed. |
+| [testing/v16/V16_EVIDENCE.md](./testing/v16/V16_EVIDENCE.md) | V16 measurements and what was not checked. |
+| [testing/v16/PLAYTEST_GUIDE.md](./testing/v16/PLAYTEST_GUIDE.md) | How to audit, browser-test, and playtest V16. |
 | [testing/v15/PLAY_QUALITY.md](./testing/v15/PLAY_QUALITY.md) | V15: what was flat in the driving, what changed, and measurements before and after. |
 | [roadmap/FUTURE_IDEAS.md](./roadmap/FUTURE_IDEAS.md) | Larger ideas kept out of V15. Not planned. |
 | [assets/ASSET_INVENTORY.md](./assets/ASSET_INVENTORY.md) | Original asset inventory, licenses, and visual coverage. |
@@ -45,7 +49,7 @@ This folder is the source of truth for specifications, architecture, testing, an
 | [architecture/GAME_ENGINE.md](./architecture/GAME_ENGINE.md) | Loop, lifecycle, input, modes, and run settlement. |
 | [architecture/PHYSICS_SYSTEM.md](./architecture/PHYSICS_SYSTEM.md) | Rapier vehicle, 2.5D constraints, and terrain collision. |
 | [architecture/RENDERING_SYSTEM.md](./architecture/RENDERING_SYSTEM.md) | Three.js scene, quality presets, camera, and garage preview. |
-| [architecture/SAVE_SYSTEM.md](./architecture/SAVE_SYSTEM.md) | IndexedDB save slot, schema v10, and migration rules. |
+| [architecture/SAVE_SYSTEM.md](./architecture/SAVE_SYSTEM.md) | IndexedDB save slot, schema v11, and migration rules. |
 | [testing/TEST_STRATEGY.md](./testing/TEST_STRATEGY.md) | What automated tests cover and what they do not. |
 | [testing/TEST_CHECKLIST.md](./testing/TEST_CHECKLIST.md) | Current checklist with implemented, verified, and unverified items. |
 | [performance/PERFORMANCE_BUDGET.md](./performance/PERFORMANCE_BUDGET.md) | Release targets. These are goals, not measured results. |

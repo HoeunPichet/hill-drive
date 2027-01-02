@@ -25,7 +25,8 @@ test('play hub opens contracts, lab, and mastery without a new top-level menu', 
 
 test('expedition offers safe, bold, and explore routes', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('hub-expedition').click();
+  await page.getByTestId('start-run').click();
+  await page.getByTestId('play-expedition').click();
   await page.getByTestId('expedition-start').click();
   await expect(page.getByTestId('expedition-route-safe')).toBeVisible();
   await expect(page.getByTestId('expedition-route-bold')).toBeVisible();

@@ -1,7 +1,7 @@
 import { CHUNK_LENGTH, CRASH_BELOW_TERRAIN, ROLLOVER_DOT, ROLLOVER_SECONDS, STOP_SPEED, WRECK_DOT, WRECK_RATE } from '../../shared/config';
 
 export const RACE_FALL_CLEARANCE = 1.35;
-import { heightAt } from '../terrain/height';
+import { onSideRoad, roadHeightAt, type SideRoad } from '../terrain/sideRoad';
 import { obstaclesForChunk } from '../terrain/obstacles';
 import type { BiomeId, ModeId } from '../../shared/types';
 import { RACE_REVIVAL_GRACE_SECONDS, RACE_REVIVAL_SECONDS, RACE_START_X, RACE_STUCK_SECONDS } from './config';
@@ -56,10 +56,11 @@ export function detectRevivalReason(input: {
   biome: BiomeId;
   mode: ModeId;
   state: RevivalState;
+  road?: SideRoad | null;
 }): RevivalReason | null {
   if (input.state.active || input.state.grace > 0) return null;
   if (poseIsInvalid(input.x, input.y, input.z)) return 'invalid';
-  const terrainY = heightAt(input.x, input.seed, input.biome, input.mode);
+  const terrainY = roadHeightAt(input.x, input.seed, input.biome, input.mode, input.road);
   const fallLimit = input.mode === 'race' ? RACE_FALL_CLEARANCE : CRASH_BELOW_TERRAIN;
   if (input.y < terrainY - fallLimit) return 'crash';
   if (input.resting && input.upY < WRECK_DOT) input.state.rolloverTimer += input.dt * WRECK_RATE;
@@ -123,22 +124,24 @@ export function completeRevival(state: RevivalState): void {
   state.stallProgress = 0;
 }
 
-function localSlope(x: number, seed: number, biome: BiomeId, mode: ModeId): number {
-  const ahead = heightAt(x + 1.4, seed, biome, mode);
-  const behind = heightAt(x - 1.2, seed, biome, mode);
+function localSlope(x: number, seed: number, biome: BiomeId, mode: ModeId, road: SideRoad | null): number {
+  const ahead = roadHeightAt(x + 1.4, seed, biome, mode, road);
+  const behind = roadHeightAt(x - 1.2, seed, biome, mode, road);
   return Math.abs(ahead - behind) / 2.6;
 }
 
-function upcomingGrade(x: number, seed: number, biome: BiomeId, mode: ModeId): number {
+function upcomingGrade(x: number, seed: number, biome: BiomeId, mode: ModeId, road: SideRoad | null): number {
   let worst = 0;
   for (let i = 1; i <= 6; i += 1) {
-    const grade = (heightAt(x + i * 1.4, seed, biome, mode) - heightAt(x + (i - 1) * 1.4, seed, biome, mode)) / 1.4;
+    const grade = (roadHeightAt(x + i * 1.4, seed, biome, mode, road) - roadHeightAt(x + (i - 1) * 1.4, seed, biome, mode, road)) / 1.4;
     worst = Math.max(worst, grade);
   }
   return worst;
 }
 
-function blockedByObstacle(x: number, seed: number, biome: BiomeId, mode: ModeId): boolean {
+function blockedByObstacle(x: number, seed: number, biome: BiomeId, mode: ModeId, road: SideRoad | null): boolean {
+  // The stones of the trail are not on the side road.
+  if (onSideRoad(road, x)) return false;
   const chunk = Math.floor(x / CHUNK_LENGTH);
   for (const index of [chunk - 1, chunk, chunk + 1]) {
     if (index < 0) continue;
@@ -149,39 +152,39 @@ function blockedByObstacle(x: number, seed: number, biome: BiomeId, mode: ModeId
   return false;
 }
 
-function respawnRunnable(x: number, seed: number, biome: BiomeId, mode: ModeId, maxSlope: number, maxClimb: number): boolean {
-  const y = heightAt(x, seed, biome, mode);
+function respawnRunnable(x: number, seed: number, biome: BiomeId, mode: ModeId, maxSlope: number, maxClimb: number, road: SideRoad | null): boolean {
+  const y = roadHeightAt(x, seed, biome, mode, road);
   return (
     Number.isFinite(y) &&
-    localSlope(x, seed, biome, mode) < maxSlope &&
-    upcomingGrade(x, seed, biome, mode) < maxClimb &&
-    !blockedByObstacle(x, seed, biome, mode)
+    localSlope(x, seed, biome, mode, road) < maxSlope &&
+    upcomingGrade(x, seed, biome, mode, road) < maxClimb &&
+    !blockedByObstacle(x, seed, biome, mode, road)
   );
 }
 
-export function safeRespawnX(progress: number, seed: number, biome: BiomeId, mode: ModeId): number {
+export function safeRespawnX(progress: number, seed: number, biome: BiomeId, mode: ModeId, road: SideRoad | null = null): number {
   const back = Math.max(RACE_START_X, RACE_START_X + progress - 1.6);
   // Nearly flat ground close by first: a standing start halfway up a climb costs far more than a few metres.
   for (let i = 0; i < 12; i += 1) {
     const flat = back - i * 2;
     if (flat < RACE_START_X) break;
-    if (respawnRunnable(flat, seed, biome, mode, 0.14, 0.2)) return flat;
+    if (respawnRunnable(flat, seed, biome, mode, 0.14, 0.2, road)) return flat;
   }
   let x = back;
   for (let i = 0; i < 22; i += 1) {
-    if (respawnRunnable(x, seed, biome, mode, 0.28, 0.32)) return x;
+    if (respawnRunnable(x, seed, biome, mode, 0.28, 0.32, road)) return x;
     x = Math.max(RACE_START_X, x - 2.4);
   }
   x = Math.max(RACE_START_X, RACE_START_X + progress - 1.6);
   for (let i = 0; i < 22; i += 1) {
-    if (respawnRunnable(x, seed, biome, mode, 0.42, 0.48)) return x;
+    if (respawnRunnable(x, seed, biome, mode, 0.42, 0.48, road)) return x;
     x = Math.max(RACE_START_X, x - 2.4);
   }
   return Math.max(RACE_START_X, RACE_START_X + Math.max(0, progress - 12));
 }
 
-export function safeRespawnY(x: number, seed: number, biome: BiomeId, mode: ModeId, monster: boolean, bike = false): number {
-  return heightAt(x, seed, biome, mode) + 1.38 + (monster ? 0.2 : 0) + (bike ? 0.18 : 0);
+export function safeRespawnY(x: number, seed: number, biome: BiomeId, mode: ModeId, monster: boolean, bike = false, road: SideRoad | null = null): number {
+  return roadHeightAt(x, seed, biome, mode, road) + 1.38 + (monster ? 0.2 : 0) + (bike ? 0.18 : 0);
 }
 
 export function racerBelowTrack(y: number, terrainY: number): boolean {

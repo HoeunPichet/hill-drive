@@ -21,6 +21,12 @@ export interface AudioEngine {
   crunch: () => void;
   /** A rival went by. */
   passed: () => void;
+  /** Contact with a racer or a boulder. Strength is 0 to 1. */
+  contact: (strength: number, stone: boolean) => void;
+  /** Something at the roadside goes by. `strength` is 0 to 1 and grows with speed. */
+  whoosh: (strength: number) => void;
+  /** The ground behind the vehicle moves. 0 is silent, 1 is at the bumper. */
+  rumble: (closeness: number) => void;
   rush: () => void;
   /** The Rush meter is full. */
   ready: () => void;
@@ -100,6 +106,7 @@ export function createAudioEngine(): AudioEngine {
   let slipGain: GainNode | null = null;
   let brakeOsc: OscillatorNode | null = null;
   let brakeGain: GainNode | null = null;
+  let air: AudioBuffer | null = null;
   let wind: AudioBufferSourceNode | null = null;
   let windGain: GainNode | null = null;
   let windTone: BiquadFilterNode | null = null;
@@ -170,7 +177,7 @@ export function createAudioEngine(): AudioEngine {
     brakeOsc.start();
 
     // One second of noise in a loop. The air gets louder with speed, which a steady engine note cannot show.
-    const air = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    air = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const samples = air.getChannelData(0);
     for (let i = 0; i < samples.length; i += 1) samples[i] = Math.random() * 2 - 1;
     wind = ctx.createBufferSource();
@@ -320,6 +327,30 @@ export function createAudioEngine(): AudioEngine {
       beep(150, 0.09, 'sawtooth', 0.05);
       beep(104, 0.14, 'square', 0.03, 0.03);
     },
+    whoosh(strength) {
+      if (!ctx || !air || !effectsBus) return;
+      const at = ctx.currentTime;
+      const source = ctx.createBufferSource();
+      const tone = ctx.createBiquadFilter();
+      const level = ctx.createGain();
+      source.buffer = air;
+      tone.type = 'bandpass';
+      tone.Q.value = 0.9;
+      tone.frequency.setValueAtTime(700 + strength * 900, at);
+      tone.frequency.exponentialRampToValueAtTime(260, at + 0.2);
+      level.gain.setValueAtTime(0.0001, at);
+      level.gain.exponentialRampToValueAtTime(0.012 + strength * 0.05, at + 0.05);
+      level.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
+      source.connect(tone).connect(level).connect(effectsBus);
+      source.start(at, strength * 0.5, 0.24);
+    },
+    rumble(closeness) {
+      beep(38 + closeness * 16, 0.26, 'triangle', 0.02 + closeness * 0.07);
+    },
+    contact(strength, stone) {
+      beep(stone ? 70 : 110, 0.09 + strength * 0.08, 'sawtooth', 0.03 + strength * 0.05);
+      beep(stone ? 150 : 320, 0.05, 'square', 0.014 + strength * 0.022);
+    },
     passed() {
       chime([440, 330], 0.08, 'sawtooth', 0.022);
     },
@@ -407,6 +438,7 @@ export function createAudioEngine(): AudioEngine {
       brakeOsc = null;
       brakeGain = null;
       wind = null;
+      air = null;
       windTone = null;
       windGain = null;
       tyreTone = null;

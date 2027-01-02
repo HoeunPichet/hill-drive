@@ -55,6 +55,20 @@ import { defaultDriver } from '../game/progression/collection';
 import { defaultJoy, parseJoy } from '../game/joy/state';
 import { defaultUncharted, parseUncharted } from '../game/uncharted/state';
 import { parseLabConfigs } from '../game/uncharted/lab';
+import { defaultLegends, defaultRivalry, parseLegends, type Rivalry } from '../game/legends/state';
+
+/** The plan each rival likes best. */
+const FIRST_PLAN = { 'bot-1': 'frontrun', 'bot-2': 'steady', 'bot-3': 'air' } as const;
+
+/** Rivals who raced the player before V16 remember it. */
+function rivalriesFromStories(joy: unknown): Record<string, Rivalry> {
+  const stories = isRecord(joy) && isRecord(joy.rivals) ? joy.rivals : {};
+  const number = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : 0);
+  return Object.fromEntries((['bot-1', 'bot-2', 'bot-3'] as const).map((id) => {
+    const story = isRecord(stories[id]) ? stories[id] : {};
+    return [id, { ...defaultRivalry(), plan: FIRST_PLAN[id], points: number(story.races) + number(story.wins) + number(story.close) + number(story.rematches) }];
+  }));
+}
 
 const VEHICLE_IDS = Object.keys(VEHICLES) as VehicleId[];
 const QUALITIES: QualityPreset[] = ['low', 'medium', 'high'];
@@ -104,8 +118,11 @@ export function defaultSettings(): GameSettings {
     quality: defaultQuality(),
     adaptiveQuality: true,
     cameraShake: true,
+    vibration: true,
     reducedMotion: prefersReducedMotion(),
     controlLayout: 'standard',
+    steerSensitivity: 1,
+    steerAssist: true,
     touchScale: 1,
     tutorialSeen: false,
     tutorialSkipped: false,
@@ -168,6 +185,7 @@ export function defaultSave(): SaveData {
     trophies: [],
     joy: defaultJoy(),
     uncharted: defaultUncharted(),
+    legends: defaultLegends(),
   };
 }
 
@@ -250,8 +268,11 @@ function parseSettings(value: unknown): GameSettings {
     quality,
     adaptiveQuality: src.adaptiveQuality === undefined ? fallback.adaptiveQuality : Boolean(src.adaptiveQuality),
     cameraShake: src.cameraShake === undefined ? fallback.cameraShake : Boolean(src.cameraShake),
+    vibration: src.vibration === undefined ? fallback.vibration : Boolean(src.vibration),
     reducedMotion: src.reducedMotion === undefined ? fallback.reducedMotion : Boolean(src.reducedMotion),
     controlLayout,
+    steerSensitivity: Math.min(1.4, Math.max(0.6, asFiniteNumber(src.steerSensitivity, fallback.steerSensitivity))),
+    steerAssist: src.steerAssist === undefined ? fallback.steerAssist : Boolean(src.steerAssist),
     touchScale: Math.min(1.3, Math.max(0.85, asFiniteNumber(src.touchScale, fallback.touchScale))),
     tutorialSeen: Boolean(src.tutorialSeen),
     tutorialSkipped: Boolean(src.tutorialSkipped),
@@ -419,6 +440,7 @@ function parseGhosts(value: unknown): Record<string, GhostRecording> {
         x: asFiniteNumber(sample.x, 0),
         y: asFiniteNumber(sample.y, 0),
         pitch: asFiniteNumber(sample.pitch, 0),
+        ...(sample.z === undefined ? {} : { z: asFiniteNumber(sample.z, 0) }),
       });
     }
     if (samples.length < 2) continue;
@@ -538,6 +560,11 @@ export function migrateSave(raw: unknown): SaveData {
   if (version < 10) {
     migrated.version = 10;
     if (!isRecord(migrated.uncharted)) migrated.uncharted = defaultUncharted();
+  }
+
+  if (version < 11) {
+    migrated.version = 11;
+    if (!isRecord(migrated.legends)) migrated.legends = { ...defaultLegends(), rivals: rivalriesFromStories(migrated.joy) };
   }
 
   return validateSave(migrated);
@@ -669,5 +696,6 @@ export function validateSave(raw: unknown): SaveData {
       return { ...joy, expedition: { ...joy.expedition, vehicleId } };
     })(),
     uncharted: parseUncharted(raw.uncharted, unlockedBiomes, parseLabConfigs),
+    legends: parseLegends(raw.legends),
   };
 }

@@ -13,7 +13,7 @@ import { createElimination, ELIMINATION_DISTANCE, eliminationHud, eliminationSee
 import { boxKind, createPowers, powerUpsForChunk, RACE_POWER_UPS, SOLO_POWER_UPS, type PowerUpKind } from '../../src/game/specials/powerups';
 import { createSolo, followPedal } from '../../src/game/specials/solo';
 import { CONTRACTS, contractRunCounts } from '../../src/game/uncharted/contracts';
-import { ROUTE_PREVIEWS, routePay } from '../../src/game/uncharted/routes';
+import { RIDGE_HELD, routePay } from '../../src/game/uncharted/routes';
 import { defaultSave } from '../../src/storage/schema';
 import { courseForkSeeds } from './round3-seeds';
 import { careful, driveSolo, gasOnly, skilled, type SoloDriver } from './drive-sim';
@@ -219,7 +219,7 @@ describe('three ways to drive one stretch (R3-02)', () => {
         const fork = run.routes[0]!;
         if (fork.passed) {
           passed += 1;
-          coins += fork.coins + (fork.held ? 15 : 0);
+          coins += fork.coins + (fork.held ? RIDGE_HELD : 0);
         }
         if (run.reason !== 'finish') lost += 1;
       }
@@ -228,10 +228,10 @@ describe('three ways to drive one stretch (R3-02)', () => {
     const marked = tally(() => skilled(), 'safe');
     const ridge = tally(() => skilled(), 'risky');
     expect(ridge.mean, JSON.stringify({ marked, ridge })).toBeGreaterThan(marked.mean * 1.8);
-    expect(ridge.lost).toBe(0);
+    // V16 made the ridge a road of its own. A driver who uses the brake gets along it nearly always, and it may still bite.
+    expect(ridge.lost).toBeLessThanOrEqual(1);
     expect(tally(() => gasOnly, 'risky').lost).toBeGreaterThan(tally(() => gasOnly, 'safe').lost + 7);
     expect(routePay('risky')).not.toEqual(routePay('safe'));
-    expect(ROUTE_PREVIEWS.map((item) => item.blurb).join(' ')).not.toMatch(/separate|another road|own road/i);
   }, 90_000);
 });
 

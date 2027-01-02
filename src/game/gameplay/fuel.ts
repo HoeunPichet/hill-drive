@@ -5,10 +5,12 @@ export interface FuelState {
   fuel: number;
   capacity: number;
   emptyTimer: number;
+  /** Seconds since the tank ran dry. */
+  emptyFor: number;
 }
 
 export function createFuel(capacity: number): FuelState {
-  return { fuel: capacity, capacity, emptyTimer: 0 };
+  return { fuel: capacity, capacity, emptyTimer: 0, emptyFor: 0 };
 }
 
 export function consumeFuel(
@@ -33,11 +35,19 @@ export function addFuel(state: FuelState, amount: number): number {
   return state.fuel - before;
 }
 
+/** After this long on an empty tank, a vehicle slower than `ROLL_SPEED` has arrived. */
+const ROLL_SECONDS = 5;
+const ROLL_SPEED = 3.5;
+
 export function updateFuelDepletion(state: FuelState, speed: number, dt: number): boolean {
   if (state.fuel > 0) {
     state.emptyTimer = 0;
+    state.emptyFor = 0;
     return false;
   }
+  state.emptyFor += dt;
+  // Rolling on is part of the drive while it gets somewhere. Rocking in a dip for twenty seconds is not.
+  if (state.emptyFor >= ROLL_SECONDS && Math.abs(speed) < ROLL_SPEED) return true;
   if (Math.abs(speed) <= STOP_SPEED) {
     state.emptyTimer += dt;
   } else {

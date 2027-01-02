@@ -12,7 +12,7 @@ export function spawnObstacleBody(rapier: RapierModule, world: RAPIER.World, obs
       for (const point of profile) {
         points[cursor++] = point.x;
         points[cursor++] = point.y;
-        points[cursor++] = side;
+        points[cursor++] = obstacle.z + side;
       }
     }
     const desc = rapier.ColliderDesc.convexHull(points);

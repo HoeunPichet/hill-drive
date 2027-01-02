@@ -24,7 +24,7 @@ import { settleRun } from '../../src/game/gameplay/economy';
 describe('V9 race configuration', () => {
   it('defaults new configurations to 1000 m medium with three opponents', () => {
     const save = defaultSave();
-    expect(save.version).toBe(10);
+    expect(save.version).toBe(11);
     expect(save.raceConfig.distance).toBe(RACE_DEFAULT_DISTANCE);
     expect(save.raceConfig.difficulty).toBe('medium');
     expect(save.raceConfig.opponents).toBe(3);
@@ -48,7 +48,7 @@ describe('V9 race configuration', () => {
       raceConfig: undefined,
       raceStats: undefined,
     });
-    expect(save.version).toBe(10);
+    expect(save.version).toBe(11);
     expect(save.currency).toBe(140);
     expect(save.bestDistance).toBe(600);
     expect(save.raceConfig.distance).toBe(1000);

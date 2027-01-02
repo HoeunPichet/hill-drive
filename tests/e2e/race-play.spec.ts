@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { openModeConfig, openPlayHub, startMode } from './nav';
+import { backToMenu, openDesk, openModeConfig, openPlayHub, startMode } from './nav';
 
 const shotDir = resolve('docs/testing/v11-after');
 
@@ -39,9 +39,9 @@ test('plays Bot Race, records HUD progress, and captures screens', async ({ page
   await page.screenshot({ path: resolve(shotDir, 'race-countdown-1280.png') });
 
   await expect(page.getByTestId('race-countdown')).toHaveCount(0, { timeout: 6_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await page.waitForTimeout(4500);
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
 
   const distanceText = await page.getByTestId('hud-distance').innerText();
   const distance = Number(distanceText.replace(/[^\d.]/g, ''));
@@ -74,9 +74,9 @@ test('adventure drive still accepts input after V9 UI changes', async ({ page })
   await page.goto('/');
   await startMode(page, 'adventure');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await page.waitForTimeout(1200);
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   const distance = await page.getByTestId('hud-distance').innerText();
   expect(distance).toMatch(/m/);
   await page.screenshot({ path: resolve(shotDir, 'adventure-drive-1280.png') });
@@ -104,21 +104,21 @@ test('easy bot race can reach the finish gate', async ({ page }) => {
   await page.getByTestId('start-race').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('race-countdown')).toHaveCount(0, { timeout: 6_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await expect(page.getByTestId('results-screen')).toBeVisible({ timeout: 140_000 });
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   await expect(page.getByTestId('race-podium')).toBeVisible();
   await expect(page.getByTestId('results-award')).toBeVisible();
   await page.screenshot({ path: resolve(shotDir, 'race-results-1280.png') });
   await expect(page.getByTestId('race-podium')).not.toContainText('You · You');
   await page.getByRole('button', { name: 'Main menu' }).click();
   await expect(page.getByTestId('main-menu')).toBeVisible();
-  await page.getByTestId('open-records').click();
+  await openDesk(page, 'records');
   await expect(page.getByTestId('records-screen')).toBeVisible();
   await expect(page.getByTestId('records-screen')).toContainText('Bot Race: 1 race');
   await expect(page.getByTestId('records-screen')).toContainText('Runs settled: 1');
   await page.screenshot({ path: resolve(shotDir, 'records-after-race-1280.png') });
-  await page.getByRole('button', { name: 'Back' }).click();
+  await backToMenu(page);
   await openModeConfig(page, 'race');
   await page.getByTestId('start-race').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
@@ -148,14 +148,14 @@ test('maps list can scroll volcanic and mode rows above sticky actions', async (
   await page.screenshot({ path: resolve(shotDir, 'play-config-scrolled-1280.png') });
   await page.getByTestId('play-back').click();
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByTestId('open-career').click();
+  await openDesk(page, 'career');
   await expect(page.getByTestId('career-screen')).toBeVisible();
   await page.screenshot({ path: resolve(shotDir, 'career-1280.png') });
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByTestId('open-records').click();
+  await openDesk(page, 'records');
   await expect(page.getByTestId('records-screen')).toBeVisible();
   await page.screenshot({ path: resolve(shotDir, 'records-1280.png') });
-  await page.getByRole('button', { name: 'Back' }).click();
+  await backToMenu(page);
   await page.getByTestId('open-settings').click();
   await expect(page.getByTestId('settings-screen')).toBeVisible();
   await page.screenshot({ path: resolve(shotDir, 'settings-1280.png') });
@@ -177,9 +177,9 @@ test('hard bot race can reach the finish gate', async ({ page }) => {
   await page.getByTestId('start-race').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('race-countdown')).toHaveCount(0, { timeout: 6_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await expect(page.getByTestId('results-screen')).toBeVisible({ timeout: 120_000 });
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   await expect(page.getByTestId('race-podium')).toBeVisible();
   await page.screenshot({ path: resolve(shotDir, 'race-results-hard-1280.png') });
 });
@@ -192,9 +192,9 @@ test('medium bot race can reach the finish gate', async ({ page }) => {
   await page.getByTestId('start-race').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('race-countdown')).toHaveCount(0, { timeout: 6_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await expect(page.getByTestId('results-screen')).toBeVisible({ timeout: 100_000 });
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   await expect(page.getByTestId('race-podium')).toBeVisible();
   await page.screenshot({ path: resolve(shotDir, 'race-results-medium-1280.png') });
 });

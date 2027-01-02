@@ -5,7 +5,8 @@ Summit Rush is a client-side 3D hill-climb racer. Keep the current stack: Svelte
 ## Runtime rules
 
 - Keep one gameplay `requestAnimationFrame` loop and fixed 60 Hz physics.
-- Keep 2.5D constraints: X forward, Y vertical, Z / roll / yaw locked.
+- Keep the rigid body planar: X forward, Y vertical, Z / roll / yaw locked in the engine. In steered runs the place across the road, heading, and roll belong to the steering layer (`src/game/physics/steering.ts`, `steered.ts`). Do not free the locks.
+- Classic Hill Climb (Hill Challenge, career, own courses, Academy, Stunt Arena) is not steered. `isSteered()` decides.
 - Terrain visuals and colliders must come from the same height samples.
 - Preserve save IDs, schema migrations, and existing vehicle IDs.
 - Dispose GPU, physics, input, audio, and WebGL contexts when leaving a run or preview.
@@ -33,5 +34,5 @@ Summit Rush is a client-side 3D hill-climb racer. Keep the current stack: Svelte
 
 - Roadmap progress lives in `docs/roadmap/`.
 - GitHub milestone `V11 Project Odyssey` tracks Project Odyssey. Local fixes are not released until they are committed and deployed.
-- Bot Race uses matched class, non-blocking lanes, start-line progress, and automatic revival. Other modes keep their current failure rules.
+- Bot Race uses matched class, steering with physical contact, start-line progress, and automatic revival with a short contact guard. Rivals follow the same physics as the player. Other modes keep their current failure rules.
 - Issue `#12` stays open until physical device, gamepad, and 60 Hz checks are actually run.

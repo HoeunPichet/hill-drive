@@ -103,7 +103,7 @@ Also implemented in V9:
 
 - Bot Race uses a 3 s countdown, start-line progress, interpolated finish times, and a post-finish wait of 28 s, extended to 46 s when a remaining racer is close or reviving.
 - Automatic revival is always on in Bot Race for the player and bots. Revival lasts one second of active race time. Other modes keep crash, rollover, and empty-fuel failure.
-- Race courses use a canonical seed, biome, and mode signature. Solid race obstacles and puddles span the track so every lane meets the same hazards.
+- Race courses use a canonical seed, biome, and mode signature. The generator makes every solid obstacle and puddle as wide as the track. Since V16 `placeAcross()` then gives each one a side of the wide road, with a free line beside it. All racers meet the same ones.
 - Pause includes Return to Main Menu with confirmation. Unfinished Bot Races abandon without a finish award.
 - Race rewards settle once and scale with difficulty, distance, and finishing place.
 - Motorcycles use two centerline wheels, balance assistance, and visual lean. The chassis collider sits slightly higher than a car so ferry lips stay climbable. Short obstacle launches recover pitch; a held-throttle long jump can still complete a flip. Modern cars keep four-wheel physics with distinct handling.

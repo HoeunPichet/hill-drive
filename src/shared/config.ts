@@ -14,7 +14,7 @@ import type {
 } from './types';
 
 export const GAME_TITLE = 'Summit Rush';
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 export const SCORING_VERSION = 1;
 export const SAVE_DB_NAME = 'summit-rush';
 export const SAVE_STORE = 'saves';
@@ -518,16 +518,18 @@ export const DEFAULT_UPGRADES: UpgradeLevels = {
   fuel: 0,
 };
 
-export const CONTROL_LAYOUTS: Record<ControlLayout, { gas: string[]; brake: string[]; label: string }> = {
+export const CONTROL_LAYOUTS: Record<ControlLayout, { gas: string[]; brake: string[]; label: string; /** Runs that are steered. Gas and brake are up and down there. */ steered: { gas: string[]; brake: string[]; left: string[]; right: string[] } }> = {
   standard: {
     gas: ['KeyD', 'ArrowRight', 'KeyW', 'ArrowUp'],
     brake: ['KeyA', 'ArrowLeft', 'KeyS', 'ArrowDown'],
     label: 'WASD / arrows',
+    steered: { gas: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'] },
   },
   arrows: {
     gas: ['ArrowRight', 'ArrowUp'],
     brake: ['ArrowLeft', 'ArrowDown'],
     label: 'Arrows only',
+    steered: { gas: ['ArrowUp'], brake: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'] },
   },
 };
 

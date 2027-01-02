@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { openModeConfig, startMode } from './nav';
+import { backToMenu, openDesk, openModeConfig, startMode } from './nav';
 
 test('starts from the menu and accepts driving input', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('main-menu')).toBeVisible();
   await startMode(page, 'adventure');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await page.waitForTimeout(800);
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   const distance = await page.getByTestId('hud-distance').innerText();
   expect(distance).toMatch(/m/);
 });
@@ -139,12 +139,12 @@ test('map select and settings extras are reachable', async ({ page }) => {
 
 test('results garage returns to the same settled run', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('open-career').click();
+  await openDesk(page, 'career');
   await page.getByTestId('career-intro-ridge').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await expect(page.getByTestId('results-screen')).toBeVisible({ timeout: 40_000 });
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   const award = await page.getByTestId('results-award').innerText();
   await page.getByTestId('results-garage').click();
   await expect(page.getByTestId('garage-screen')).toBeVisible();
@@ -227,13 +227,13 @@ test('starting Dune Gate does not unlock Desert for free play', async ({ page })
     });
   });
   await page.reload();
-  await page.getByTestId('open-career').click();
+  await openDesk(page, 'career');
   await page.getByTestId('career-intro-dunes').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('hud')).toContainText('Dune Gate');
   await page.getByTestId('pause-button').click();
   await page.getByRole('button', { name: 'Career' }).click();
-  await page.getByRole('button', { name: 'Back' }).click();
+  await backToMenu(page);
   await expect(page.getByTestId('main-menu')).toBeVisible();
   await expect(page.getByTestId('main-menu')).toContainText('Countryside');
   await openModeConfig(page, 'adventure');
@@ -247,7 +247,7 @@ test('starting Dune Gate does not unlock Desert for free play', async ({ page })
 
 test('career, practice, records, and coin HUD icon are reachable', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('open-career').click();
+  await openDesk(page, 'career');
   await expect(page.getByTestId('career-screen')).toBeVisible();
   await expect(page.getByTestId('career-intro-ridge')).toBeEnabled();
   await expect(page.getByTestId('rotation-today')).toBeVisible();
@@ -258,10 +258,10 @@ test('career, practice, records, and coin HUD icon are reachable', async ({ page
   await expect(page.getByTestId('hud')).toContainText('First Gate');
   await page.getByTestId('pause-button').click();
   await page.getByRole('button', { name: 'Career' }).click();
-  await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByTestId('open-records').click();
+  await backToMenu(page);
+  await openDesk(page, 'records');
   await expect(page.getByTestId('records-screen')).toBeVisible();
-  await page.getByRole('button', { name: 'Back' }).click();
+  await backToMenu(page);
   await startMode(page, 'practice');
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('hud')).toContainText('Practice');

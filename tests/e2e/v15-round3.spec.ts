@@ -54,9 +54,9 @@ test('Elimination offers a new ridge and a rematch on the same one (R3-01)', asy
   await special(page, 'elimination', 'easy');
   const first = await seedNow(page);
   const finish = async () => {
-    await page.keyboard.down('KeyD');
+    await page.keyboard.down('KeyW');
     await expect(page.getByTestId('results-screen')).toBeVisible({ timeout: 90_000 });
-    await page.keyboard.up('KeyD');
+    await page.keyboard.up('KeyW');
   };
   await finish();
   await page.getByTestId('results-same-ridge').click();
@@ -72,14 +72,14 @@ test('the route badge never covers the words beside it (R3-08)', async ({ page }
   await openWith(page, { lastPlay: { mode: 'adventure', biome: 'countryside', vehicleId: 'ridge-runner' } });
   await page.getByTestId('play-quick').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   const fork = page.getByTestId('fork-banner');
   await expect(fork).toBeVisible({ timeout: 40_000 });
-  await expect(fork).toContainText('One road, three ways to drive');
-  await page.keyboard.up('KeyD');
-  await page.keyboard.down('KeyA');
+  await expect(fork).toContainText('The road splits in');
+  await page.keyboard.up('KeyW');
+  await page.keyboard.down('KeyS');
   await page.waitForTimeout(700);
-  await page.keyboard.up('KeyA');
+  await page.keyboard.up('KeyS');
   for (const size of [[1280, 720], [1216, 701], [1024, 768], [667, 375], [844, 390], [390, 844], [360, 640]] as const) {
     await page.setViewportSize({ width: size[0], height: size[1] });
     await expect(fork).toBeVisible();
@@ -113,16 +113,16 @@ test('Arcade names every coin it pays, and the run counts in Records (R3-04, R3-
   await openWith(page);
   await special(page, 'arcade', 'countryside');
   const before = await store(page);
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   const results = page.getByTestId('results-screen');
   // Gas on the ground, off in the air, so that some landings are clean.
   const until = Date.now() + 40_000;
   while (Date.now() < until && !(await results.count())) {
     const flying = await page.evaluate(() => (window as unknown as { __SR: { grounded: boolean } }).__SR.grounded === false);
-    await (flying ? page.keyboard.up('KeyD') : page.keyboard.down('KeyD'));
+    await (flying ? page.keyboard.up('KeyW') : page.keyboard.down('KeyW'));
     await page.waitForTimeout(50);
   }
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   // Nothing ends a run early but the clock.
   await expect(results).toBeVisible({ timeout: 90_000 });
   const paid = Number(await page.getByTestId('results-award').innerText());

@@ -35,12 +35,12 @@ const proof = (partial: Partial<ContractProof> = {}): ContractProof => ({
 });
 
 describe('V15 Project Uncharted', () => {
-  it('migrates version 9 saves to version 10 without losing joy progress', () => {
+  it('migrates version 9 saves to the current version without losing joy progress', () => {
     const save = defaultSave();
     expect(save.version).toBe(SAVE_VERSION);
-    expect(save.version).toBe(10);
+    expect(save.version).toBe(11);
     const migrated = migrateSave({ ...save, version: 9, uncharted: undefined, currency: 44, joy: { ...save.joy, onboardingDismissed: true } });
-    expect(migrated.version).toBe(10);
+    expect(migrated.version).toBe(11);
     expect(migrated.currency).toBe(44);
     expect(migrated.joy.onboardingDismissed).toBe(true);
     expect(migrated.uncharted.contracts).toEqual([]);

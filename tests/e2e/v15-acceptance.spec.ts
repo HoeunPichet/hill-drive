@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { SaveData } from '../../src/shared/types';
+import { backToMenu, openDesk } from './nav';
 
 const ALL_BIOMES: SaveData['unlockedBiomes'] = ['countryside', 'desert', 'snow', 'jungle', 'volcanic'];
 type Change = Record<string, unknown>;
@@ -57,16 +58,16 @@ test('Quick Play drives the vehicle chosen in the Garage (N-03)', async ({ page 
 test('a list opens where the player left it (UX-10)', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 600 });
   await openWith(page, { unlockedBiomes: ALL_BIOMES });
-  await page.getByTestId('open-career').click();
+  await openDesk(page, 'career');
   const scroller = page.locator('main.sr-screen');
   await scroller.evaluate((node) => { node.scrollTop = 420; });
   await page.waitForTimeout(150);
   await page.locator('.sr-back').click();
-  await page.getByTestId('open-career').click();
+  await openDesk(page, 'career');
   await expect.poll(() => scroller.evaluate((node) => node.scrollTop)).toBe(420);
-  await page.locator('.sr-back').click();
+  await backToMenu(page);
   await page.getByTestId('start-run').click();
-  await expect.poll(() => scroller.evaluate((node) => node.scrollTop)).toBe(0);
+  await expect(page.locator('#hub-explore')).toBeInViewport();
   await scroller.evaluate((node) => { node.scrollTop = 300; });
   await page.waitForTimeout(150);
   await page.getByTestId('play-contracts').click();
@@ -79,9 +80,9 @@ test('a repeated course pays half and says why (N-01)', async ({ page }) => {
   await page.getByTestId('start-run').click();
   await page.getByTestId('play-quick').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await expect(page.getByTestId('results-screen')).toBeVisible({ timeout: 50_000 });
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   await expect(page.getByText('This vehicle has driven this course before')).toBeVisible();
   await page.getByText(/Where the \d+ coins came from/).click();
   await expect(page.getByTestId('results-repeat')).toContainText('-');
@@ -92,9 +93,9 @@ test('an Endless result names its own map, and the longer drive elsewhere (N-04)
   await page.getByTestId('start-run').click();
   await page.getByTestId('play-quick').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await page.waitForTimeout(6000);
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   await page.evaluate(() => (window as unknown as { __SR_DROP: () => void }).__SR_DROP());
   await expect(page.getByTestId('results-best')).toContainText(/Best in Desert with the Trail Jeep \d+ m · longest drive anywhere 1681 m/, { timeout: 15_000 });
 });
@@ -104,9 +105,9 @@ test('Practice explains a wreck (UX-06)', async ({ page }) => {
   await page.getByTestId('start-run').click();
   await page.getByTestId('play-quick').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await page.waitForTimeout(1500);
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   await page.evaluate(() => (window as unknown as { __SR_DROP: () => void }).__SR_DROP());
   const results = page.getByTestId('results-screen');
   await expect(results).toBeVisible({ timeout: 15_000 });
@@ -117,7 +118,7 @@ test('Practice explains a wreck (UX-06)', async ({ page }) => {
 
 test('a short Career course starts with part of a Rush and says how gold is won (N-02)', async ({ page }) => {
   await openWith(page, {});
-  await page.getByTestId('open-career').click();
+  await openDesk(page, 'career');
   await expect(page.getByTestId('career-advice')).toContainText('Rush starts 70% charged');
   await page.getByTestId('career-next-start').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });

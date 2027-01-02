@@ -39,7 +39,7 @@ describe('V11 Odyssey systems', () => {
       driver: undefined,
       trophies: undefined,
     });
-    expect(save.version).toBe(10);
+    expect(save.version).toBe(11);
     expect(save.currency).toBe(77);
     expect(save.championship.status).toBe('idle');
     expect(save.cosmetics.accessory).toBe('none');

@@ -50,14 +50,14 @@ const state = (page: Page) => page.evaluate(() => (window as any).__SR);
 
 /** Full gas and every Rush and item, until the result is on screen. */
 async function driveToResult(page: Page, seconds: number) {
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   const end = Date.now() + seconds * 1000;
   while (Date.now() < end && !(await page.getByTestId('results-screen').isVisible())) {
     await page.keyboard.press('KeyE');
     await page.keyboard.press('KeyF');
     await page.waitForTimeout(250);
   }
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   await expect(page.getByTestId('results-screen')).toBeVisible();
 }
 
@@ -109,9 +109,9 @@ test('Stunt Arena: a flip scores, the clock pauses, and the best is kept', async
   test.setTimeout(160_000);
   await openWith(page);
   await startSpecial(page, 'stunt', 'meadow');
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await expect.poll(async () => Number((await page.getByTestId('special-score').textContent())!.replace(/\D/g, '')), { timeout: 45_000 }).toBeGreaterThan(0);
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('resume-button')).toBeVisible();
   const clock = (await state(page)).elapsed;
@@ -129,7 +129,7 @@ test('Cargo Delivery: a wreck costs load, and the delivery opens the next job', 
   await openWith(page);
   await startSpecial(page, 'cargo', 'seed-run');
   await expect(page.getByTestId('special-pips')).toHaveAttribute('data-have', '4');
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await page.waitForTimeout(4000);
   const before = (await state(page)).x;
   await page.evaluate(() => (window as any).__SR_DROP());
@@ -158,8 +158,8 @@ test('Treasure Expedition: a stop on the spot digs a relic up, and it stays foun
     const text = (await detail.textContent()) ?? '';
     const { speed } = await state(page);
     if (/Digging/.test(text)) await press('');
-    else if (/Right here/.test(text)) await press(speed > 0.8 ? 'KeyA' : '');
-    else await press('KeyD');
+    else if (/Right here/.test(text)) await press(speed > 0.8 ? 'KeyS' : '');
+    else await press('KeyW');
     await page.waitForTimeout(40);
   }
   await press('');
@@ -179,13 +179,13 @@ test('Arcade Run: checkpoints, an item in the slot, and its use by key', async (
   await expect(slot).toBeDisabled();
   await page.evaluate(() => (window as any).__SR_ITEM('nitro'));
   await expect(slot).toContainText('Nitro');
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   await page.keyboard.press('KeyF');
   await expect(page.locator('.sr-item-live')).toHaveCount(1);
   await expect(page.locator('.sr-item-live')).toHaveCount(0, { timeout: 8000 });
   await expect.poll(async () => (await state(page)).x, { timeout: 40_000 }).toBeGreaterThan(215);
   await expect(page.getByTestId('special-detail')).toContainText('+13 s');
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
   await page.keyboard.press('Escape');
   await page.getByTestId('return-menu').click();
   await page.getByTestId('return-menu-confirm').click();
@@ -199,7 +199,7 @@ test('Endless Adventure forks on the move: a key takes the route, and no answer 
   await page.getByTestId('start-run').click();
   await page.getByTestId('play-quick').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 25_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   const fork = page.getByTestId('fork-banner');
   await expect(fork).toBeVisible({ timeout: 50_000 });
   await expect(fork.getByRole('button')).toHaveCount(3);

@@ -24,6 +24,8 @@ export interface Obstacle {
   solid: boolean;
   /** Launch jumps drop after the lip so air goals stay possible. Adventure and race jumps keep the drive-over ramp. */
   launch?: boolean;
+  /** Sideways place in the picture, for a ramp on a side road. Physics keeps z. */
+  viewZ?: number;
 }
 
 /** Stock-vehicle envelope. Rally has the least clearance; buggy and monster are the least stable. */
@@ -71,10 +73,10 @@ export const JUMP_LENGTH = 13.5;
 export const JUMP_RISE = 1.5;
 
 /** Solid jump with a run-down on the far side, so a slow vehicle can also drive over it. Placed by the encounter director. */
-export function jumpObstacle(startX: number, seed: number, biome: BiomeId, mode: ModeId, launch = false, length = JUMP_LENGTH): Obstacle {
+export function jumpObstacle(startX: number, seed: number, biome: BiomeId, mode: ModeId, launch = false, length = JUMP_LENGTH, ground = (x: number) => heightAt(x, seed, biome, mode)): Obstacle {
   const hx = length * 0.5;
-  const startY = heightAt(startX, seed, biome, mode);
-  const endY = heightAt(startX + length, seed, biome, mode);
+  const startY = ground(startX);
+  const endY = ground(startX + length);
   return {
     id: `j-${Math.round(startX)}`,
     kind: 'jump',
@@ -375,6 +377,7 @@ export function obstacleSignature(obstacle: Obstacle): string {
     obstacle.solid ? '1' : '0',
     obstacle.rise.toFixed(3),
     obstacle.launch ? 'launch' : 'ramp',
+    obstacle.z.toFixed(2),
   ].join(':');
 }
 

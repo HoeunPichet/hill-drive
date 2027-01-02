@@ -114,6 +114,9 @@ export function pickupsForChunk(
 }
 
 /** Rivals pass `ownsPickups = false` so they collect on their own sheet without removing the player's pickups. */
+/** Generous, so that aiming at a coin is enough to get it. */
+const PICKUP_SIDE = 1.5;
+
 export function collectNearby(
   pickups: Pickup[],
   x: number,
@@ -122,6 +125,8 @@ export function collectNearby(
   ownsPickups = true,
   /** Reach for coins and fuel. Item boxes keep the usual one. */
   reach = PICKUP_RADIUS,
+  /** Place across the road, for runs that are steered. Without it everything lies in the one line. */
+  z: number | null = null,
 ): { coins: number; fuel: number; item: PowerUpKind | null } {
   let coins = 0;
   let fuel = 0;
@@ -130,6 +135,7 @@ export function collectNearby(
     if ((ownsPickups && pickup.collected) || collectedIds.has(pickup.id)) continue;
     // A cache is opened by rolling past slowly, not by touching it.
     if (pickup.kind === 'cache') continue;
+    if (z != null && Math.abs(pickup.z - z) > PICKUP_SIDE + reach - PICKUP_RADIUS) continue;
     const dx = pickup.x - x;
     const dy = pickup.y - y;
     const range = pickup.kind === 'item' ? PICKUP_RADIUS : reach;

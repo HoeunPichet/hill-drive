@@ -8,7 +8,7 @@ import { settleRun } from '../../src/game/gameplay/economy';
 import { settleRace } from '../../src/game/race/rewards';
 import { RACE_REVIVAL_SECONDS } from '../../src/game/race/config';
 import { beginRevival, createRevivalState, tickRevival } from '../../src/game/race/revival';
-import { describeRaceCourse, laneObstacleSignature, raceLanes, raceObstacleSpansTrack } from '../../src/game/race/course';
+import { describeRaceCourse, raceObstacleSpansTrack } from '../../src/game/race/course';
 import { defaultRaceSeed, raceCourseOk } from '../../src/game/race/seed';
 import { obstaclesForChunk } from '../../src/game/terrain/obstacles';
 import { applyDrive, clampVehicleSpeed, constrainPlanar, pitchFromPose, readPose, reacquireWheelContact, spawnVehicle, upYFromPose, wheelStations } from '../../src/game/physics/vehicle';
@@ -48,15 +48,15 @@ describe('V12 race course fairness', () => {
     expect(tickRevival(state, 1 / 60)).toBe(true);
   });
 
-  it('gives every race lane the same spanning obstacles', () => {
+  // Races are steered since V16. Every racer meets the same obstacles, and v16-racing.test.ts checks the free line beside them.
+  it('gives every racer the same obstacles and lets nobody start inside one', () => {
     for (const biome of BIOMES_IDS) {
       const seed = defaultRaceSeed(biome);
       const course = describeRaceCourse(seed, biome, 'race', 1000);
-      const signatures = raceLanes().map((lane) => laneObstacleSignature(course, lane.z));
-      expect(new Set(signatures).size, biome).toBe(1);
       for (const obstacle of course.obstacles) {
         expect(raceObstacleSpansTrack(obstacle) || obstacle.kind === 'puddle', `${biome} ${obstacle.kind}`).toBe(true);
         if (obstacle.kind === 'puddle') expect(obstacle.hz).toBe(TRACK_HALF_WIDTH);
+        expect(obstacle.x - obstacle.hx, `${biome} ${obstacle.kind}`).toBeGreaterThan(12);
       }
     }
   });

@@ -142,6 +142,8 @@ function rampSite(from: number, to: number, seed: number, biome: BiomeId): numbe
 }
 
 export interface TreasureState {
+  /** Metres at which the detector picks up a find. */
+  range: number;
   course: TreasureCourse;
   dig: number;
   signal: number;
@@ -149,8 +151,8 @@ export interface TreasureState {
   beep: number;
 }
 
-export function createTreasure(course: TreasureCourse): TreasureState {
-  return { course, dig: 0, signal: 0, near: null, beep: 0 };
+export function createTreasure(course: TreasureCourse, range = DETECTOR_RANGE): TreasureState {
+  return { range, course, dig: 0, signal: 0, near: null, beep: 0 };
 }
 
 function open(cache: Cache): boolean {
@@ -170,7 +172,7 @@ export function stepTreasure(state: TreasureState, step: { dt: number; x: number
     }
   }
   state.near = near;
-  state.signal = Math.max(0, 1 - distance / DETECTOR_RANGE);
+  state.signal = Math.max(0, 1 - distance / state.range);
   const onSpot = near != null && !near.high && distance <= DIG_REACH && step.grounded && Math.abs(step.speed) <= DIG_SPEED;
   state.dig = onSpot ? state.dig + step.dt : 0;
   if (near && state.dig >= DIG_SECONDS) return { found: take(state, near), beep: false };
@@ -195,7 +197,7 @@ export function treasureHud(state: TreasureState): SpecialHud {
   const { caches, supplies } = state.course;
   const have = caches.filter((cache) => cache.found || cache.known).length;
   const near = state.near;
-  const atSpot = near && !near.high && state.signal > 1 - DIG_REACH / DETECTOR_RANGE;
+  const atSpot = near && !near.high && state.signal > 1 - DIG_REACH / state.range;
   return {
     kind: 'treasure', title: supplies ? 'Supply trip' : 'Relic hunt',
     detail: have === caches.length ? 'All found. Drive to the gate.' : atSpot ? (state.dig > 0 ? 'Digging' : 'Right here. Stop to dig.') : near?.high && state.signal > 0.45 ? 'This one is in the air. Take the ramp with speed.' : state.signal > 0 ? 'Something is close' : 'No signal',

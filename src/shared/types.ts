@@ -5,6 +5,7 @@ export type ScreenId =
   | 'special'
   | 'maps'
   | 'career'
+  | 'passport'
   | 'records'
   | 'race'
   | 'championship'
@@ -102,8 +103,14 @@ export interface GameSettings {
   quality: QualityPreset;
   adaptiveQuality: boolean;
   cameraShake: boolean;
+  /** Phone vibration and gamepad rumble on landings, wrecks and Rush. */
+  vibration: boolean;
   reducedMotion: boolean;
   controlLayout: ControlLayout;
+  /** How quickly and how far the wheel turns, 0.6 to 1.4. */
+  steerSensitivity: number;
+  /** A released wheel follows the road by itself. */
+  steerAssist: boolean;
   touchScale: number;
   tutorialSeen: boolean;
   tutorialSkipped: boolean;
@@ -262,6 +269,8 @@ export interface GhostSample {
   x: number;
   y: number;
   pitch: number;
+  /** Place across the road, in runs that are steered. Older ghosts have none and drive in the middle. */
+  z?: number;
 }
 
 export interface GhostRecording {
@@ -314,6 +323,7 @@ export interface SaveData {
   trophies: string[];
   joy: import('../game/joy/state').JoyState;
   uncharted: import('../game/uncharted/state').UnchartedState;
+  legends: import('../game/legends/state').LegendsState;
 }
 
 export interface CustomChallenge {
@@ -325,6 +335,10 @@ export interface CustomChallenge {
 }
 
 export interface HudSnapshot {
+  /** This run has a steering wheel. */
+  steered: boolean;
+  /** Pulled along by the calm air behind somebody. */
+  drafting: boolean;
   speedKph: number;
   fuel: number;
   fuelCapacity: number;
@@ -348,7 +362,12 @@ export interface HudSnapshot {
   /** Arcade items, or null where there are none. */
   power: { held: import('../game/specials/powerups').PowerUpKind | null; active: { kind: import('../game/specials/powerups').PowerUpKind; share: number }[] } | null;
   /** A route choice that waits while the road goes on. */
-  fork: { metres: number } | null;
+  /** An open fork. `hidden` names the roads the river stone map marks. */
+  fork: { metres: number; hidden: import('../game/uncharted/state').RouteChoice[] } | null;
+  theme: string;
+  /** Wear of an expedition vehicle, or null outside an expedition. */
+  wear: number | null;
+  replay: boolean;
   route: import('../game/uncharted/state').RouteChoice | null;
   contractLabel: string;
   junctionOpen: boolean;
@@ -462,6 +481,19 @@ export interface RunResult {
   activity?: { kind: 'festival' | 'expedition' | 'contract' | 'mastery' | 'lab'; cleared: boolean; coins: number; finishedAll: boolean; detail?: string };
   newJoyRewards?: string[];
   special?: import('../game/specials/types').SpecialResult;
+  /** Theme of a free ridge and the longest drive on any ridge with it. */
+  theme?: { id: import('../game/joy/themes').ThemeId; name: string; best: number; newBest: boolean };
+  /** Ids of places found for the first time. */
+  secretsFound?: string[];
+  coach?: import('../game/uncharted/coach').CoachReport;
+  /** Set while the best moment of this run can be watched again. */
+  replay?: { label: string };
+  /** Id of the postcard this run added to the album. */
+  postcard?: string;
+  rivalries?: import('../game/legends/rivalry').RivalryChange[];
+  /** The rival of a one-against-one race. */
+  duel?: string;
+  festivalMedal?: { medal: Medal; better: boolean };
 }
 
 export interface InputState {
@@ -469,6 +501,8 @@ export interface InputState {
   brake: number;
   rush: boolean;
   ability: boolean;
+  /** -1 left to 1 right. Always 0 in Classic Hill Climb. */
+  steer: number;
 }
 
 export interface PerfSnapshot {

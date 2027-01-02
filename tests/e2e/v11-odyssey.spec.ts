@@ -15,7 +15,8 @@ test('adventure hub reaches championship, garage collection, and play', async ({
   await page.waitForTimeout(1200);
   await page.screenshot({ path: resolve(shotDir, 'hub-1280.png') });
 
-  await page.getByTestId('hub-championship').click();
+  await page.getByTestId('start-run').click();
+  await page.getByTestId('play-championship').click();
   await expect(page.getByTestId('championship-screen')).toBeVisible();
   await expect(page.getByText('Blaze')).toBeVisible();
   await page.screenshot({ path: resolve(shotDir, 'championship-1280.png') });
@@ -31,6 +32,7 @@ test('adventure hub reaches championship, garage collection, and play', async ({
   await page.getByTestId('garage-back').click();
 
   await page.getByTestId('hub-race').click();
+  await page.getByTestId('play-mode-race').click();
   await expect(page.getByTestId('race-setup')).toBeVisible();
   await expect(page.getByText('Blaze')).toBeVisible();
   await page.getByTestId('play-back').click();
@@ -45,15 +47,16 @@ test('championship series can finish three races and show standings', async ({ p
   await page.evaluate(() => indexedDB.deleteDatabase('summit-rush'));
   await page.reload();
   await expect(page.getByTestId('main-menu')).toBeVisible();
-  await page.getByTestId('hub-championship').click();
+  await page.getByTestId('start-run').click();
+  await page.getByTestId('play-championship').click();
   await page.getByTestId('championship-difficulty-easy').click();
   await page.getByTestId('championship-start').click();
   for (let race = 0; race < 3; race += 1) {
     await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('race-countdown')).toHaveCount(0, { timeout: 6_000 });
-    await page.keyboard.down('KeyD');
+    await page.keyboard.down('KeyW');
     await expect(page.getByTestId('results-screen')).toBeVisible({ timeout: 140_000 });
-    await page.keyboard.up('KeyD');
+    await page.keyboard.up('KeyW');
     await expect(page.getByTestId('race-podium')).toBeVisible();
     if (race < 2) await page.getByTestId('championship-next').click();
     else await page.getByTestId('championship-results').click();

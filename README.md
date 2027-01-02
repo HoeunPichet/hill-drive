@@ -6,7 +6,7 @@ The game is fully client-side. It has no backend and no database server. Progres
 
 Documentation index: [`docs/README.md`](docs/README.md)
 
-Current development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V15.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V15.md)
+Current development specification: [`docs/roadmap/GAME_EVOLUTION_PLAN_V16.md`](docs/roadmap/GAME_EVOLUTION_PLAN_V16.md)
 
 ## Setup
 
@@ -35,10 +35,10 @@ pnpm test:all
 ## Play
 
 - Start from the menu, practice, career, or choose a map and mode first.
-- Gas: `D`, `Right Arrow`, `W`, or `Up Arrow` on the standard layout. Touch: **Gas**.
-- Brake / reverse: `A`, `Left Arrow`, `S`, or `Down Arrow`. Touch: **Brake**.
+- Gas: `W` or `Up Arrow`. Brake / reverse: `S` or `Down Arrow`. Steer: `A` / `D` or `Left` / `Right Arrow`. Touch: the steering pad on the left, **Brake** and **Gas** on the right.
+- Classic Hill Climb (Hill Challenge, career, own courses, Stunt Arena, academy) has no steering. `D` and `Right Arrow` are gas there as well, `A` and `Left Arrow` brake.
 - Pause: `Esc`, `P`, or Pause. Restart: `R`.
-- Settings include volume buses, mute, quality, adaptive quality, camera shake, reduced motion, control layout, and touch size.
+- Settings include volume buses, mute, quality, adaptive quality, camera shake, reduced motion, control layout, steering sensitivity, steering assist, and touch size.
 
 Landscape is the intended mobile layout. Portrait remains playable and shows a rotate hint.
 
@@ -48,10 +48,11 @@ Implemented:
 
 - Countryside, Desert, Snow Highlands, Jungle Trail, and Volcanic Ridge
 - Endless Adventure, Hill Challenge, Time Trial, Practice, and a 12-challenge career
-- Bot Race against three named rivals, a championship, Summit Festival, and a three-stage Expedition
+- Bot Race on a wide road with steering and physical contact against three named rivals, a championship, Summit Festival, and a three-stage Expedition
 - Trail goals with gates on every ridge, jumps, and a Rush meter that rivals use too
 - 11 vehicles, including two motorcycles, plus upgrades, brakes, tuning, and cosmetics
-- Local save schema v9 with migration from earlier versions
+- Boss Race, Elimination, Stunt Arena, Cargo Delivery, Treasure Expedition, Arcade Run, and branching routes
+- Local save schema v11 with migration from earlier versions
 - Personal-best ghosts, records, daily rotation, weekly challenge, and local challenges
 - V6 racing interface and V7 driving, camera, combo, and lifecycle polish
 
@@ -60,10 +61,9 @@ Unverified or incomplete:
 - 60 FPS desktop confirmation on a dedicated 60 Hz panel
 - Mid-range mobile performance and real-device touch testing were not run
 - Gamepad hardware testing was not run
-- Boss Race, Elimination, Stunt Arena, Cargo Delivery, and arcade power-ups are not implemented
-- Tire marks, branching routes, PWA, and save export are not implemented
+- Tire marks, PWA, and save export are not implemented
 
-Details: [`docs/roadmap/GAME_EVOLUTION_PROGRESS_V15.md`](docs/roadmap/GAME_EVOLUTION_PROGRESS_V15.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
+Details: [`docs/roadmap/GAME_EVOLUTION_PROGRESS_V16.md`](docs/roadmap/GAME_EVOLUTION_PROGRESS_V16.md) and [`docs/testing/TEST_CHECKLIST.md`](docs/testing/TEST_CHECKLIST.md).
 
 ## Documentation
 

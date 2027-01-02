@@ -95,6 +95,10 @@ describe('fuel and pickups', () => {
     fuel.fuel = 0;
     expect(updateFuelDepletion(fuel, 8, 1)).toBe(false);
     expect(updateFuelDepletion(fuel, 0.1, 1)).toBe(true);
+    // A vehicle that only rocks in a dip has arrived too. One that still rolls goes on.
+    const rolling = createFuel(0);
+    for (let i = 0; i < 8; i += 1) expect(updateFuelDepletion(rolling, 6, 1)).toBe(false);
+    expect(updateFuelDepletion(rolling, 2.5, 1)).toBe(true);
   });
 
   it('prevents duplicate pickup collection', () => {

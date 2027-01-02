@@ -8,6 +8,9 @@ const LABELS: Record<Exclude<EncounterKind, 'hazard'>, string> = {
   stunt: 'JUMP',
   scenic: 'COAST',
   rival: 'RIVAL',
+  chase: 'OUTRUN',
+  courier: 'FRAGILE',
+  glide: 'FLY',
 };
 
 /** Roadside sign for a goal. The texture is small, drawn once for each kind, and shared by every gate. */

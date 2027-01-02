@@ -15,6 +15,8 @@
     routeBiome,
     type ExpeditionRoute,
   } from '../../game/joy/expedition';
+  import { CAMP_FUEL, CAMP_REPAIR, PACK_MIN_FUEL, SCOUT_BONUS, campJobs, conditionCoins, packSpeed, scoutCoins, type CampJob } from '../../game/legends/expedition';
+  import { toolById } from '../../game/legends/workshop';
   import { MODES } from '../../game/modes/modes';
   import { BIOMES } from '../../game/terrain/biomes';
 
@@ -24,9 +26,14 @@
     onbegin,
     onroute,
     onabandon,
-  }: { save: SaveData; onback: () => void; onbegin: () => void; onroute: (route: ExpeditionRoute) => void; onabandon: () => void } = $props();
+    oncamp,
+  }: { save: SaveData; onback: () => void; onbegin: () => void; oncamp: (job: CampJob) => void; onroute: (route: ExpeditionRoute) => void; onabandon: () => void } = $props();
 
   let confirmAbandon = $state(false);
+  const pack = $derived(save.legends.pack);
+  const jobs = $derived(campJobs(save));
+  const tool = $derived(toolById(save.legends.tool));
+  const percent = (value: number) => `${Math.round(value * 100)}%`;
   const trip = $derived(save.joy.expedition);
   const stage = $derived(trip.active ? currentExpeditionStage(save) : null);
   const reached = $derived(trip.active ? trip.stageIndex : trip.completed ? EXPEDITION_STAGES.length : 0);
@@ -82,6 +89,23 @@
     </figure>
 
     {#if stage}
+      <section class="sr-camp" data-testid="expedition-camp" aria-label="Your vehicle">
+        <dl>
+          <div class={pack.fuel < PACK_MIN_FUEL ? 'is-low' : ''}><dt><Icon name="fuel" size={17} /> Fuel</dt><dd class="sr-num" data-testid="pack-fuel">{percent(Math.max(PACK_MIN_FUEL, pack.fuel))}</dd><i><b style={`width:${percent(Math.max(PACK_MIN_FUEL, pack.fuel))}`}></b></i></div>
+          <div class={pack.wear > 0.5 ? 'is-low' : ''}><dt><Icon name="suspension" size={17} /> Condition</dt><dd class="sr-num" data-testid="pack-condition">{percent(1 - pack.wear)}</dd><i><b style={`width:${percent(1 - pack.wear)}`}></b></i></div>
+          <div><dt><Icon name="repair" size={17} /> Kits</dt><dd class="sr-num" data-testid="pack-kits">{pack.kits}</dd></div>
+          <div><dt><Icon name="maps" size={17} /> Finds</dt><dd class="sr-num">{pack.finds}</dd></div>
+        </dl>
+        {#if jobs.left}
+          <p><strong>{jobs.free ? 'Camp: one job is free.' : 'Use a repair kit for another job?'}</strong> <span class="sr-muted">{pack.wear > 0.02 ? `The wear costs ${Math.round((1 - packSpeed(pack)) * 100)}% top speed.` : 'The vehicle is as good as new.'}</span></p>
+          <div class="sr-camp-jobs">
+            <UiButton testid="camp-refuel" disabled={pack.fuel >= 1} onclick={() => oncamp('refuel')}>Refuel +{save.legends.tool === 'hutkey' ? percent(1) : percent(CAMP_FUEL)}</UiButton>
+            <UiButton testid="camp-repair" disabled={pack.wear <= 0} onclick={() => oncamp('repair')}>Repair +{percent(CAMP_REPAIR)}</UiButton>
+            <UiButton testid="camp-scout" disabled={pack.scouted} onclick={() => oncamp('scout')}>{pack.scouted ? 'Scouted' : `Scout: next stage pays ${percent(SCOUT_BONUS)} more`}</UiButton>
+          </div>
+        {/if}
+        {#if tool}<p class="sr-muted text-sm">On board: {tool.name}</p>{/if}
+      </section>
       <div class="sr-route-pair is-three">
         {#each stage.routes as route (route.id)}
           <article class={['sr-route', `is-${route.id}`]}>
@@ -93,16 +117,16 @@
               {#if routeBiome(save, route) !== route.biome}<p class="sr-muted text-sm">{BIOMES[route.biome].name} is still locked, so this stage runs on {BIOMES[routeBiome(save, route)].name}.</p>{/if}
             </div>
             <ul class="sr-route-pay">
-              <li><Icon name="coin" size={17} /> <strong class="sr-num">{route.coins}</strong> now</li>
+              <li><Icon name="coin" size={17} /> <strong class="sr-num">{route.coins + scoutCoins(pack, route.coins)}</strong> now</li>
               {#if route.id === 'bold'}<li><Icon name="flag" size={17} /> <strong class="sr-num">+{EXPEDITION_BOLD_BONUS}</strong> at the summit</li>{/if}
               {#if route.id === 'explore'}<li><Icon name="maps" size={17} /> Discovery route</li>{/if}
             </ul>
             <UiButton variant={route.id === 'bold' ? 'primary' : 'default'} block testid={`expedition-route-${route.id}`} disabled={!routeAvailable(save, route)} onclick={() => onroute(route)}>{routeAvailable(save, route) ? 'Take this route' : 'Vehicle locked'}</UiButton>
-            <p class="sr-muted text-sm">Risk: {route.id === 'safe' ? 'Low' : route.id === 'bold' ? 'High' : 'Medium'} · Reward: {route.coins} coins</p>
+            <p class="sr-muted text-sm">Risk: {route.id === 'safe' ? 'Low' : route.id === 'bold' ? 'High' : 'Medium'} · Reward: {route.coins + scoutCoins(pack, route.coins)} coins{route.id === 'explore' ? ' and a repair kit' : ''}</p>
           </article>
         {/each}
       </div>
-      <p class="sr-muted">Summit purse so far: <strong class="sr-num">{expeditionFinishCoins(trip.bolds)}</strong> coins. A run that falls short costs nothing. Try it again or take another route.</p>
+      <p class="sr-muted">Summit purse so far: <strong class="sr-num">{expeditionFinishCoins(trip.bolds)}</strong> coins, and {conditionCoins(pack)} more for a vehicle that arrives like this. A run that falls short can be tried again, but hard landings and wrecks stay with the vehicle.</p>
       <div class="sr-route-exit">
         <UiButton testid="expedition-exit" onclick={onback}>Leave for now</UiButton>
         {#if confirmAbandon}
@@ -119,7 +143,7 @@
           <p>
             {trip.completed
               ? 'Every Expedition uses new ground, and a trip of three bold routes pays the most.'
-              : 'Each stage offers three routes: a calm one, a harder one that pays more, and an exploration line. Your progress is kept between stages, so you can stop at any camp.'}
+              : 'Each stage offers three routes: a calm one, a harder one that pays more, and an exploration line. Fuel, wear, and repair kits stay with the vehicle from stage to stage, and each camp has time for one job. You can stop at any camp.'}
           </p>
           <p class="sr-muted">{vehicle.name} makes the whole trip. Pick another one in the Garage first if you like.</p>
         </div>

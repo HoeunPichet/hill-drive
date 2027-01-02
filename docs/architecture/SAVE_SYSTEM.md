@@ -116,14 +116,16 @@ Version 10 keeps version 9 progress and adds `uncharted`:
 
 Version 9 saves migrate with empty Uncharted state. Existing vehicle IDs, unlocks, race records, Joy progress, and cosmetics stay intact. Night contracts do not write `timeOfDay` or headlights onto the save.
 
+Version 11 adds the `legends` slice: recent ridge themes and the longest drive on each, rivalries, the expedition pack, postcards (12 at most), places found, explorer tools, and Festival medals. A version 10 save gets an empty slice, and its rival history becomes rivalry points. The best-moment replay is never saved. Settings gain `steerSensitivity` (0.6 to 1.4, default 1) and `steerAssist` (default on). Ghost samples may carry `z`, the place across the road. Ghosts without it stay valid.
+
 ## Validation and migration
 
 `src/storage/schema.ts`:
 
-- migrates version 0, 1, 2, 3, 4, 5, 6, 7, 8, and 9 payloads to version 10
+- migrates version 0 to 10 payloads to version 11
 - clamps currency and upgrade levels
 - drops unknown vehicle, biome, paint, wheel, and achievement IDs
-- keeps schema version 10; V12 vehicle IDs `dirt-bike`, `adventure-bike`, `modern-rally`, `adventure-suv`, `performance-pickup`, and `electric-offroader` parse from the catalog without dropping existing unlocks or achievement IDs
+- keeps schema version 11; V12 vehicle IDs `dirt-bike`, `adventure-bike`, `modern-rally`, `adventure-suv`, `performance-pickup`, and `electric-offroader` parse from the catalog without dropping existing unlocks or achievement IDs
 - drops ghost recordings whose version or generator version does not match
 - unlocks biomes from best distance when appropriate
 - preserves version 1 and version 2 fixtures’ currency, upgrades, records, and settings

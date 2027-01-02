@@ -19,7 +19,8 @@ test('festival and expedition hubs open with real activities', async ({ page }) 
   await expect(page.getByTestId('festival-short')).toBeVisible();
   await expect(page.getByTestId('festival-long')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByTestId('hub-expedition').click();
+  await page.getByTestId('start-run').click();
+  await page.getByTestId('play-expedition').click();
   await expect(page.getByTestId('expedition-screen')).toBeVisible();
   await page.getByTestId('expedition-start').click();
   await expect(page.getByTestId('expedition-route-safe')).toBeVisible();
@@ -57,10 +58,10 @@ const readSave = (page: Page) =>
 
 async function holdGasToResults(page: Page) {
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyW');
   // A tank of fuel with the gas held lasts 83 to 94 s, then the vehicle rolls to a stop.
   await expect(page.getByTestId('results-screen')).toBeVisible({ timeout: 120_000 });
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyW');
 }
 
 test('a finished Festival activity is credited once and leaves free play alone', async ({ page }) => {
@@ -80,7 +81,8 @@ test('a finished Festival activity is credited once and leaves free play alone',
 test('a run started after leaving an Expedition stage does not finish that stage', async ({ page }) => {
   test.setTimeout(150_000);
   await page.goto('/');
-  await page.getByTestId('hub-expedition').click();
+  await page.getByTestId('start-run').click();
+  await page.getByTestId('play-expedition').click();
   await page.getByTestId('expedition-start').click();
   await page.getByTestId('expedition-route-safe').click();
   await expect(page.getByTestId('hud')).toBeVisible({ timeout: 20_000 });
@@ -99,7 +101,7 @@ test('the menu fits common screens without hiding a choice', async ({ page }) =>
   for (const size of [{ width: 1280, height: 720 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
     await page.setViewportSize(size);
     await page.goto('/');
-    for (const id of ['start-ride', 'hub-festival', 'start-run', 'hub-race', 'hub-expedition', 'hub-championship', 'hub-maps', 'open-garage']) {
+    for (const id of ['start-ride', 'hub-festival', 'start-run', 'hub-race', 'hub-challenge', 'hub-maps', 'open-garage', 'open-passport']) {
       await expect(page.getByTestId(id), `${id} at ${size.width}x${size.height}`).toBeInViewport({ ratio: 0.99 });
     }
     const clipped = await page.locator('.sr-menu-nav').evaluate((nav) => nav.scrollHeight - nav.clientHeight);

@@ -12,6 +12,8 @@ import {
 import { buildVehicleBody } from './vehicleModels';
 import { createSharedWheelGeometries, createWheelAssembly, restWheelPosition, wheelLook, type WheelAssembly } from './wheelMesh';
 
+const UP = new THREE.Vector3(0, 1, 0);
+
 export class VehicleView {
   readonly group = new THREE.Group();
   private readonly wheels: WheelAssembly[] = [];
@@ -199,10 +201,12 @@ export class VehicleView {
     this.debugGroup.visible = enabled;
   }
 
-  sync(pose: VehiclePose, vehicle: VehicleHandles | null, wheels?: WheelVisual[], lean = 0): void {
+  sync(pose: VehiclePose, vehicle: VehicleHandles | null, wheels?: WheelVisual[], lean = 0, turn = 0, roll = 0): void {
     this.group.position.set(pose.x, pose.y, pose.z);
     this.group.quaternion.set(pose.qx, pose.qy, pose.qz, pose.qw);
+    if (turn !== 0) this.group.rotateOnWorldAxis(UP, turn);
     if (this.tuning.wheelCount === 2) this.group.rotateX(lean);
+    if (roll !== 0) this.group.rotateX(roll);
     const visuals = wheels ?? (vehicle ? readWheelVisuals(vehicle) : restWheelVisuals(this.tuning));
     this.applyWheels(visuals);
   }

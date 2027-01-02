@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BiomeId, ModeId } from '../../src/shared/types';
 import { courseObstacles, encountersForCourse, jumpLiftAt, jumpsFromEncounters, type Encounter } from '../../src/game/joy/director';
-import { ENCOUNTER_COIN_CAP, createGoalTracker, goalHud, rivalSprintTime, stepGoals, type GoalInput } from '../../src/game/joy/goals';
+import { ENCOUNTER_COIN_CAP, createGoalTracker, goalHud, goalPace, rivalSprintTime, stepGoals, type GoalInput } from '../../src/game/joy/goals';
 import { scoreRun } from '../../src/game/gameplay/economy';
 import { JUMP_RISE, jumpWorldProfile } from '../../src/game/terrain/obstacles';
 import { heightAt } from '../../src/game/terrain/height';
@@ -108,5 +108,16 @@ describe('trail goals', () => {
     const base = { distance: 100, coinsCollected: 0, airtime: 0, flips: 0 };
     const score = scoreRun({ ...base, goalCoins: 99_999 } as Parameters<typeof scoreRun>[0]);
     expect(score.goalBonus).toBe(ENCOUNTER_COIN_CAP);
+  });
+});
+
+describe('goal pace', () => {
+  const pace = (maxSpeed: number, vehicleClass: 'trail' | 'bike' | 'modern' = 'trail') => goalPace({ maxSpeed, vehicleClass });
+  it('leaves the Trail Jeep and slower vehicles as they were, and asks less than the full top speed of a fast one', () => {
+    expect(pace(18.6)).toBe(18.6);
+    expect(pace(15.4)).toBe(15.4);
+    expect(pace(23.2)).toBeLessThan(21);
+    expect(pace(23.2)).toBeGreaterThan(pace(20));
+    expect(pace(21.2, 'bike')).toBeLessThan(pace(21.2));
   });
 });

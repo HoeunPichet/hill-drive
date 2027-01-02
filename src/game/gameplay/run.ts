@@ -11,7 +11,7 @@ import {
 import type { BiomeId, ModeId, RunEndReason } from '../../shared/types';
 import type { Touchdown } from '../physics/vehicle';
 import { wrapAngle } from '../../shared/math';
-import { heightAt } from '../terrain/height';
+import { roadHeightAt, type SideRoad } from '../terrain/sideRoad';
 import { MODES } from '../modes/modes';
 import { createFuel, consumeFuel, addFuel, updateFuelDepletion, type FuelState } from './fuel';
 import { createFlow, type FlowState } from './flow';
@@ -22,6 +22,8 @@ export interface RunState {
   seed: number;
   biome: BiomeId;
   mode: ModeId;
+  /** The side road under the wheels, if the player left the trail. */
+  road: SideRoad | null;
   distance: number;
   coins: number;
   airtime: number;
@@ -68,6 +70,7 @@ export function createRun(
     seed,
     biome,
     mode,
+    road: null,
     distance: 0,
     coins: 0,
     airtime: 0,
@@ -251,7 +254,7 @@ export function updateRunProgress(
   else if (upY < ROLLOVER_DOT) run.rolloverTimer += dt;
   else run.rolloverTimer = Math.max(0, run.rolloverTimer - dt * 1.4);
 
-  const terrainY = heightAt(x, run.seed, run.biome, run.mode);
+  const terrainY = roadHeightAt(x, run.seed, run.biome, run.mode, run.road);
   if (y < terrainY - CRASH_BELOW_TERRAIN) {
     endRun(run, 'crash');
     return;

@@ -19,7 +19,7 @@ describe('v4 progression, challenges, and obstacles', () => {
       career: { completed: ['intro-ridge'], medals: { 'intro-ridge': 'gold' }, best: {}, claimed: ['intro-ridge'] },
       rotationClaimed: ['2026-12-30'],
     });
-    expect(save.version).toBe(10);
+    expect(save.version).toBe(11);
     expect(save.currency).toBe(90);
     expect(save.career.completed).toContain('intro-ridge');
     expect(save.rotationClaimed).toContain('2026-12-30');

@@ -27,7 +27,7 @@ import { rushAirScale, rushEngineScale, rushSpeedCap, rushTopScale, createRush, 
 import { clearAirState, createRun, updateRaceRunProgress, noteAirVelocity } from '../../src/game/gameplay/run';
 import { obstacleIsFair, type Obstacle } from '../../src/game/terrain/obstacles';
 import { courseObstacles, encountersForCourse, jumpsFromEncounters } from '../../src/game/joy/director';
-import { createGoalTracker, stepGoals, ENCOUNTER_RUSH, type GoalOutcome } from '../../src/game/joy/goals';
+import { createGoalTracker, goalPace, stepGoals, ENCOUNTER_RUSH, type GoalOutcome } from '../../src/game/joy/goals';
 import { spawnObstacleBody, stepFerryBody } from '../../src/game/physics/obstacleBody';
 import { beginRevival, completeRevival, createRevivalState, detectRevivalReason, safeRespawnX, safeRespawnY, tickRevival } from '../../src/game/race/revival';
 
@@ -162,7 +162,7 @@ export function driveCourse(options: {
         landedAirTime, activate: !revival.active && meter.ready && options.rush(view, readySeconds), paused: false,
       });
       const outcome = stepGoals(tracker, encounters, {
-        dt: DT, x: next.x, speed, maxSpeed: tuning.maxSpeed, throttle: input.throttle, cleanLandings: run.cleanLandings, slip: wheelspin(vehicle),
+        dt: DT, x: next.x, speed, maxSpeed: goalPace(tuning), throttle: input.throttle, cleanLandings: run.cleanLandings, slip: wheelspin(vehicle),
       });
       if (outcome) {
         goals.push(outcome);
